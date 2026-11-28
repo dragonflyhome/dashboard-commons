@@ -178,7 +178,7 @@ describe('Abschaltungen in web/src (Etappe 3b)', () => {
 
 	it('der Wächter sieht genug: die bekannten Stellen sind dabei', () => {
 		const regeln = new Set(alleStellen().map((s) => `${s.datei} ${s.regel}`));
-		expect(regeln).toContain('app.css color-no-hex');
+		expect(regeln).toContain('app.css dashboard/feste-farbe');
 		expect(regeln).toContain(
 			'lib/components/kopf/Brotkrumen.svelte svelte/no-navigation-without-resolve'
 		);

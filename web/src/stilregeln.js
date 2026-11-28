@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * Zwei eigene Stilregeln (Ticket 20, Teil 1): Jedes `var(--…)` nennt einen
+ * Die eigenen Stilregeln (Ticket 20, Teil 1): Jedes `var(--…)` nennt einen
  * Namen aus der Liste in src/lib/rollen.js, auch in `color-mix` und im
  * Rückfallwert. Ein unbekannter Name malt in CSS still nichts; darum fällt er
  * ohne diese Regeln erst am Bildschirm auf.
@@ -24,6 +24,14 @@
  * eine eigene Regel, damit die Einstellung ihre Stufe für sich setzen kann:
  * erst Hinweis, später Abweisung.
  *
+ * `dashboard/feste-farbe` weist jede freie Farbe in einem Wert ab: ein Hex-Wort,
+ * eine Farbfunktion, einen Farbnamen. Sie ersetzt die eingebauten Regeln
+ * color-no-hex, color-named und die Liste der Farbfunktionen, weil die keine
+ * Ausnahme je Zeile kennen. Die eine Ausnahme ist die externe Vorgabe mit
+ * Herkunft, `--extern-<name>: <wert>; /* extern: <Herkunft> *\/` in einem
+ * Stilblock. Ob die Herkunft stimmt, prüft allein `dashboard/bekannte-namen`;
+ * hier wird nur ausgenommen, was dort durchgeht.
+ *
  * Jede Meldung beginnt mit „Stil“: Der Bau zeigt nur solche Zeilen.
  */
 import wertLeser from 'postcss-value-parser';
@@ -31,6 +39,7 @@ import stylelint from 'stylelint';
 import { ALTE_NAMEN, FARBROLLEN, UEBRIGE_NAMEN, VORSILBEN } from './lib/rollen.js';
 
 const BEKANNT = 'dashboard/bekannte-namen';
+const FEST = 'dashboard/feste-farbe';
 const ALT = 'dashboard/alte-namen';
 
 const EXTERN = '--extern-';
@@ -60,6 +69,207 @@ export function gehoertDerOrdnung(name) {
 	);
 }
 
+/**
+ * Die 148 benannten Farben aus CSS Color. Stylelint führt dieselbe Liste, gibt
+ * sie aber nicht nach außen. `transparent` und `currentColor` sind keine
+ * Farbnamen und bleiben erlaubt.
+ */
+export const FARBNAMEN = /** @type {const} */ ([
+	'aliceblue',
+	'antiquewhite',
+	'aqua',
+	'aquamarine',
+	'azure',
+	'beige',
+	'bisque',
+	'black',
+	'blanchedalmond',
+	'blue',
+	'blueviolet',
+	'brown',
+	'burlywood',
+	'cadetblue',
+	'chartreuse',
+	'chocolate',
+	'coral',
+	'cornflowerblue',
+	'cornsilk',
+	'crimson',
+	'cyan',
+	'darkblue',
+	'darkcyan',
+	'darkgoldenrod',
+	'darkgray',
+	'darkgreen',
+	'darkgrey',
+	'darkkhaki',
+	'darkmagenta',
+	'darkolivegreen',
+	'darkorange',
+	'darkorchid',
+	'darkred',
+	'darksalmon',
+	'darkseagreen',
+	'darkslateblue',
+	'darkslategray',
+	'darkslategrey',
+	'darkturquoise',
+	'darkviolet',
+	'deeppink',
+	'deepskyblue',
+	'dimgray',
+	'dimgrey',
+	'dodgerblue',
+	'firebrick',
+	'floralwhite',
+	'forestgreen',
+	'fuchsia',
+	'gainsboro',
+	'ghostwhite',
+	'gold',
+	'goldenrod',
+	'gray',
+	'green',
+	'greenyellow',
+	'grey',
+	'honeydew',
+	'hotpink',
+	'indianred',
+	'indigo',
+	'ivory',
+	'khaki',
+	'lavender',
+	'lavenderblush',
+	'lawngreen',
+	'lemonchiffon',
+	'lightblue',
+	'lightcoral',
+	'lightcyan',
+	'lightgoldenrodyellow',
+	'lightgray',
+	'lightgreen',
+	'lightgrey',
+	'lightpink',
+	'lightsalmon',
+	'lightseagreen',
+	'lightskyblue',
+	'lightslategray',
+	'lightslategrey',
+	'lightsteelblue',
+	'lightyellow',
+	'lime',
+	'limegreen',
+	'linen',
+	'magenta',
+	'maroon',
+	'mediumaquamarine',
+	'mediumblue',
+	'mediumorchid',
+	'mediumpurple',
+	'mediumseagreen',
+	'mediumslateblue',
+	'mediumspringgreen',
+	'mediumturquoise',
+	'mediumvioletred',
+	'midnightblue',
+	'mintcream',
+	'mistyrose',
+	'moccasin',
+	'navajowhite',
+	'navy',
+	'oldlace',
+	'olive',
+	'olivedrab',
+	'orange',
+	'orangered',
+	'orchid',
+	'palegoldenrod',
+	'palegreen',
+	'paleturquoise',
+	'palevioletred',
+	'papayawhip',
+	'peachpuff',
+	'peru',
+	'pink',
+	'plum',
+	'powderblue',
+	'purple',
+	'rebeccapurple',
+	'red',
+	'rosybrown',
+	'royalblue',
+	'saddlebrown',
+	'salmon',
+	'sandybrown',
+	'seagreen',
+	'seashell',
+	'sienna',
+	'silver',
+	'skyblue',
+	'slateblue',
+	'slategray',
+	'slategrey',
+	'snow',
+	'springgreen',
+	'steelblue',
+	'tan',
+	'teal',
+	'thistle',
+	'tomato',
+	'turquoise',
+	'violet',
+	'wheat',
+	'white',
+	'whitesmoke',
+	'yellow',
+	'yellowgreen'
+]);
+/** @type {ReadonlySet<string>} */
+const farbnamen = new Set(FARBNAMEN);
+const HEX = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+const FARBFUNKTION = /^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|device-cmyk)$/i;
+
+/**
+ * Ob eine Eigenschaft Text, Umriss oder Schreibmarke färbt. Dort trägt eine
+ * externe Farbe nie, auch nicht über einen Zwischennamen.
+ * @param {string} eigenschaft klein geschrieben
+ * @returns {boolean}
+ */
+function faerbtText(eigenschaft) {
+	return (
+		eigenschaft === 'color' ||
+		eigenschaft.startsWith('outline') ||
+		eigenschaft.startsWith('text-decoration') ||
+		eigenschaft === '-webkit-text-fill-color' ||
+		eigenschaft === 'caret-color'
+	);
+}
+
+/**
+ * Die freien Farben in einem Wert, wie sie dastehen: Hex-Wörter, Farbfunktionen
+ * (mit der Klammer, etwa `rgb(`) und Farbnamen. Ein Name zählt nur als ganzes
+ * Wort; in `url(…)`, in einer Zeichenkette und als Name in `var(--…)` steht nie
+ * eine Farbe.
+ * @param {string} wert
+ * @returns {string[]}
+ */
+export function festeFarbenIn(wert) {
+	/** @type {string[]} */
+	const funde = [];
+	wertLeser(wert).walk((knoten) => {
+		if (knoten.type === 'function') {
+			if (knoten.value.toLowerCase() === 'url') return false;
+			if (FARBFUNKTION.test(knoten.value)) funde.push(`${knoten.value}(`);
+			return undefined;
+		}
+		if (knoten.type !== 'word') return undefined;
+		if (HEX.test(knoten.value) || farbnamen.has(knoten.value.toLowerCase()))
+			funde.push(knoten.value);
+		return undefined;
+	});
+	return funde;
+}
+
 const meldungen = stylelint.utils.ruleMessages(BEKANNT, {
 	/** @param {string} name */
 	unbekannt: (name) =>
@@ -80,8 +290,17 @@ const meldungen = stylelint.utils.ruleMessages(BEKANNT, {
 	ordnung: (name, ersatz) =>
 		`Stil: „${name}“ gehört zur Farbordnung und wird nur in app.css gesetzt. Nimm stattdessen: ${ersatz}.`,
 	/** @param {string} name @param {string} eigenschaft */
+	externUeber: (name, eigenschaft) =>
+		`Stil: „${name}“ führt zu einer externen Vorgabe und steht in „${eigenschaft}“. Externe Farben tragen nie Text, Bedeutung oder Fokus, auch nicht über einen Zwischennamen.`,
+	/** @param {string} name @param {string} eigenschaft */
 	externText: (name, eigenschaft) =>
 		`Stil: Die externe Vorgabe „${name}“ steht in „${eigenschaft}“. Externe Farben tragen nie Text, Bedeutung oder Fokus.`
+});
+
+const meldungenFest = stylelint.utils.ruleMessages(FEST, {
+	/** @param {string} farbe */
+	frei: (farbe) =>
+		`Stil: Freie Farbe „${farbe}“. Farben, Schatten und Schriften nur als Token (var(--…)); erlaubt sind daneben transparent, inherit und currentColor.`
 });
 
 const meldungenAlt = stylelint.utils.ruleMessages(ALT, {
@@ -139,6 +358,22 @@ function eigeneNamen(wurzel) {
 		if (!gehoertDerOrdnung(name)) eigene.add(name);
 	}
 	return eigene;
+}
+
+/**
+ * Was jeder eigene Name der Datei in seinem Wert nennt: der Weg, auf dem eine
+ * externe Vorgabe über Zwischennamen weiterwandert.
+ * @param {import('postcss').Root} wurzel
+ * @returns {Map<string, string[]>}
+ */
+function wegeDerNamen(wurzel) {
+	const mit = /** @type {{ document?: import('postcss').Document }} */ (wurzel);
+	/** @type {Map<string, string[]>} */
+	const wege = new Map();
+	(mit.document ?? wurzel).walkDecls(/^--/, (d) => {
+		wege.set(d.prop, [...(wege.get(d.prop) ?? []), ...namenIn(d.value)]);
+	});
+	return wege;
 }
 
 /**
@@ -211,6 +446,19 @@ function hatHerkunft(d) {
 const bekannteNamen = (an) => (wurzel, ergebnis) => {
 	if (!stylelint.utils.validateOptions(ergebnis, BEKANNT, { actual: an, possible: [true] })) return;
 	const eigene = eigeneNamen(wurzel);
+	const wege = wegeDerNamen(wurzel);
+	/**
+	 * Ob ein Name eine externe Vorgabe ist oder über eigene Namen der Datei zu
+	 * einer führt, auch über mehrere Stufen.
+	 * @param {string} name @param {Set<string>} [gesehen]
+	 * @returns {boolean}
+	 */
+	const fuehrtZuExtern = (name, gesehen = new Set()) => {
+		if (name.startsWith(EXTERN)) return true;
+		if (gesehen.has(name)) return false;
+		gesehen.add(name);
+		return (wege.get(name) ?? []).some((n) => fuehrtZuExtern(n, gesehen));
+	};
 	/** @param {import('postcss').Declaration} d @param {string} text */
 	const melde = (d, text) => {
 		stylelint.utils.report({ ruleName: BEKANNT, result: ergebnis, node: d, message: text });
@@ -241,11 +489,17 @@ const bekannteNamen = (an) => (wurzel, ergebnis) => {
 			if (bekannt.has(name) || alt.has(name)) continue;
 			if (name.startsWith(EXTERN)) {
 				if (!eigene.has(name)) melde(d, meldungen.externFehlt(name));
-				else if (eigenschaft === 'color' || eigenschaft.startsWith('outline'))
-					melde(d, meldungen.externText(name, d.prop));
+				else if (faerbtText(eigenschaft)) melde(d, meldungen.externText(name, d.prop));
 				continue;
 			}
-			if (VORSILBEN.some((v) => name.startsWith(v)) || eigene.has(name)) continue;
+			if (eigene.has(name)) {
+				// Die Sperre gilt auch über Zwischennamen.
+				if (faerbtText(eigenschaft) && fuehrtZuExtern(name)) {
+					melde(d, meldungen.externUeber(name, d.prop));
+				}
+				continue;
+			}
+			if (VORSILBEN.some((v) => name.startsWith(v))) continue;
 			if (name.startsWith('--b-')) melde(d, meldungen.bedeutung(name, ersatzFuerBedeutung(name)));
 			else melde(d, meldungen.unbekannt(name));
 		}
@@ -253,6 +507,25 @@ const bekannteNamen = (an) => (wurzel, ergebnis) => {
 };
 bekannteNamen.ruleName = BEKANNT;
 bekannteNamen.messages = meldungen;
+
+/** @type {import('stylelint').Rule} */
+const festeFarbe = (an) => (wurzel, ergebnis) => {
+	if (!stylelint.utils.validateOptions(ergebnis, FEST, { actual: an, possible: [true] })) return;
+	wurzel.walkDecls((d) => {
+		// Die eine Ausnahme: eine externe Vorgabe im Stilblock, mit Herkunft.
+		if (d.prop.startsWith(EXTERN) && !imMarkup(d) && hatHerkunft(d)) return;
+		for (const farbe of festeFarbenIn(d.value)) {
+			stylelint.utils.report({
+				ruleName: FEST,
+				result: ergebnis,
+				node: d,
+				message: meldungenFest.frei(farbe)
+			});
+		}
+	});
+};
+festeFarbe.ruleName = FEST;
+festeFarbe.messages = meldungenFest;
 
 /** @type {import('stylelint').Rule} */
 const alteNamen = (an) => (wurzel, ergebnis) => {
@@ -273,8 +546,9 @@ const alteNamen = (an) => (wurzel, ergebnis) => {
 alteNamen.ruleName = ALT;
 alteNamen.messages = meldungenAlt;
 
-/** Die beiden Regeln als Plugins für `plugins` in stylelint.config.js. */
+/** Die Regeln als Plugins für `plugins` in stylelint.config.js. */
 export default [
 	stylelint.createPlugin(BEKANNT, bekannteNamen),
+	stylelint.createPlugin(FEST, festeFarbe),
 	stylelint.createPlugin(ALT, alteNamen)
 ];
