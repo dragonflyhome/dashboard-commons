@@ -183,17 +183,32 @@ impl Pruefstand {
     }
 
     /// Liest projekt.toml und alle `daten/*.toml` aus einem Projektordner.
+    /// Fehlen projekt.toml oder `daten/`, bleiben sie leer. Jeder andere
+    /// Lesefehler ist eine Panik mit Pfad und Satz des Systems: Still
+    /// verschluckt sähe er im Test aus wie eine fehlende Datei.
     pub fn ordner(self, projekt_ordner: &Path) -> Self {
+        let lesen = |pfad: &Path| match std::fs::read_to_string(pfad) {
+            Ok(t) => Some(t),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => panic!("{} ist nicht lesbar: {e}", pfad.display()),
+        };
         let mut d = sperren(&self.anbindung.dateien);
-        if let Ok(t) = std::fs::read_to_string(projekt_ordner.join("projekt.toml")) {
+        if let Some(t) = lesen(&projekt_ordner.join("projekt.toml")) {
             d.insert("projekt".into(), t);
         }
-        if let Ok(rd) = std::fs::read_dir(projekt_ordner.join("daten")) {
-            for e in rd.filter_map(|e| e.ok()) {
-                let name = e.file_name().to_string_lossy().to_string();
-                if let (Some(stamm), Ok(t)) = (name.strip_suffix(".toml"), std::fs::read_to_string(e.path())) {
-                    d.insert(stamm.to_string(), t);
-                }
+        let daten = projekt_ordner.join("daten");
+        let eintraege = match std::fs::read_dir(&daten) {
+            Ok(rd) => rd.collect::<Vec<_>>(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+            Err(e) => panic!("{} ist nicht lesbar: {e}", daten.display()),
+        };
+        for e in eintraege {
+            let e = e.unwrap_or_else(|f| panic!("Ein Eintrag in {} ist nicht lesbar: {f}", daten.display()));
+            let name = e.file_name().to_string_lossy().to_string();
+            if let Some(stamm) = name.strip_suffix(".toml") {
+                // Hier fehlt nichts: read_dir hat die Datei eben gesehen.
+                let t = std::fs::read_to_string(e.path()).unwrap_or_else(|f| panic!("{} ist nicht lesbar: {f}", e.path().display()));
+                d.insert(stamm.to_string(), t);
             }
         }
         drop(d);

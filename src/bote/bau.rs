@@ -1660,7 +1660,7 @@ async fn npm_lauf(ort: &BauOrt, builds: &Path, limit: Duration, zeiger: bool) ->
     let mut kind = cmd.spawn().map_err(|e| Fehlschlag::neu(format!("npm ließ sich nicht starten: {e}."), None))?;
     // Alles, was npm startet (cmd.exe, vite), hängt am Job und endet mit ihm.
     #[cfg(windows)]
-    let _job = baum::anhaengen(&kind);
+    let _job = kind.raw_handle().and_then(|roh| baum::anhaengen(roh, "Bau: npm"));
     let ende = Ende::neu();
     let leser = [mitlesen(kind.stdout.take(), ende.clone()), mitlesen(kind.stderr.take(), ende.clone())];
     let ergebnis = tokio::time::timeout(limit, kind.wait()).await;
@@ -1726,10 +1726,13 @@ async fn npm_lauf(ort: &BauOrt, builds: &Path, limit: Duration, zeiger: bool) ->
     Ok(name)
 }
 
-/// Job-Objekt für npm und alle seine Kinder (nur Windows): Schließen des
-/// Handles beendet den ganzen Baum (KILL_ON_JOB_CLOSE).
+/// Job-Objekt für ein Kind und alle seine Kinder (nur Windows): Schließen des
+/// Handles beendet den ganzen Baum (KILL_ON_JOB_CLOSE). Für npm im Bau und
+/// die Werkzeuge mit Zeitlimit (`scanner::mit_zeitlimit`).
 #[cfg(windows)]
-mod baum {
+pub(crate) mod baum {
+    use std::os::windows::io::RawHandle;
+
     use tracing::warn;
     use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
     use windows_sys::Win32::System::JobObjects::{
@@ -1750,13 +1753,13 @@ mod baum {
         }
     }
 
-    /// Legt einen Job an und das Kind hinein. Klappt es nicht: Warnung, dann
-    /// beendet das Zeitlimit nur npm selbst (`kill_on_drop`).
-    pub fn anhaengen(kind: &tokio::process::Child) -> Option<Job> {
+    /// Legt einen Job an und das Kind `roh` hinein (`name` steht in der Warnung).
+    /// Klappt es nicht: Warnung, dann beendet das Zeitlimit nur das Kind selbst.
+    pub fn anhaengen(roh: RawHandle, name: &str) -> Option<Job> {
         // SAFETY: ohne Sicherheitsattribute und ohne Namen.
         let h = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
         if h.is_null() {
-            warn!("Bau: kein Job-Objekt ({})", std::io::Error::last_os_error());
+            warn!("{name}: kein Job-Objekt ({})", std::io::Error::last_os_error());
             return None;
         }
         let job = Job(h);
@@ -1773,13 +1776,12 @@ mod baum {
             )
         };
         if ok == 0 {
-            warn!("Bau: Job-Objekt nicht einstellbar ({})", std::io::Error::last_os_error());
+            warn!("{name}: Job-Objekt nicht einstellbar ({})", std::io::Error::last_os_error());
             return None;
         }
-        let roh = kind.raw_handle()?;
-        // SAFETY: beide Handles gültig; das Kind-Handle gehört `kind`.
+        // SAFETY: beide Handles gültig; das Kind-Handle gehört dem Aufrufer und lebt hier noch.
         if unsafe { AssignProcessToJobObject(job.0, roh as HANDLE) } == 0 {
-            warn!("Bau: npm nicht im Job-Objekt ({})", std::io::Error::last_os_error());
+            warn!("{name}: nicht im Job-Objekt ({})", std::io::Error::last_os_error());
             return None;
         }
         Some(job)
