@@ -331,6 +331,8 @@ pub struct KalenderZeitpunkt {
 /// `GET /api/kalender/jahr` (Stufe 6): das Festjahr des Jahreskreises am Ort, das den Tag enthält.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct KalenderJahr {
+    /// Der Tag, für den gerechnet wurde, „JJJJ-MM-TT“ (ohne `datum` in der Anfrage: heute am Blickort).
+    pub datum: String,
     pub zeitraum: KalenderSpanne,
     /// 12 oder 13 Mondmonate; leer zwischen den Wendekreisen und außerhalb der Jahre, für die gerechnet wird.
     pub monate: Vec<KalenderJahrMonat>,

@@ -821,6 +821,21 @@ pub async fn lesbarkeit_lauf(state: &AppState, jetzt: Zeit) -> Vec<String> {
 
 // ----- Schleife -----
 
+/// Ein Anstoß aus einem der zwei Kanäle der Schleife: eine geänderte Datei oder ein Bereich des Speichers.
+enum Anstoss<'a> {
+    Datei(&'a crate::api::events::Change),
+    Bereich(crate::aenderungen::Bereich),
+}
+
+/// Ob der Anstoß „heute“ verschieben kann und die Frist-Meldungen darum gleich neu
+/// gerechnet werden: ein anderer Blickort oder geänderte Orte des Kalenders.
+fn loest_fristen_aus(anstoss: Anstoss) -> bool {
+    match anstoss {
+        Anstoss::Datei(c) => c.area == "projects" && c.path == format!("projects/{}/daten/standorte.toml", crate::kalender::orte::PROJEKT),
+        Anstoss::Bereich(b) => b == crate::aenderungen::Bereich::Blickort,
+    }
+}
+
 /// Startet die Schleife (eine je Dienst, nur mit Datenspeicher): Prüfung
 /// aller Projekte und der Lesbarkeit aller gelesenen Ordner beim Start,
 /// danach je geändertem Projekt; jede Minute Fristen, Bote und Lesbarkeit, Fristen
@@ -858,7 +873,7 @@ pub fn spawn(state: AppState) {
                             pruefung_lauf(&state, slug, aufgaben::jetzt()).await;
                         }
                         // Andere Orte können „heute“ verschieben: Frist-Meldungen gleich neu, nicht erst im Takt.
-                        if c.path == format!("projects/{}/daten/standorte.toml", crate::kalender::orte::PROJEKT) {
+                        if loest_fristen_aus(Anstoss::Datei(&c)) {
                             fristen_lauf(&state, aufgaben::jetzt()).await;
                         }
                     }
@@ -870,7 +885,7 @@ pub fn spawn(state: AppState) {
                 d = docs.recv() => match d {
                     Ok(e) if e.bereich == crate::aenderungen::Bereich::Entscheidungen => entscheidungen_lauf(&state, aufgaben::jetzt()).await,
                     // Ein anderer Blickort verschiebt „heute“: Frist-Meldungen gleich neu.
-                    Ok(e) if e.bereich == crate::aenderungen::Bereich::Blickort => fristen_lauf(&state, aufgaben::jetzt()).await,
+                    Ok(e) if loest_fristen_aus(Anstoss::Bereich(e.bereich)) => fristen_lauf(&state, aufgaben::jetzt()).await,
                     Ok(_) => {}
                     Err(RecvError::Lagged(_)) => entscheidungen_lauf(&state, aufgaben::jetzt()).await,
                     Err(RecvError::Closed) => return,
@@ -903,6 +918,29 @@ mod tests {
 
     fn meldungen(state: &AppState) -> Vec<crate::api::vertrag::Meldung> {
         state.speicher().unwrap().meldungen_lesen(None).unwrap()
+    }
+
+    /// Den Fristenlauf außer der Reihe stoßen nur ein anderer Blickort und die
+    /// Orte des Kalenders an; andere Bereiche und Dateien nicht.
+    #[test]
+    fn fristen_anstoss_nur_bei_blickort_und_orten() {
+        use crate::aenderungen::Bereich;
+        use crate::api::events::Change;
+        let datei = |area, path: &str| Change { area, path: path.to_string(), at: chrono::Local::now() };
+        assert!(loest_fristen_aus(Anstoss::Bereich(Bereich::Blickort)));
+        for b in [Bereich::Aufgaben, Bereich::Meldungen, Bereich::Entscheidungen, Bereich::ProjektTabellen] {
+            assert!(!loest_fristen_aus(Anstoss::Bereich(b)), "{b:?}");
+        }
+        assert!(loest_fristen_aus(Anstoss::Datei(&datei("projects", "projects/kalender/daten/standorte.toml"))));
+        for (area, path) in [
+            ("projects", "projects/kalender/daten/fristen.toml"),
+            ("projects", "projects/geflecht/daten/standorte.toml"),
+            ("projects", "projects/kalender/projekt.toml"),
+            ("projects", "projects/kalender/daten/standorte.toml.tmp"),
+            ("data", "projects/kalender/daten/standorte.toml"),
+        ] {
+            assert!(!loest_fristen_aus(Anstoss::Datei(&datei(area, path))), "{area} {path}");
+        }
     }
 
     /// Hotfix 4d: Ein Ordner, den der Prozess nicht lesen darf, wird eine

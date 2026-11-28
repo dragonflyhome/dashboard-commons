@@ -1869,7 +1869,13 @@ pub(crate) fn mit_zeitlimit(
     if eingabe.is_some() {
         cmd.stdin(Stdio::piped());
     }
+    // Enkel enden beim Zeitlimit mit: unter Windows über ein Job-Objekt (Node bindet
+    // nur nicht losgelöste Kinder selbst an sich), sonst über eine eigene Prozessgruppe.
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
     let mut kind = cmd.spawn().map_err(|e| format!("{name} ließ sich nicht starten: {e}."))?;
+    #[cfg(windows)]
+    let job = crate::bote::bau::baum::anhaengen(std::os::windows::io::AsRawHandle::as_raw_handle(&kind), name);
     // Eigener Faden: Eine lange Eingabe darf das Lesen der Ausgabe nicht blockieren.
     let schreiber = match (eingabe, kind.stdin.take()) {
         (Some(text), Some(mut ein)) => Some(std::thread::spawn(move || {
@@ -1895,7 +1901,14 @@ pub(crate) fn mit_zeitlimit(
             Ok(Some(status)) => break status.code(),
             Ok(None) if start.elapsed() < limit => std::thread::sleep(Duration::from_millis(50)),
             _ => {
+                // Die Gruppe, bevor das Kind abgeholt ist: Bis dahin hält es ihre Nummer.
+                #[cfg(unix)]
+                if let Err(satz) = i32::try_from(kind.id()).map_err(|e| e.to_string()).and_then(crate::unix::gruppe_beenden) {
+                    tracing::warn!("{name}: {satz}");
+                }
                 let _ = kind.kill();
+                #[cfg(windows)]
+                drop(job);
                 let _ = kind.wait();
                 return Err(format!("{name} hat nach {} s nicht geantwortet und wurde beendet.", limit.as_secs()));
             }
@@ -2245,4 +2258,41 @@ pub fn bauliste_text_mit(eintraege: &[(String, PathBuf)], ohne_kopf: &BTreeSet<S
         ts_objekt("projektUnterseiten", &unter),
         ts_objekt("projektKopfEnde", &kopf)
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Zeitlimit: Das Kind (Node) startet einen Enkel und schläft; danach laufen
+    /// beide nicht mehr (Job-Objekt unter Windows, Prozessgruppe sonst). Unter
+    /// Windows startet es ihn losgelöst (`detached`): Nicht losgelöste Kinder
+    /// hängt Node selbst an ein Job-Objekt, sie endeten auch ohne das eigene.
+    #[test]
+    fn zeitlimit_beendet_auch_den_enkel() {
+        let Ok(mut cmd) = programme::befehl(Werkzeug::Node) else {
+            crate::ueberspringen("Node fehlt.");
+            return;
+        };
+        let ordner = std::env::temp_dir().join(format!("dashboard-zeitlimit-{}", std::process::id()));
+        std::fs::create_dir_all(&ordner).unwrap();
+        let datei = ordner.join("enkel.txt");
+        let skript = "const k = require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore', detached: process.platform === 'win32' }); \
+                      require('fs').writeFileSync(process.argv[1], String(k.pid)); setTimeout(() => {}, 60000);";
+        cmd.args(["-e", skript, "--"]).arg(&datei).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        let e = mit_zeitlimit(cmd, Duration::from_secs(3), "x", None).unwrap_err();
+        assert!(e.contains("nach 3 s"), "{e}");
+        let enkel: u32 = std::fs::read_to_string(&datei).expect("der Enkel lief").trim().parse().unwrap();
+        let _ = std::fs::remove_dir_all(&ordner);
+        let lebt = || {
+            let mut s = sysinfo::System::new();
+            s.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[sysinfo::Pid::from_u32(enkel)]), true);
+            s.process(sysinfo::Pid::from_u32(enkel)).is_some()
+        };
+        let frist = Instant::now() + Duration::from_secs(5);
+        while lebt() && Instant::now() < frist {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert!(!lebt(), "der Enkel {enkel} läuft noch");
+    }
 }

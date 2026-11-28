@@ -184,6 +184,29 @@ mod tests {
         assert_eq!((status, &v["zeile"][0]["prozent"]), (StatusCode::OK, &json!(50)));
     }
 
+    /// `ordner` liest daten/*.toml; ohne projekt.toml und ohne daten/ bleibt
+    /// es leer. Ein unlesbarer Eintrag (hier ein Ordner x.toml) ist eine Panik
+    /// mit Pfad, keine stille Lücke, die wie eine fehlende Datei aussieht.
+    #[test]
+    fn ordner_liest_und_meldet_lesefehler() {
+        let o = std::env::temp_dir().join(format!("dashboard-pruefstand-ordner-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&o);
+        std::fs::create_dir_all(&o).unwrap();
+        let p = Pruefstand::neu(&Probe).ordner(&o);
+        assert!(p.kontext().daten("beispiel").unwrap().is_none(), "ohne daten/ nichts");
+        std::fs::create_dir_all(o.join("daten").join("x.toml")).unwrap();
+        std::fs::write(o.join("daten").join("beispiel.toml"), "a = 1\n").unwrap();
+        std::fs::write(o.join("daten").join("notiz.txt"), "kein TOML").unwrap();
+        let panik = std::panic::catch_unwind(|| Pruefstand::neu(&Probe).ordner(&o)).err().expect("Panik beim Ordner x.toml");
+        std::fs::remove_dir(o.join("daten").join("x.toml")).unwrap();
+        let p = Pruefstand::neu(&Probe).ordner(&o);
+        let _ = std::fs::remove_dir_all(&o);
+        let satz = panik.downcast_ref::<String>().cloned().unwrap_or_default();
+        assert!(satz.contains(&o.join("daten").join("x.toml").display().to_string()) && satz.contains("nicht lesbar"), "{satz}");
+        assert_eq!(p.kontext().daten("beispiel").unwrap(), Some(json!({ "a": 1 })));
+        assert!(p.kontext().daten("notiz").unwrap().is_none());
+    }
+
     #[test]
     fn hooks_und_tabellen() {
         let p = Pruefstand::neu(&Probe);

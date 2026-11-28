@@ -8,7 +8,7 @@
 use std::path::PathBuf;
 
 use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use axum::http::{Method, Request, StatusCode};
 use chrono::{Local, NaiveDate, Utc};
 use http_body_util::BodyExt;
 use serde_json::Value;
@@ -16,6 +16,7 @@ use tower::ServiceExt;
 
 use crate::app::{AppState, router, router_angemeldet};
 use crate::kalender::orte::Orte;
+use crate::sicherheit::{FREIER_KANAL, oeffentlich};
 
 const STANDORTE: &str = "[[standort]]\nkennung = \"heimat\"\ntitel = \"Heimat\"\nbreite = -14.3\nlaenge = -170.7\nherkunft = \"stadt\"\nzeitzone = \"Pacific/Pago_Pago\"\nheimat = true\n\n\
                          [[standort]]\nkennung = \"sydney\"\ntitel = \"Sydney\"\nbreite = -33.9\nlaenge = 151.2\nherkunft = \"stadt\"\nzeitzone = \"Australia/Sydney\"\n\n\
@@ -118,8 +119,8 @@ fn stufe_von(liste: &Value, feld: &str, titel: &str) -> Value {
     liste[feld].as_array().unwrap().iter().find(|e| e["titel"] == titel || e["aufgabe"]["titel"] == titel).map(|e| e["frist_stufe"].clone()).unwrap_or_default()
 }
 
-/// Fristenstufe, „heute“ im JSON, Frist-Meldung und Tageszähler folgen dem Tag
-/// am Blickort. Kiritimati (UTC+14) und Pago Pago (UTC−11) liegen 25 Stunden
+/// Fristenstufe, „heute“ im JSON, Frist-Meldung, Tageszähler und der Kalender
+/// ohne Datum (/tag, /feste, /jahr) folgen dem Tag am Blickort. Kiritimati (UTC+14) und Pago Pago (UTC−11) liegen 25 Stunden
 /// auseinander; einer von beiden hat immer einen anderen Tag als der Rechner,
 /// und den nimmt der Test: Mit dem Rechnertag bestünde er nicht.
 #[tokio::test]
@@ -141,10 +142,19 @@ async fn heute_folgt_dem_blickort() {
     let zeit = if beginn > mitternacht { beginn - minute } else { mitternacht - minute };
     state.speicher().unwrap().ereignisse_zeit_setzen(&zeit.with_timezone(&Local).to_rfc3339_opts(chrono::SecondsFormat::Secs, false));
     let spaeter = lies(&state, "/api/vorgaenge/uebersicht").await;
+    // Der Kalender ohne `datum` (und /feste ohne `von`) rechnet ab demselben Tag.
+    let tag = lies(&state, "/api/kalender/tag").await;
+    let feste = lies(&state, "/api/kalender/feste").await;
+    let jahr = lies(&state, "/api/kalender/jahr").await;
+    let jahr_am_tag = lies(&state, &format!("/api/kalender/jahr?datum={heute}")).await;
     if orte.heute_am(Some(kennung), Utc::now()) != vorher || Local::now().date_naive() != rechnertag {
         return;
     }
     assert_ne!(vorher, rechnertag);
+    assert_eq!(tag["datum"], heute.as_str(), "{tag}");
+    assert_eq!(feste["von"], heute.as_str(), "{feste}");
+    assert_eq!(jahr["datum"], heute.as_str(), "{jahr}");
+    assert_eq!(jahr, jahr_am_tag, "/jahr ohne datum wie mit datum={heute}");
     assert_eq!(anstehend["heute"], heute.as_str(), "{anstehend}");
     assert_eq!(stufe_von(&anstehend, "eintraege", "Arbeit mit Frist"), "heute", "{anstehend}");
     assert_eq!(stufe_von(&aufgaben, "aufgaben", "Aufgabe mit Frist"), "heute", "feste Frist neu gerechnet: {aufgaben}");
@@ -189,18 +199,27 @@ async fn verlauf_seit_am_blickort_ohne_vortag() {
 
 /// Freie Wege (ohne Anmeldung) verraten den Blickort nicht: Mit Blickort Auckland
 /// antworten sie wie am Heimatort, auch über die Datumsgrenze. Keiner von ihnen
-/// liest „heute“ oder den Tag des Inhalts (`Bestand.tag`).
+/// liest „heute“ oder den Tag des Inhalts (`Bestand.tag`). Die Wege kommen aus
+/// dem Router (alle freien GET-Wege unter `/api` außer dem endlosen freien Kanal),
+/// so fällt ein neuer freier Weg ohne Zutun hier mit auf.
 #[tokio::test]
 async fn freie_wege_rechnen_mit_dem_heimattag() {
     let p = Probe::neu("frei");
     let state = p.zustand(None);
-    let wege = ["/api/betrieb", "/api/stand", "/api/fassungen", "/api/anmeldung/wer", "/api/passkey/stand"];
+    let wege: Vec<String> = crate::frei_test::alle_wege()
+        .into_iter()
+        .filter(|(m, w)| *m == Method::GET && w.starts_with("/api/") && w != FREIER_KANAL && oeffentlich(m, w, &|_| false))
+        .map(|(_, w)| w)
+        .collect();
+    for erwartet in ["/api/betrieb", "/api/stand", "/api/fassungen", "/api/anmeldung/probe", "/api/anmeldung/wer", "/api/passkey/stand"] {
+        assert!(wege.iter().any(|w| w == erwartet), "{erwartet} fehlt: {wege:?}");
+    }
     let mut heimat = Vec::new();
-    for w in wege {
+    for w in &wege {
         heimat.push(roh(router(state.clone()), get(w)).await);
     }
     state.speicher().unwrap().blickort_setzen(Some("auckland")).unwrap();
-    for (w, vorher) in wege.into_iter().zip(heimat) {
+    for (w, vorher) in wege.iter().zip(heimat) {
         let nachher = roh(router(state.clone()), get(w)).await;
         assert_eq!(nachher, vorher, "{w}");
     }

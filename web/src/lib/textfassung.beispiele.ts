@@ -133,6 +133,7 @@ export const JAHR: KalenderJahr = (() => {
 	];
 	const ende = '2027-11-28';
 	return {
+		datum: '2027-06-21',
 		zeitraum: { anfang: '2026-12-09', ende },
 		monate: monate.map(([anfang, vollmond, name, jahreszeit], i) => ({
 			nummer: i + 1,
