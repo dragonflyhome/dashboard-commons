@@ -79,7 +79,7 @@ fn gleich_wie_von_der_platte() {
     assert_eq!(slugs(&liste), platte.iter().map(|p| p.slug.clone()).collect::<Vec<_>>());
     assert_eq!(kaputt.iter().map(|k| (&k.slug, &k.error)).collect::<Vec<_>>(), platte_kaputt.iter().map(|k| (&k.slug, &k.error)).collect::<Vec<_>>());
     assert!(!kaputt.is_empty(), "das Beispiel hat kaputte Projekte");
-    let heute = abgeleitet::heute();
+    let heute = crate::kalender::orte::heute_heimat(&b);
     for slug in b.projekte.keys() {
         let p = b.projekt(slug).unwrap();
         assert_eq!(p.hat_projekt_toml, crate::inhalt::pruefung::ist_projekt(&dir, slug), "{slug}");
@@ -677,7 +677,7 @@ fn tageswechsel_liest_auch_zeitstrahl() {
 #[test]
 fn tageswechsel_kippt_ampel_stand_auf_alt() {
     use crate::vertrag::daten::{Datei, StandStufe};
-    let heute = abgeleitet::heute();
+    let heute = crate::kalender::orte::heute_vorlage();
     let gestern = heute.pred_opt().unwrap();
     let o = Ordner::neu("tageswechsel-ampel");
     let p = o.projekte().join("a");
@@ -944,4 +944,48 @@ fn streunende_projekt_toml_leert_den_bestand_nicht() {
     o.projekt("gamma", 30);
     store.abgleichen();
     assert_eq!(store.bestand().projekte.keys().collect::<Vec<_>>(), ["alpha", "beta", "gamma"]);
+}
+
+/// Kalender 7c-2: Der Tag des Stores ist der Tag am Blickort (Quelle geteilt
+/// mit dem Datenspeicher). Ein anderer Blickort greift beim nächsten Takt:
+/// `Bestand.tag` folgt, Projekte, die vom Tag abhängen, kommen neu, und das
+/// Ereignis zum Inhalt geht hinaus, damit die Projektseiten neu laden. Die
+/// Zonen (UTC+14 und UTC−11) liegen immer an verschiedenen Tagen.
+#[test]
+fn blickort_bestimmt_den_tag() {
+    let o = Ordner::neu("blickort-tag");
+    let k = o.projekte().join("kalender");
+    std::fs::create_dir_all(k.join("daten")).unwrap();
+    std::fs::write(k.join("projekt.toml"), "schema = 3\ntitle = \"Kalender\"\nstatus = \"aktiv\"\nsummary = \"S\"\n").unwrap();
+    std::fs::write(
+        k.join("daten/standorte.toml"),
+        "[[standort]]\nkennung = \"heimat\"\ntitel = \"Heimat\"\nbreite = 1.9\nlaenge = -157.4\nherkunft = \"stadt\"\nzeitzone = \"Pacific/Kiritimati\"\nheimat = true\n\n\
+         [[standort]]\nkennung = \"pago\"\ntitel = \"Pago Pago\"\nbreite = -14.3\nlaenge = -170.7\nherkunft = \"stadt\"\nzeitzone = \"Pacific/Pago_Pago\"\n",
+    )
+    .unwrap();
+    let a = o.projekte().join("a");
+    std::fs::create_dir_all(a.join("daten")).unwrap();
+    std::fs::write(a.join("projekt.toml"), "schema = 3\ntitle = \"A\"\nstatus = \"aktiv\"\nsummary = \"S\"\n").unwrap();
+    std::fs::write(a.join("daten/ampel.toml"), "[[zeile]]\ntitel = \"Postfach\"\nfarbe = \"gelb\"\nstand = \"2026-01-01\"\nalt_ab = 7\n").unwrap();
+    let quelle: Arc<std::sync::RwLock<Option<String>>> = Arc::default();
+    let store =
+        ContentStore::neu(o.projekte(), o.0.join("data/pc.toml"), o.0.join("data/schwerpunkte.toml"), Abgleich::Beobachter).mit_blickort(quelle.clone());
+    // Das erste Lesen kennt die Orte noch nicht (Heimatort der Vorlage); der nächste Takt rechnet mit ihnen.
+    store.abgleichen();
+    store.abgleichen();
+    let orte = crate::kalender::orte::Orte::aus_bestand(&store.bestand());
+    let tag_am = |k: Option<&str>| orte.heute_am(k, chrono::Utc::now());
+    let vorher = tag_am(None);
+    let tag = store.bestand().tag;
+    assert!(tag == vorher || tag == tag_am(None), "am Heimatort: {tag}");
+    let mut rx = store.abonnieren();
+    *quelle.write().unwrap() = Some("pago".into());
+    let fern = tag_am(Some("pago"));
+    let geaendert = store.abgleichen();
+    let tag = store.bestand().tag;
+    assert!(tag == fern || tag == tag_am(Some("pago")), "am Blickort: {tag}");
+    assert_ne!(tag, vorher, "andere Zone, anderer Tag");
+    assert!(geaendert.projekte.iter().any(|(s, _)| s == "a"), "{geaendert:?}");
+    let e = ereignisse(&mut rx);
+    assert!(e.iter().any(|e| matches!(e, InhaltEreignis::Projekt(p) if p.slug == "a")), "{e:?}");
 }

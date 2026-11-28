@@ -14,6 +14,19 @@ Eine Fassung heißt „x.y.z - JJJJ-MM-TT“, ganz oben steht immer Unreleased.
 Unreleased
 ----------
 
+Geändert
+- /api/kalender/jahr, /tag und /feste nehmen ohne `datum` denselben Tag:
+  heute am Ort, an dem man gerade ist; `ort` wählt nur den Rechenort.
+- Verlauf (/api/pc/verlauf, /api/projekte/<slug>/verlauf): `seit` und
+  `bis` als Datum gelten von Mitternacht bis Mitternacht an diesem Ort;
+  Einträge mit Tag, Monat oder Jahr zählen nach ihrem Datum.
+
+Behoben
+- Fristen, Kennzahlen und Tageszähler gelten am Ort, an dem man gerade
+  ist. Die bekannten Grenzen aus 0.32.0 entfallen damit.
+- Offene Seiten laden um Mitternacht an diesem Ort und nach einem
+  Ortswechsel neu, auch die Zeitleisten und die Tageszähler der Vorgänge.
+
 0.36.0 - 2026-11-28
 -------------------
 

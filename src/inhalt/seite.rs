@@ -302,8 +302,9 @@ pub fn neue_datei_lesen(pfad: &Path, datei: &str) -> Result<String, LeseFehler> 
 }
 
 /// Liest ein Projekt in neuer Form: `projekt.toml` und alle Dateien in `daten/`.
-/// Fehler nennen Datei (`projects/<slug>/…`) und Zeile.
-pub fn load_neu(dir: &Path, slug: &str) -> Result<Project, LeseFehler> {
+/// Fehler nennen Datei (`projects/<slug>/…`) und Zeile. `heute`: der Tag für
+/// Alter und berechnete Kennzahlen (im ContentStore sein Tag am Blickort).
+pub fn load_neu(dir: &Path, slug: &str, heute: chrono::NaiveDate) -> Result<Project, LeseFehler> {
     let (kopf, mut zuletzt) = kopf_lesen(dir, slug)?;
 
     let mut daten = ProjektDaten::default();
@@ -329,11 +330,11 @@ pub fn load_neu(dir: &Path, slug: &str) -> Result<Project, LeseFehler> {
         zuletzt = zuletzt.max(geaendert(&pfad));
     }
     // Etappe B1: Alter der Stände (Kennzahl, Ampel-Zeile).
-    daten.stand_rechnen(abgeleitet::heute());
+    daten.stand_rechnen(heute);
     // Kennzahlen mit `berechnet` bekommen ihren Wert; ein Fehler darin ist wie jeder andere.
     if let (Some(k), Some(text)) = (daten.kennzahlen.as_mut(), kennzahlen_text) {
         let datei = format!("projects/{slug}/daten/kennzahlen.toml");
-        if let Some(e) = abgeleitet::kennzahlen_rechnen(k, &quellen, abgeleitet::heute(), &datei, &text).into_iter().next() {
+        if let Some(e) = abgeleitet::kennzahlen_rechnen(k, &quellen, heute, &datei, &text).into_iter().next() {
             return Err(e);
         }
     }
@@ -455,8 +456,8 @@ fn eine_datei(dir: &Path, slug: &str, stamm: &str) -> Result<Option<String>, Les
 /// Lädt ein einzelnes Projekt aus `projekt.toml` und `daten/`. `Ok(None)`
 /// heißt: gibt es nicht (ungültiger Slug oder keine `projekt.toml`). Ist
 /// `projekt.toml` keine richtige Datei (Ordner, Verknüpfung), ist das ein
-/// Fehler.
-pub fn load_one(dir: &Path, slug: &str) -> Result<Option<Project>> {
+/// Fehler. `heute` wie bei [`load_neu`].
+pub fn load_one(dir: &Path, slug: &str, heute: chrono::NaiveDate) -> Result<Option<Project>> {
     if !is_valid_slug(slug) {
         return Ok(None);
     }
@@ -465,7 +466,7 @@ pub fn load_one(dir: &Path, slug: &str) -> Result<Option<Project>> {
     if std::fs::symlink_metadata(dir.join(slug).join("projekt.toml")).is_err() {
         return Ok(None);
     }
-    Ok(Some(load_neu(dir, slug)?))
+    Ok(Some(load_neu(dir, slug, heute)?))
 }
 
 /// Eine Seite, die sich nicht laden ließ. Wird trotzdem angezeigt,
@@ -476,8 +477,10 @@ pub struct Broken {
     pub error: String,
 }
 
-/// Lädt alle Seiten im Ordner, sortiert nach `order` und Titel.
+/// Lädt alle Seiten im Ordner, sortiert nach `order` und Titel. Ohne ContentStore
+/// (Bote, Prüfung): mit dem Rechnertag.
 pub fn load_all(dir: &Path) -> (Vec<Project>, Vec<Broken>) {
+    let heute = abgeleitet::heute();
     let mut projects = Vec::new();
     let mut broken = Vec::new();
     let Ok(entries) = std::fs::read_dir(dir) else {
@@ -487,7 +490,7 @@ pub fn load_all(dir: &Path) -> (Vec<Project>, Vec<Broken>) {
         entries.filter_map(|e| e.ok()).filter(|e| e.path().is_dir()).filter_map(|e| e.file_name().into_string().ok()).filter(|s| is_valid_slug(s)).collect();
     slugs.sort();
     for slug in slugs {
-        match load_one(dir, &slug) {
+        match load_one(dir, &slug, heute) {
             Ok(Some(p)) => projects.push(p),
             Ok(None) => {}
             Err(e) => broken.push(Broken { slug, error: format!("{e:#}") }),
@@ -561,7 +564,7 @@ mod tests {
 
     #[test]
     fn neue_form_wird_gelesen() {
-        let p = load_one(&beispiel(), "neu-form").unwrap().unwrap();
+        let p = load_one(&beispiel(), "neu-form", abgeleitet::heute()).unwrap().unwrap();
         assert_eq!(p.meta.status, "aktiv");
         assert_eq!(p.meta.backup.as_deref(), Some("grün"));
         assert_eq!(p.seiten.len(), 2);
@@ -576,11 +579,11 @@ mod tests {
 
     #[test]
     fn kaputte_neue_form_nennt_datei_und_zeile() {
-        let e = load_neu(&beispiel(), "neu-kaputt").unwrap_err();
+        let e = load_neu(&beispiel(), "neu-kaputt", abgeleitet::heute()).unwrap_err();
         assert_eq!(e.datei, "projects/neu-kaputt/projekt.toml");
         assert!(e.zeile.is_some());
         assert!(e.text.contains("Bei `status` steht „aktief“. Erlaubt sind: aktiv, pausiert, geplant, fertig, problem, archiviert."), "{e}");
-        let e = load_one(&beispiel(), "neu-kaputt").unwrap_err();
+        let e = load_one(&beispiel(), "neu-kaputt", abgeleitet::heute()).unwrap_err();
         assert!(format!("{e:#}").starts_with("projects/neu-kaputt/projekt.toml, Zeile "), "{e:#}");
     }
 
@@ -594,7 +597,7 @@ mod tests {
 
     #[test]
     fn berechnete_kennzahlen_haben_ihren_wert() {
-        let p = load_one(&beispiel(), "neu-daten").unwrap().unwrap();
+        let p = load_one(&beispiel(), "neu-daten", abgeleitet::heute()).unwrap().unwrap();
         let d = p.daten.unwrap();
         let k = d.kennzahlen.unwrap();
         let werte: Vec<Option<&str>> = k.inhalte()[0].kennzahl.iter().map(|k| k.wert.as_deref()).collect();

@@ -75,7 +75,7 @@ export const PC_KURVE: PcMesswert[] = [
 	{ zeit: '2026-10-31T08:03:00Z', cpu: 21, mem: 51, platte_belegt: null, platte_gesamt: null }
 ];
 
-/** Ereignisse für den Dichtestreifen, Tage relativ zu `heute` (Mittag, Ortszeit). */
+/** Ereignisse für den Dichtestreifen, Tage relativ zu `heute` (Mittag, Ortszeit). Nur Beispiele: bewusst der Gerätetag, nicht die Anzeigezone. */
 export function dichteEreignisse(heute: Date): VerlaufEreignis[] {
 	const zeit = (tage: number, stunde: number): string =>
 		new Date(

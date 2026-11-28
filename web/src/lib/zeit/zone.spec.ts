@@ -213,3 +213,39 @@ describe('Tageswechsel am Blickort', () => {
 		ab();
 	});
 });
+
+describe('beiTageswechselInZone folgt der Zone (Stufe 7c)', () => {
+	it('angemeldet mit Zone null, dann Auckland: der Zeitgeber feuert an Mitternacht in Auckland', () => {
+		vi.useFakeTimers();
+		// Berlin Fr 27.11. 11:00, Auckland Fr 27.11. 23:00: derselbe Tag, der Wechsel ruft nicht.
+		vi.setSystemTime(new Date('2026-11-27T10:00:00Z'));
+		const rufen = vi.fn();
+		const ab = beiTageswechselInZone(rufen, () => new Date(), null);
+		zoneSetzen(AUCKLAND);
+		expect(rufen).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(3_600_000 + PUFFER_MS - 1);
+		expect(rufen).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(1);
+		expect(rufen).toHaveBeenCalledTimes(1);
+		ab();
+		// Nach der Abmeldung ruft weder ein Zonenwechsel noch die nächste Mitternacht.
+		zoneSetzen(null);
+		vi.advanceTimersByTime(48 * 3_600_000);
+		expect(rufen).toHaveBeenCalledTimes(1);
+	});
+
+	it('trifft die Zone mit einem anderen Tag ein, ruft es sofort', () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(JETZT);
+		const rufen = vi.fn();
+		const ab = beiTageswechselInZone(rufen, () => new Date(), null);
+		zoneSetzen(AUCKLAND);
+		expect(rufen).toHaveBeenCalledTimes(1);
+		// Die nächste Mitternacht in Auckland ist erst in 23,5 Stunden, nicht die Berliner in 11,5.
+		vi.advanceTimersByTime(23.5 * 3_600_000 + PUFFER_MS - 1);
+		expect(rufen).toHaveBeenCalledTimes(1);
+		vi.advanceTimersByTime(1);
+		expect(rufen).toHaveBeenCalledTimes(2);
+		ab();
+	});
+});

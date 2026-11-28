@@ -1609,7 +1609,7 @@ mod tests {
         std::fs::write(vorlage.join("projekt.toml"), "schema = 3\ntitle = \"Vorlage\"\nstatus = \"geplant\"\nsummary = \"S\"\n").unwrap();
         std::fs::write(vorlage.join("page.md"), "+++\ntitle = \"Alt\"\n+++\nHallo\n").unwrap();
         assert!(!seite::is_valid_slug("_vorlage"));
-        assert!(seite::load_one(&dir, "_vorlage").unwrap().is_none());
+        assert!(seite::load_one(&dir, "_vorlage", crate::vertrag::abgeleitet::heute()).unwrap().is_none());
         assert!(!ist_projekt(&dir, "_vorlage"));
         let (projekte, kaputt) = seite::load_all(&dir);
         let slugs: Vec<&str> = projekte.iter().map(|p| p.slug.as_str()).collect();
@@ -1626,12 +1626,12 @@ mod tests {
         std::fs::remove_file(ordner.join("projekt.toml")).unwrap();
         std::fs::create_dir_all(ordner.join("projekt.toml")).unwrap();
         // Nur projekt.toml (als Ordner): der Server meldet den Fehler, die Prüfung auch.
-        let e = seite::load_one(&dir, "p").unwrap_err();
+        let e = seite::load_one(&dir, "p", crate::vertrag::abgeleitet::heute()).unwrap_err();
         assert_eq!(format!("{e:#}"), "projects/p/projekt.toml: projekt.toml ist ein Ordner, keine Datei.");
         assert!(ist_projekt(&dir, "p"));
         // Mit einer alten page.md daneben: beide Fehler, die Datei bleibt ungelesen.
         std::fs::write(ordner.join("page.md"), "+++\ntitle = \"Alt\"\n+++\nHallo\n").unwrap();
-        assert!(seite::load_one(&dir, "p").is_err());
+        assert!(seite::load_one(&dir, "p", crate::vertrag::abgeleitet::heute()).is_err());
         let b = pruefe_projekt(&dir, "p");
         let saetze: Vec<String> = b.iter().map(|b| b.to_string()).collect();
         assert!(saetze.contains(&"projects/p/projekt.toml: projekt.toml ist ein Ordner, keine Datei.".to_string()), "{saetze:#?}");
@@ -1693,7 +1693,7 @@ mod tests {
             return;
         }
         let b = pruefe_projekt(&dir, "p");
-        let e = seite::load_one(&dir, "p").unwrap_err();
+        let e = seite::load_one(&dir, "p", crate::vertrag::abgeleitet::heute()).unwrap_err();
         let _ = std::fs::remove_dir_all(&dir);
         let saetze: Vec<String> = b.iter().filter(|b| b.ist_fehler()).map(|b| b.to_string()).collect();
         assert_eq!(saetze.len(), 2, "{saetze:#?}");
@@ -1729,11 +1729,11 @@ mod tests {
         assert!(!seite::ist_verknuepfung(&ordner));
         assert!(!seite::ist_echter_ordner(&ordner.join("daten")));
         let b = pruefe_projekt(&dir, "p");
-        let e = seite::load_one(&dir, "p").unwrap_err();
+        let e = seite::load_one(&dir, "p", crate::vertrag::abgeleitet::heute()).unwrap_err();
         // Der Projektordner selbst als Junction (auf p).
         let projekt_link = seite::junction_anlegen(&dir.join("q"), &ordner);
         let bq = pruefe_projekt(&dir, "q");
-        let eq = seite::load_one(&dir, "q").map(|_| ()).unwrap_err();
+        let eq = seite::load_one(&dir, "q", crate::vertrag::abgeleitet::heute()).map(|_| ()).unwrap_err();
         let (projekte, kaputt) = seite::load_all(&dir);
         aufraeumen(&dir);
         let saetze: Vec<String> = b.iter().filter(|b| b.ist_fehler()).map(|b| b.to_string()).collect();
@@ -1776,7 +1776,7 @@ mod tests {
         std::fs::write(ordner.join("PAGE.MD"), "+++\ntitle = \"Alt\"\n+++\nHallo\n").unwrap();
         assert!(!ist_projekt(&dir, "p"));
         assert!(wird_geprueft(&dir, "p"));
-        assert!(seite::load_one(&dir, "p").unwrap().is_none());
+        assert!(seite::load_one(&dir, "p", crate::vertrag::abgeleitet::heute()).unwrap().is_none());
         let alle = pruefe_alle(&dir);
         let _ = std::fs::remove_dir_all(&dir);
         let saetze: Vec<String> = alle["p"].iter().map(|b| b.to_string()).collect();

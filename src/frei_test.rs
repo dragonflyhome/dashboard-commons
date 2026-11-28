@@ -202,7 +202,7 @@ summary = \"x\"
     )
     .unwrap();
     // Etappe B3: eine Frist von gestern (Ampel rot, Titel nur angemeldet), eine bewegliche, die hängt.
-    let gestern = (crate::vertrag::abgeleitet::heute() - chrono::Duration::days(1)).format("%Y-%m-%d").to_string();
+    let gestern = (crate::kalender::orte::heute_vorlage() - chrono::Duration::days(1)).format("%Y-%m-%d").to_string();
     std::fs::write(
         p.join("daten").join("fristen.toml"),
         format!(

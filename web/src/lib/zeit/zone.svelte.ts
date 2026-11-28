@@ -12,9 +12,22 @@ export function anzeigeZone(): string | null {
 	return zone;
 }
 
-/** Setzt die Anzeigezone (nur der Himmel-Laden). */
+// Eine schlichte Liste: an den Hörern zeichnet nichts.
+let zonenHoerer: (() => void)[] = [];
+
+/** Setzt die Anzeigezone (nur der Himmel-Laden); ein neuer Wert ruft die Hörer aus `beiZonenwechsel`. */
 export function zoneSetzen(z: string | null): void {
+	if (z === zone) return;
 	zone = z;
+	for (const h of zonenHoerer) h();
+}
+
+/** Ruft `h` nach jedem Wechsel der Anzeigezone, auch außerhalb von Komponenten; gibt die Abmeldung zurück. */
+export function beiZonenwechsel(h: () => void): () => void {
+	zonenHoerer = [...zonenHoerer, h];
+	return () => {
+		zonenHoerer = zonenHoerer.filter((x) => x !== h);
+	};
 }
 
 /** Kalenderteile eines Zeitpunkts; `monat` 1 bis 12, `wochentag` 0 (Sonntag) bis 6. */

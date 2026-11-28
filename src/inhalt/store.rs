@@ -157,7 +157,7 @@ impl ProjektStand {
         // Faden in einer eigenen Merkliste (der Fehler der Operation selbst,
         // kein späterer Blick).
         let (mut p, gesperrt) = seite::mit_merkliste(|| {
-            let haupt = seite::load_one(dir, slug).map_err(|e| format!("{e:#}"));
+            let haupt = seite::load_one(dir, slug, heute).map_err(|e| format!("{e:#}"));
             let hat_projekt_toml = std::fs::symlink_metadata(ordner.join("projekt.toml")).is_ok();
             let kopf = hat_projekt_toml.then(|| seite::kopf_lesen(dir, slug));
             let daten = seite::daten_dateien(dir, slug).map(|liste| {
@@ -468,6 +468,9 @@ pub struct ContentStore {
     bestand: RwLock<Arc<Bestand>>,
     blick: Mutex<Blick>,
     ereignisse: broadcast::Sender<InhaltEreignis>,
+    /// Die Blickort-Kennung, geteilt mit dem Datenspeicher (`Speicher::blickort_quelle`);
+    /// ohne Speicher leer, dann gilt der Heimatort.
+    blickort: Arc<std::sync::RwLock<Option<String>>>,
 }
 
 /// Sperre holen; eine vergiftete Sperre (ein Faden ist darin abgestürzt)
@@ -581,7 +584,14 @@ impl ContentStore {
             bestand: RwLock::new(Arc::new(Bestand::leer(abgeleitet::heute()))),
             blick: Mutex::new(Blick::default()),
             ereignisse: broadcast::channel(256).0,
+            blickort: Arc::default(),
         }
+    }
+
+    /// Mit der Blickort-Quelle des Datenspeichers: Sein Tag ist dann der Tag am Blickort.
+    pub fn mit_blickort(mut self, quelle: Arc<std::sync::RwLock<Option<String>>>) -> Self {
+        self.blickort = quelle;
+        self
     }
 
     /// Wie `neu`, und liest gleich alles (blockiert; beim Start des Dienstes).
@@ -594,7 +604,18 @@ impl ContentStore {
     /// Wie `laden`, aus mehreren Inhaltsquellen (Etappe 4b). Mit einer Quelle
     /// genau wie `laden` mit ihrem Projektordner.
     pub fn laden_aus(quellen: &crate::quellen::Quellen, pc_datei: PathBuf, schwerpunkte_datei: PathBuf, modus: Abgleich) -> Self {
-        let mut s = Self::neu(quellen.erste(), pc_datei, schwerpunkte_datei, modus);
+        Self::laden_aus_mit_blickort(quellen, pc_datei, schwerpunkte_datei, modus, Arc::default())
+    }
+
+    /// Wie `laden_aus`, mit der Blickort-Quelle schon beim ersten Lesen ([`Self::mit_blickort`]).
+    pub fn laden_aus_mit_blickort(
+        quellen: &crate::quellen::Quellen,
+        pc_datei: PathBuf,
+        schwerpunkte_datei: PathBuf,
+        modus: Abgleich,
+        blickort: Arc<std::sync::RwLock<Option<String>>>,
+    ) -> Self {
+        let mut s = Self::neu(quellen.erste(), pc_datei, schwerpunkte_datei, modus).mit_blickort(blickort);
         if !quellen.einzeln() {
             s.quellen = quellen.wurzeln();
         }
@@ -662,6 +683,14 @@ impl ContentStore {
             .clone()
     }
 
+    /// Sein „heute“: der Tag am Blickort, mit den Orten aus dem letzten Bestand.
+    /// Ein Wechsel (Mitternacht dort, anderer Blickort, andere Orte) greift beim
+    /// nächsten Abgleich und liest die Projekte neu, die vom Tag abhängen.
+    fn heute(&self) -> NaiveDate {
+        let kennung = self.blickort.read().unwrap_or_else(|e| e.into_inner()).clone();
+        crate::kalender::orte::Orte::aus_bestand(&self.lesen_ohne_abgleich()).heute_am(kennung.as_deref(), chrono::Utc::now())
+    }
+
     /// Ändert den Bestand unter der Schreibsperre (nur kurz: gelesen wird vorher).
     fn aendern(&self, f: impl FnOnce(&mut Bestand)) {
         let mut g = self.bestand.write().unwrap_or_else(|e| {
@@ -681,7 +710,7 @@ impl ContentStore {
     /// Dienst nur aus `spawn_blocking`.
     pub fn abgleichen(&self) -> Aenderungen {
         let mut blick = sperren(&self.blick, "Blick");
-        let heute = abgeleitet::heute();
+        let heute = self.heute();
         if !blick.geladen {
             self.alles_laden(&mut blick, heute);
             return Aenderungen::default();

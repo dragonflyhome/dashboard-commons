@@ -57,7 +57,6 @@ use crate::app::AppState;
 use crate::fehler::AppError;
 use crate::speicher::aufgaben::{self, Aendern, AufgabeAenderung, Filter, Haken, NeueAufgabe, Rueckmeldung, Zeit};
 use crate::speicher::{Speicher, SpeicherFehler};
-use crate::vertrag::abgeleitet::heute_von;
 use crate::vertrag::daten::DatenInhalt;
 use crate::vertrag::daten::{ETWAS_ANDERES, heisst_wie_etwas_anderes};
 use crate::vertrag::fristen::{ABSTAND_MUSTER, Abstand, FristBezug};
@@ -502,7 +501,7 @@ pub async fn liste(State(state): State<AppState>, uri: Uri) -> Result<Json<Aufga
     let filter = Filter { nur_offen, projekt };
     let mut aufgaben = Speicher::im_hintergrund(state.speicher()?, move |s| s.aufgaben_lesen(&filter, &jetzt)).await.map_err(aufgabenfehler)?;
     aufgaben.retain(|a| !ohne.contains(&a.aufgabe.projekt));
-    crate::fristen::ansichten_aufloesen(&state.inhalt.bestand(), &mut aufgaben, heute_von(&jetzt));
+    blickort_aufloesen(&state, &mut aufgaben);
     Ok(Json(AufgabenListe { aufgaben }))
 }
 
@@ -517,13 +516,21 @@ pub async fn anzahl(State(state): State<AppState>) -> Result<Json<AufgabenAnzahl
     Ok(Json(AufgabenAnzahl { offen }))
 }
 
+/// Bewegliche Fristen auflösen und alle Fristenstufen nach dem Tag am Blickort setzen.
+fn blickort_aufloesen(state: &AppState, ansichten: &mut [AufgabeAnsicht]) {
+    let b = state.inhalt.bestand();
+    let kennung = state.blickort();
+    let heute = crate::kalender::orte::Orte::aus_bestand(&b).heute_am(kennung.as_deref(), chrono::Utc::now());
+    crate::fristen::ansichten_aufloesen(&b, ansichten, heute, kennung.as_deref());
+}
+
 /// Die Aufgabe nach einem Schritt, wie die API sie zeigt.
 async fn ansicht(state: &AppState, id: String, jetzt: Zeit) -> Result<AufgabeAnsicht, AppError> {
     let mut a = Speicher::im_hintergrund(state.speicher()?, move |s| s.aufgabe(&id, &jetzt))
         .await
         .map_err(aufgabenfehler)?
         .ok_or_else(|| AppError::nicht_gefunden(SATZ_NICHT_DA))?;
-    crate::fristen::ansichten_aufloesen(&state.inhalt.bestand(), std::slice::from_mut(&mut a), heute_von(&jetzt));
+    blickort_aufloesen(state, std::slice::from_mut(&mut a));
     Ok(a)
 }
 
@@ -1284,7 +1291,7 @@ mod tests {
             (Some("+14 Tage"), Some("Zusage ist da"), serde_json::Value::Null)
         );
         // Der Chat setzt das Datum des Ereignisses (vor zwei Tagen): aufgelöst in zwölf Tagen.
-        let heute = crate::vertrag::abgeleitet::heute();
+        let heute = crate::kalender::orte::heute_heimat(&state.inhalt.bestand());
         let tag = |n: i64| (heute + chrono::Duration::days(n)).format("%Y-%m-%d").to_string();
         std::fs::write(&datei, toml(Some(&tag(-2)))).unwrap();
         let a = eine(state.clone()).await;

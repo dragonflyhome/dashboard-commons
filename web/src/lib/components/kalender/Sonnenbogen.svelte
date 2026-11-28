@@ -68,8 +68,7 @@
 
 	/**
 	 * Unter dem Horizont: der nächste Aufgang, nach dem Mittag der von morgen.
-	 * shortcut: Ohne IANA-Zone zeigt die Uhr Rechnerzeit; bei einem Ort mit festem Versatz
-	 * kann „heute“/„morgen“ dann um den Unterschied danebenliegen, mit 7c (Zeit des Orts) beheben.
+	 * shortcut: ohne IANA-Zone vergleicht der Bogen Gerätezeit mit Ortszeit, heute/morgen kann danebenliegen; aufrüsten, wenn der Kopf selbst sagt, welcher Aufgang der nächste ist
 	 */
 	const nacht = $derived.by(() => {
 		if (kopf.hoehe === null || kopf.hoehe >= 0 || jetzt === null) return null;

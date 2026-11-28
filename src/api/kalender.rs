@@ -654,25 +654,13 @@ pub fn kopf_antwort(ort: &Benannt, folgt_heimat: bool, heute: NaiveDate, jetzt_t
     }
 }
 
-/// Die gespeicherte Kennung des Blickorts; ohne Speicher oder bei einem Lesefehler keine
-/// (dann folgt der Kopf dem Heimatort). Der Fehler nennt die Kennung nicht.
-async fn blickort_lesen(state: &AppState) -> Option<String> {
-    let speicher = state.speicher().ok()?;
-    match crate::speicher::Speicher::im_hintergrund(speicher, |s| s.meta_lesen(crate::speicher::tabellen::META_BLICKORT)).await {
-        Ok(k) => k,
-        Err(e) => {
-            tracing::warn!("Kalender: Blickort nicht lesbar: {e}");
-            None
-        }
-    }
-}
-
 /// Der Kopf am Blickort zur gespeicherten Kennung `gespeichert`; ohne jeden Ort 404.
 fn kopf_am_blickort(orte: &Orte, gespeichert: Option<&str>) -> Result<KalenderKopf, AppError> {
     let b = orte.blickort(gespeichert).ok_or_else(|| AppError::nicht_gefunden(SATZ_OHNE_ORT))?;
     let jetzt = mond::aus_weltzeit(chrono::Utc::now().naive_utc());
-    // Der Tag am Ort; ohne Lage und Zone (Ortszeit von Windows) der des Rechners.
-    let heute = b.ort.tag(jetzt).unwrap_or_else(crate::vertrag::abgeleitet::heute);
+    // Derselbe Tag wie im übrigen Server: am Ort nur mit IANA-Zone, sonst der des
+    // Rechners; ein Tag im festen Versatz verriete mit `datum` den Versatz.
+    let heute = orte.heute_am(gespeichert, chrono::Utc::now());
     let folgt_heimat = gespeichert.is_none_or(|k| orte.finden(k).is_none());
     Ok(kopf_antwort(b, folgt_heimat, heute, jetzt))
 }
@@ -682,7 +670,8 @@ pub async fn kopf(State(state): State<AppState>, angemeldet: Option<Extension<An
     if angemeldet.is_none() {
         return super::anmeldung::bitte_anmelden(None);
     }
-    let gespeichert = blickort_lesen(&state).await;
+    // Dieselbe Quelle wie „heute“ im übrigen Server (Zwischenspeicher des Speichers).
+    let gespeichert = state.blickort();
     let bestand = state.inhalt.bestand();
     let orte = Orte::aus_bestand(&bestand);
     // Nur bei lesbarer Datei: Eine gerade unlesbare zählt wie keine und ließe jeden eigenen Ort verschwinden.
@@ -738,14 +727,18 @@ fn jahr_antwort(k: &Katalog, d: NaiveDate) -> Result<KalenderJahr, AppError> {
 }
 
 /// `GET /api/kalender/jahr?ort=&datum=`: das Festjahr am benannten Ort (sonst am Heimatort),
-/// ohne `datum` für heute; ohne `inhalt_sammeln`, unabhängig von den aktiven Kalendern.
+/// ohne `datum` für heute am Blickort wie /tag und /feste (`ort=` wählt nur den Rechenort);
+/// ohne `inhalt_sammeln`, unabhängig von den aktiven Kalendern.
 pub async fn jahr(State(state): State<AppState>, uri: Uri, angemeldet: Option<Extension<Angemeldet>>) -> Response {
     if angemeldet.is_none() {
         return super::anmeldung::bitte_anmelden(None);
     }
     async {
-        let d = angegeben(abfrage(&uri, "datum")).map(|t| datum(&t, "datum")).transpose()?.unwrap_or_else(crate::vertrag::abgeleitet::heute);
         let orte = Orte::aus_bestand(&state.inhalt.bestand());
+        let d = match angegeben(abfrage(&uri, "datum")) {
+            Some(t) => datum(&t, "datum")?,
+            None => orte.heute_am(state.blickort().as_deref(), chrono::Utc::now()),
+        };
         let (k, _) = benannt(&orte, &uri)?;
         Ok::<_, AppError>(Json(jahr_antwort(&k, d)?))
     }
@@ -1508,7 +1501,7 @@ mod tests {
         let (frei, app) = (router(state.clone()), router_angemeldet(state.clone()));
 
         // Die Tageszeiten und Taglängen der privaten Orte, wie sie angemeldet erscheinen.
-        let heute = crate::vertrag::abgeleitet::heute().format("%Y-%m-%d").to_string();
+        let heute = crate::kalender::orte::heute_heimat(&state.inhalt.bestand()).format("%Y-%m-%d").to_string();
         let mut zeiten: Vec<String> = Vec::new();
         let mut laengen: Vec<String> = Vec::new();
         for ort in ["zuhause", "ort-2"] {
@@ -1944,7 +1937,7 @@ mod tests {
         let (frei, app) = (router(state.clone()), router_angemeldet(state.clone()));
 
         // Angemeldet da: die Probezeile mit Zeit und die Auswahl.
-        let heute = crate::vertrag::abgeleitet::heute().format("%Y-%m-%d").to_string();
+        let heute = crate::kalender::orte::heute_heimat(&state.inhalt.bestand()).format("%Y-%m-%d").to_string();
         let mut zeiten = Vec::new();
         for d in [heute.as_str(), "2027-06-21"] {
             let (_, t) = schicke(&app, get(&format!("/api/kalender/tag?datum={d}"))).await;
@@ -2238,6 +2231,11 @@ mod tests {
         );
         // Ohne IANA-Zone kein Beginn von morgen: er verriete mit `datum` den festen Versatz.
         assert!(v["zone"].is_null() && v["naechster_tag"] == "", "{v}");
+        // Auch `datum` ist der Tag des Rechners, nicht der im festen Versatz (7c-2, Datenschutz).
+        // (Liegt Mitternacht zwischen Anfrage und Prüfung, gilt auch der Vortag.)
+        let rechnertag = crate::vertrag::abgeleitet::heute();
+        let erlaubt = [rechnertag, rechnertag.pred_opt().unwrap()].map(|d| d.format("%Y-%m-%d").to_string());
+        assert!(erlaubt.iter().any(|d| v["datum"] == *d), "{v}");
         ohne_zahlen_und_zone("blickort ort-2", &v.to_string());
         // Außerhalb von Windows meldet schon der Test-Passkey aus `router_angemeldet` Bereiche; die überspringen.
         let frist = tokio::time::Instant::now() + Duration::from_secs(2);

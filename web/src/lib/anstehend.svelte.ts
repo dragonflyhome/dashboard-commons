@@ -20,7 +20,7 @@
  */
 import { freierKanal } from './freikanal.svelte.ts';
 import { live } from './live.svelte.ts';
-import { beiTageswechsel } from './tageswechsel.ts';
+import { beiNeuemTagAmBlickort } from './himmel.svelte.ts';
 import {
 	auswerten,
 	behobenUngelesen,
@@ -165,13 +165,13 @@ export class Anstehend {
 		// Kopfleiste, Fassung 3: Die Glocke folgt auch dem Ereignis `speicher`
 		// mit Bereich `meldungen` (etwa eine Meldung wird behoben oder gelesen).
 		const offBereich = live.onBereich((b) => {
-			if (b === 'meldungen') void this.laden();
+			// Ein neuer Blickort kann den Tag und damit die Fristenstufen ändern.
+			if (b === 'meldungen' || b === 'blickort') void this.laden();
 		});
 		const offNachholen = live.onNachholen(() => {
 			void this.laden();
 		});
-		// shortcut: Tag des Rechners, weil der Server bis 7c nach Windows rechnet; mit 7c auf den Tag des Blickorts
-		const offTag = beiTageswechsel(() => {
+		const offTag = beiNeuemTagAmBlickort(() => {
 			void this.laden();
 		});
 		const offAbgemeldet = freierKanal.onAbgemeldet(() => {

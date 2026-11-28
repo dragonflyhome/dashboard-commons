@@ -42,11 +42,11 @@ fn text(d: NaiveDate) -> String {
 
 /// Ab welchem Tag die bewegliche Frist einer Aufgabe ihr Vorkommen sucht:
 /// der Tag, an dem sie zuletzt gesetzt wurde (Verlauf, Art `frist`), sonst
-/// der Anlegetag. Eine Aufgabe gilt für ein Vorkommen eines Regel-Ereignisses:
+/// der Anlegetag, beide als Tag am Blickort (`kennung`, wie `heute`). Eine Aufgabe gilt für ein Vorkommen eines Regel-Ereignisses:
 /// Versäumt, rückt sie nicht weiter, sondern wird überfällig.
-pub fn bezug_ab(a: &Aufgabe, heute: NaiveDate) -> NaiveDate {
+pub fn bezug_ab(a: &Aufgabe, orte: &Orte, kennung: Option<&str>, heute: NaiveDate) -> NaiveDate {
     let zeit = a.verlauf.iter().rev().find(|v| v.art == AufgabeVerlaufArt::Frist).map_or(a.erstellt.as_str(), |v| v.zeit.as_str());
-    zeit.get(..10).and_then(|t| NaiveDate::parse_from_str(t, "%Y-%m-%d").ok()).unwrap_or(heute)
+    orte.tag_von_zeitpunkt(kennung, zeit).unwrap_or(heute)
 }
 
 /// Eine bewegliche Frist eines Projekts auflösen: wie es um ihr Ereignis
@@ -73,13 +73,17 @@ pub fn aus_bestand(b: &Bestand, projekt: &str) -> Option<Datei<Fristen>> {
 
 /// Etappe B3, `/api/aufgaben`: In der Ansicht einer Aufgabe mit beweglicher
 /// Frist steht in `frist` das aufgelöste Datum (sonst `null`), dazu
-/// `frist_stufe` und `ereignis`. Gespeichert bleibt nur der Bezug.
-pub fn ansichten_aufloesen(b: &Bestand, ansichten: &mut [AufgabeAnsicht], heute: NaiveDate) {
+/// `frist_stufe` und `ereignis`. Gespeichert bleibt nur der Bezug. Die
+/// `frist_stufe` fester Fristen setzt es ebenfalls neu, nach `heute` am Blickort `kennung`.
+pub fn ansichten_aufloesen(b: &Bestand, ansichten: &mut [AufgabeAnsicht], heute: NaiveDate, kennung: Option<&str>) {
     let orte = Orte::aus_bestand(b);
     for a in ansichten.iter_mut() {
-        let Some(bezug) = a.aufgabe.frist_bezug.clone() else { continue };
+        let Some(bezug) = a.aufgabe.frist_bezug.clone() else {
+            a.frist_stufe = a.aufgabe.frist.as_deref().and_then(|f| NaiveDate::parse_from_str(f, "%Y-%m-%d").ok()).map(|f| frist_stufe(f, heute));
+            continue;
+        };
         let stand = match aus_bestand(b, &a.aufgabe.projekt) {
-            Some(d) => d.ereignis_stand(&bezug.ereignis, &bezug.abstand, bezug_ab(&a.aufgabe, heute), &orte),
+            Some(d) => d.ereignis_stand(&bezug.ereignis, &bezug.abstand, bezug_ab(&a.aufgabe, &orte, kennung, heute), &orte),
             None => EreignisStand { kennung: bezug.ereignis.clone(), titel: None, datum: None, herkunft: None, zeitraum: None },
         };
         let datum = aufloesen(stand.datum.as_deref(), &bezug.abstand);
@@ -749,7 +753,7 @@ abstand = "-3 Tage"
             )
             .unwrap();
         }
-        let dateien = AusDenDateien::lesen(&projekte, &basis.join("data").join("schwerpunkte.toml"), tag(HEUTE));
+        let dateien = AusDenDateien::lesen(&projekte, &basis.join("data").join("schwerpunkte.toml"));
         assert_eq!(dateien.lesefehler.fristen.iter().map(String::as_str).collect::<Vec<_>>(), ["laut", "ruhig"]);
         let i = Inhalt::aus(dateien, AusDemSpeicher::default(), tag(HEUTE));
         let l = anstehend(&i, &Filter::default());

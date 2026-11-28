@@ -39,6 +39,7 @@
 	import { aufgaben } from '#lib/aufgaben.svelte.ts';
 	import { bauLage } from '#lib/bau.svelte.ts';
 	import { freierKanal } from '#lib/freikanal.svelte.ts';
+	import { beiNeuemTagAmBlickort } from '#lib/himmel.svelte.ts';
 	import { live, betrifftProjekt, type InhaltAenderung } from '#lib/live.svelte.ts';
 	import { ApiError } from '#lib/api/client.ts';
 	import {
@@ -62,7 +63,6 @@
 		zeitleisteEreignisse,
 		type Ladung
 	} from '#lib/projektteile.ts';
-	import { beiTageswechsel } from '#lib/tageswechsel.ts';
 	import { ladeUnterDaten, type UnterDaten } from '#lib/unterdashboard.ts';
 	import { ankerAus, ankerZumEintrag, ansteuern, gleicherAnkerKlick } from '#lib/ziel.ts';
 	import { mitZugang } from '#lib/zugang.ts';
@@ -150,9 +150,14 @@
 				if (v.slug === s) void allesLaden(s);
 			}),
 			// Um Mitternacht neu rechnen lassen: Frist morgen wird heute, die Zeitleiste rückt weiter.
-			// shortcut: Tag des Rechners, weil der Server bis 7c nach Windows rechnet; mit 7c auf den Tag des Blickorts
-			beiTageswechsel(() => {
+			// Trifft die Zone nach dem ersten Laden mit einem anderen Tag ein, lädt das ein zweites Mal
+			// (gewollt: die Zeitleiste braucht dann ein neues `seit`).
+			beiNeuemTagAmBlickort(() => {
 				void allesLaden(s);
+			}),
+			// Ein neuer Blickort kann den Tag ändern: Fristen, Ampel und Zeitleiste neu.
+			live.onBereich((b) => {
+				if (b === 'blickort') void allesLaden(s);
 			}),
 			// daten/plan.toml geändert: der Plan und die Liste (Etappen-Titel, Folge in „Als Nächstes“).
 			live.onInhalt((a: InhaltAenderung) => {

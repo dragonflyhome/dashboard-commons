@@ -26,6 +26,7 @@ import {
 	zeitstreifen
 } from '#lib/projektteile.ts';
 import { eintrag, routineZusammenfassen } from '#lib/zeit/verlauf.ts';
+import { zoneSetzen } from '#lib/zeit/zone.svelte.ts';
 import { backlog, projektPlan, tagIso } from '../routes/katalog/beispiele.ts';
 
 /** Eine Antwort, wie eine ältere Fassung des Dienstes sie schickt: ohne `felder`. */
@@ -315,6 +316,21 @@ describe('Laden der geschützten Wege', () => {
 		expect(await ladeBacklog('x', kaputt)).toEqual({ wert: null, anmelden: false, fehlt: false });
 		const gut = vi.fn(() => Promise.resolve(json(projektPlan())));
 		expect((await ladePlan('x', gut)).wert?.etappen).toHaveLength(3);
+	});
+
+	it('Stufe 7c: seit ist der Tag am Blickort (Anzeigezone), nicht der des Geräts', async () => {
+		const f = vi.fn(() => Promise.resolve(json({ fehler: 'x' }, 401)));
+		// 27.11. 11:30 UTC: in Auckland schon der 28.11., westlich von UTC noch der 27.
+		zoneSetzen('Pacific/Auckland');
+		try {
+			await ladeProjektVerlauf('x', 14, f, new Date('2026-11-27T11:30:00Z'));
+		} finally {
+			zoneSetzen(null);
+		}
+		expect(f).toHaveBeenLastCalledWith(
+			'/api/projekte/x/verlauf?seit=2026-11-15',
+			expect.anything()
+		);
 	});
 
 	it('404 und 405 (Weg im laufenden Dienst unbekannt) heißen fehlt', async () => {

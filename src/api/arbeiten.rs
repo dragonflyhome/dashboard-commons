@@ -1020,7 +1020,7 @@ mod tests {
         use crate::vertrag::api::{BauStand, BauZustand, MeldungsArt, VorgangsArt};
         let ordner = std::env::temp_dir().join(format!("dashboard-test-{}-projekt-verlauf", std::process::id()));
         let _ = std::fs::remove_dir_all(&ordner);
-        let heute = aufgaben::jetzt().date_naive();
+        let heute = crate::kalender::orte::heute_vorlage();
         let tag = |d: i64| (heute + chrono::Duration::days(d)).format("%Y-%m-%d").to_string();
         for slug in ["probe", "anderes"] {
             let p = ordner.join("projects").join(slug);

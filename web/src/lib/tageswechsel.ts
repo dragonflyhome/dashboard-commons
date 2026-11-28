@@ -4,15 +4,17 @@
  * offene Seite lädt dann neu, damit die Stufen stimmen, ohne dass der Inhaber
  * etwas tun muss.
  *
- * Ein Zeitgeber steht auf der nächsten lokalen Mitternacht (plus eine
- * Sekunde, damit auch der Server schon das neue Datum hat) und wird danach
- * neu gestellt. Schläft der PC über Mitternacht, kann der Zeitgeber zu spät
- * kommen; darum prüft auch `visibilitychange` (Seite wieder sichtbar), ob
- * sich der Tag geändert hat.
+ * Ein Zeitgeber steht auf der nächsten Mitternacht (plus eine Sekunde, damit
+ * auch der Server schon das neue Datum hat). Schläft der PC über Mitternacht,
+ * kann der Zeitgeber zu spät kommen; darum prüft auch `visibilitychange`
+ * (Seite wieder sichtbar), ob der Zeitpunkt vorbei ist. Die Zeitgeber selbst
+ * stellen `beiZeitpunkt` und `beiTageswechselInZone` (zeit/zonentag.ts).
  */
 
 /** So viel nach Mitternacht feuert der Zeitgeber. */
 export const PUFFER_MS = 1000;
+/** So lange nach dem Ruf zum neuen Tag kommt der zweite (Geräteuhr vor der des Servers). */
+export const NACHFASSEN_MS = 60_000;
 
 /** Millisekunden von `jetzt` bis zur nächsten lokalen Mitternacht (nie 0). */
 export function msBisMitternacht(jetzt: Date): number {
@@ -27,50 +29,6 @@ export function lokalerTag(d: Date): string {
 }
 
 type Dokument = Pick<Document, 'addEventListener' | 'removeEventListener' | 'visibilityState'>;
-
-/**
- * Ruft `rufen`, sobald ein neuer lokaler Tag beginnt (Zeitgeber und beim
- * Wiederkehren der Seite). Gibt die Abmeldung zurück (Zeitgeber und
- * Ereignis weg). `uhr` und `dokument` nur für Tests; ohne Dokument (etwa
- * in Tests ohne DOM) nur der Zeitgeber.
- */
-export function beiTageswechsel(
-	rufen: () => void,
-	uhr: () => Date = () => new Date(),
-	dokument: Dokument | null = typeof document === 'undefined' ? null : document
-): () => void {
-	let tag = lokalerTag(uhr());
-	let zeitgeber: ReturnType<typeof setTimeout> | undefined;
-
-	function pruefen(): void {
-		const neu = lokalerTag(uhr());
-		if (neu === tag) return;
-		tag = neu;
-		rufen();
-	}
-	function stellen(): void {
-		clearTimeout(zeitgeber);
-		zeitgeber = setTimeout(
-			() => {
-				pruefen();
-				stellen();
-			},
-			msBisMitternacht(uhr()) + PUFFER_MS
-		);
-	}
-	function sichtbar(): void {
-		if (dokument?.visibilityState !== 'visible') return;
-		pruefen();
-		stellen();
-	}
-
-	stellen();
-	dokument?.addEventListener('visibilitychange', sichtbar);
-	return () => {
-		clearTimeout(zeitgeber);
-		dokument?.removeEventListener('visibilitychange', sichtbar);
-	};
-}
 
 /**
  * Kalender, Stufe 7b: ruft `rufen` einmal, sobald `ziel` (Millisekunden seit 1970,
@@ -101,4 +59,24 @@ export function beiZeitpunkt(
 		dokument?.removeEventListener('visibilitychange', sichtbar);
 	}
 	return ab;
+}
+
+/**
+ * Geht die Uhr des Geräts vor der des Servers, fragt der Ruf zum neuen Tag zu früh und
+ * bekäme den alten Tag bis zum nächsten Tageswechsel. Darum ruft `rufen` des Ergebnisses
+ * `rufen` sofort und noch einmal nach `NACHFASSEN_MS`; ein neuer Ruf ersetzt einen
+ * ausstehenden zweiten. `ab` räumt den zweiten ab.
+ */
+export function mitNachfassen(rufen: () => void): { rufen: () => void; ab: () => void } {
+	let zweiter: ReturnType<typeof setTimeout> | undefined;
+	return {
+		rufen: () => {
+			clearTimeout(zweiter);
+			rufen();
+			zweiter = setTimeout(rufen, NACHFASSEN_MS);
+		},
+		ab: () => {
+			clearTimeout(zweiter);
+		}
+	};
 }

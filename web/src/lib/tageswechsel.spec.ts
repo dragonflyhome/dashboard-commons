@@ -1,9 +1,10 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
+	NACHFASSEN_MS,
 	PUFFER_MS,
-	beiTageswechsel,
 	beiZeitpunkt,
 	lokalerTag,
+	mitNachfassen,
 	msBisMitternacht
 } from './tageswechsel.ts';
 
@@ -62,56 +63,6 @@ function dokument(): EventTarget & { visibilityState: DocumentVisibilityState } 
 	return d;
 }
 
-describe('beiTageswechsel', () => {
-	afterEach(() => {
-		vi.useRealTimers();
-	});
-
-	it('ruft um Mitternacht, jeden Tag wieder; nach der Abmeldung nicht mehr', () => {
-		vi.useFakeTimers();
-		vi.setSystemTime(new Date(2026, 9, 29, 23, 59, 0));
-		const rufen = vi.fn();
-		const doc = dokument();
-		const ab = beiTageswechsel(rufen, undefined, doc);
-		vi.advanceTimersByTime(60_000);
-		expect(rufen).not.toHaveBeenCalled();
-		vi.advanceTimersByTime(PUFFER_MS);
-		expect(rufen).toHaveBeenCalledTimes(1);
-		vi.advanceTimersByTime(24 * STUNDE);
-		expect(rufen).toHaveBeenCalledTimes(2);
-		ab();
-		vi.advanceTimersByTime(48 * STUNDE);
-		doc.dispatchEvent(new Event('visibilitychange'));
-		expect(rufen).toHaveBeenCalledTimes(2);
-		expect(vi.getTimerCount()).toBe(0);
-	});
-
-	it('nach dem Schlafen: wieder sichtbar an einem neuen Tag lädt neu, am selben Tag nicht', () => {
-		vi.useFakeTimers();
-		vi.setSystemTime(new Date(2026, 9, 29, 22, 0, 0));
-		const rufen = vi.fn();
-		const doc = dokument();
-		const ab = beiTageswechsel(rufen, undefined, doc);
-		// Am selben Tag: nichts.
-		vi.setSystemTime(new Date(2026, 9, 29, 23, 0, 0));
-		doc.dispatchEvent(new Event('visibilitychange'));
-		expect(rufen).not.toHaveBeenCalled();
-		// Der PC schläft über Mitternacht, die Zeitgeber laufen nicht.
-		vi.setSystemTime(new Date(2026, 9, 30, 7, 0, 0));
-		doc.visibilityState = 'hidden';
-		doc.dispatchEvent(new Event('visibilitychange'));
-		expect(rufen).not.toHaveBeenCalled();
-		doc.visibilityState = 'visible';
-		doc.dispatchEvent(new Event('visibilitychange'));
-		expect(rufen).toHaveBeenCalledTimes(1);
-		// Der Zeitgeber steht neu auf der nächsten Mitternacht, nur einer.
-		expect(vi.getTimerCount()).toBe(1);
-		vi.advanceTimersByTime(17 * STUNDE + PUFFER_MS);
-		expect(rufen).toHaveBeenCalledTimes(2);
-		ab();
-	});
-});
-
 describe('beiZeitpunkt (Kalender, Stufe 7b)', () => {
 	afterEach(() => {
 		vi.useRealTimers();
@@ -150,5 +101,39 @@ describe('beiZeitpunkt (Kalender, Stufe 7b)', () => {
 		expect(rufen).toHaveBeenCalledTimes(1);
 		expect(vi.getTimerCount()).toBe(0);
 		ab();
+	});
+});
+
+describe('mitNachfassen (Geräteuhr vor der des Servers)', () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it('ruft sofort und noch einmal nach NACHFASSEN_MS; ein neuer Ruf ersetzt den zweiten', () => {
+		vi.useFakeTimers();
+		const rufen = vi.fn();
+		const n = mitNachfassen(rufen);
+		n.rufen();
+		expect(rufen).toHaveBeenCalledTimes(1);
+		vi.advanceTimersByTime(NACHFASSEN_MS - 1);
+		expect(rufen).toHaveBeenCalledTimes(1);
+		n.rufen();
+		expect(rufen).toHaveBeenCalledTimes(2);
+		vi.advanceTimersByTime(NACHFASSEN_MS);
+		expect(rufen).toHaveBeenCalledTimes(3);
+		vi.advanceTimersByTime(10 * NACHFASSEN_MS);
+		expect(rufen).toHaveBeenCalledTimes(3);
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it('nach ab kein zweiter Ruf', () => {
+		vi.useFakeTimers();
+		const rufen = vi.fn();
+		const n = mitNachfassen(rufen);
+		n.rufen();
+		n.ab();
+		vi.advanceTimersByTime(2 * NACHFASSEN_MS);
+		expect(rufen).toHaveBeenCalledTimes(1);
+		expect(vi.getTimerCount()).toBe(0);
 	});
 });

@@ -18,7 +18,8 @@
 import { API, AnmeldungNoetig, getJson, senden } from './api/client';
 import { freierKanal } from './freikanal.svelte.ts';
 import { live } from './live.svelte.ts';
-import { beiTageswechsel, beiZeitpunkt } from './tageswechsel.ts';
+import { beiZeitpunkt, mitNachfassen } from './tageswechsel.ts';
+import { beiTageswechselInZone } from './zeit/zonentag.ts';
 import { zoneSetzen } from './zeit/zone.svelte.ts';
 import { mitZugang } from './zugang.ts';
 import type { KalenderBlickort, KalenderKopf } from '$vertrag';
@@ -41,6 +42,8 @@ export class HimmelLaden {
 	#takt: ReturnType<typeof setInterval> | undefined;
 	#aus: (() => void)[] = [];
 	#tag: (() => void) | null = null;
+	// Eigen, nicht in #tag: das Laden zum neuen Tag stellt #tag neu und nähme sonst den zweiten Ruf mit.
+	#nachfassen = mitNachfassen(() => void this.laden());
 
 	constructor(fetchFn: typeof fetch = mitZugang((...a) => fetch(...a))) {
 		this.#fetch = fetchFn;
@@ -61,7 +64,7 @@ export class HimmelLaden {
 			if (nr !== this.#nr) return;
 			this.kopf = null;
 			this.fehler = e;
-			zoneSetzen(null);
+			this.#zone(null);
 			this.#tagStellen();
 		}
 	}
@@ -88,7 +91,8 @@ export class HimmelLaden {
 		this.#nr += 1;
 		this.kopf = null;
 		this.fehler = null;
-		zoneSetzen(null);
+		this.#zone(null);
+		this.#tagStellen();
 	}
 
 	/**
@@ -115,22 +119,34 @@ export class HimmelLaden {
 	#uebernehmen(k: KalenderKopf): void {
 		this.kopf = k;
 		this.fehler = null;
-		zoneSetzen(k.zone);
+		this.#zone(k.zone);
 		this.#tagStellen();
 	}
 
 	/**
-	 * Zeitgeber auf den nächsten Tag am Blickort; ohne Kopf auf die lokale Mitternacht.
+	 * Setzt die Anzeigezone; vorher weg mit dem Zeitgeber, denn `beiTageswechselInZone` riefe
+	 * beim Zonenwechsel mit anderem Tag sofort `laden` (im Kreis). Danach stellt ihn `#tagStellen`.
+	 */
+	#zone(z: string | null): void {
+		this.#tag?.();
+		this.#tag = null;
+		zoneSetzen(z);
+	}
+
+	/**
+	 * Zeitgeber auf den nächsten Tag am Blickort; ohne Kopf oder mit einem `naechster_tag` in der
+	 * Vergangenheit auf die Mitternacht der Anzeigezone (ohne Zone die lokale).
 	 * Ohne IANA-Zone kennt der Browser den Tageswechsel am Ort nicht: dann zusätzlich
-	 * eine Stunde nach dem letzten Laden neu.
+	 * eine Stunde nach dem letzten Laden neu. Zum neuen Tag lädt er einmal nach (`mitNachfassen`).
 	 */
 	#tagStellen(): void {
 		if (this.#nutzer === 0) return;
 		this.#tag?.();
 		const neu = (): void => void this.laden();
+		const tagNeu = this.#nachfassen.rufen;
 		const ziel = this.kopf === null ? NaN : Date.parse(this.kopf.naechster_tag);
 		// Ein Zeitpunkt in der Vergangenheit (Uhr des Geräts vor der des Servers) liefe sonst im Kreis.
-		const tag = ziel > Date.now() ? beiZeitpunkt(ziel, neu) : beiTageswechsel(neu);
+		const tag = ziel > Date.now() ? beiZeitpunkt(ziel, tagNeu) : beiTageswechselInZone(tagNeu);
 		if (this.kopf?.naechster_tag !== '') {
 			this.#tag = tag;
 			return;
@@ -171,12 +187,40 @@ export class HimmelLaden {
 		this.#aus = [];
 		this.#tag?.();
 		this.#tag = null;
+		this.#nachfassen.ab();
 		this.leeren();
 	}
 }
 
 /** Der eine Laden für Kopfleiste, /heute und /kalender. */
 export const himmel = new HimmelLaden();
+
+/**
+ * Für die Lader, deren Antwort vom Tag am Blickort abhängt (Anstehend, Aufgaben,
+ * Alle Fristen, Projektteile; Stufe 7c): ruft `rufen` zur Mitternacht in der
+ * Anzeigezone (`beiTageswechselInZone`, folgt selbst einem Zonenwechsel). Ohne
+ * IANA-Zone am Blickort (`naechster_tag` leer) rechnet der Server im Rechnertag,
+ * den der Browser nicht kennt: dann wie der Kopf zusätzlich jede `OHNE_ZONE_MS`.
+ * Zur Mitternacht ruft es einmal nach (`mitNachfassen`, Geräteuhr vor der des Servers).
+ * Gibt die Abmeldung zurück. `laden` nur für Tests.
+ */
+export function beiNeuemTagAmBlickort(rufen: () => void, laden: HimmelLaden = himmel): () => void {
+	const nachfassen = mitNachfassen(rufen);
+	const tag = beiTageswechselInZone(nachfassen.rufen);
+	let stunde: ReturnType<typeof setTimeout> | undefined;
+	function stellen(): void {
+		stunde = setTimeout(() => {
+			if (laden.kopf?.naechster_tag === '') rufen();
+			stellen();
+		}, OHNE_ZONE_MS);
+	}
+	stellen();
+	return () => {
+		tag();
+		nachfassen.ab();
+		clearTimeout(stunde);
+	};
+}
 
 /**
  * Der Satz für Name und Titel des Links in der Kopfleiste, etwa „Mond: abnehmend.

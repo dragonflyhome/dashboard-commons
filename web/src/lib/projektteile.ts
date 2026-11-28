@@ -11,7 +11,7 @@ import { chatWort } from './aufgaben.ts';
 import { fmtDate } from './format.ts';
 import { SCHRITT_STAND, wartetAufWort } from './katalog/widgets/worte.ts';
 import { gepolstert, position } from './zeit/achse.ts';
-import { tagAusZahl, tagPlus, tagText, tagZahl } from './zeit/tage.ts';
+import { tagAusZahl, tagPlus, tagZahl } from './zeit/tage.ts';
 import { tagInZone } from './zeit/zone.svelte.ts';
 import type {
 	AmpelGrund,
@@ -203,8 +203,8 @@ export function ladeProjektVerlauf(
 	fetchFn: typeof fetch,
 	jetzt: Date = new Date()
 ): Promise<Ladung<Verlauf>> {
-	// shortcut: Tag des Rechners, weil der Server bis 7c nach Windows rechnet; mit 7c auf den Tag des Blickorts
-	const seit = tagPlus(tagText(jetzt), -(tage - 1));
+	// Der Tag am Blickort; der Server deutet `seit` dort (Stufe 7c).
+	const seit = tagPlus(tagInZone(jetzt), -(tage - 1));
 	return holen(
 		`${API}/projekte/${encodeURIComponent(slug)}/verlauf?seit=${seit}`,
 		fetchFn,

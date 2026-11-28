@@ -32,6 +32,8 @@ mod archiv_test;
 pub mod backlog;
 pub mod baumeister;
 pub mod baustand;
+#[cfg(test)]
+mod blickort_test;
 pub mod bote;
 pub mod datenschutz;
 pub mod dienst;
