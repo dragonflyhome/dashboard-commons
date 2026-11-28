@@ -22,6 +22,13 @@ Behoben
   Werkzeugs; der Prüfstand für Projektmodule meldet Lesefehler mit Pfad
   statt sie zu übergehen.
 
+0.37.1 - 2026-11-29
+-------------------
+
+Geändert
+- Die Prüfungen der Oberfläche halten auch Farbnamen in Markup und Skript
+  und die Vollständigkeit jedes Farbschemas gegen die Liste der Rollen.
+
 0.37.0 - 2026-11-28
 -------------------
 
