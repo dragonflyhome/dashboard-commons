@@ -262,6 +262,7 @@ mod tests {
         Inhalt {
             heute: NaiveDate::parse_from_str(HEUTE, "%Y-%m-%d").unwrap(),
             orte: Default::default(),
+            blickort: None,
             projekte: vec![kopf("beispiel"), kopf("anderes")],
             fragen: vec![FragenDatei {
                 projekt: "beispiel".into(),

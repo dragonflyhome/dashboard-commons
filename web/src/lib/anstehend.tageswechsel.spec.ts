@@ -1,13 +1,15 @@
 /**
  * Etappe 3a-4: `frist_stufe` hängt vom Tag ab. Eine offene Seite lädt
  * „Anstehend“ um Mitternacht (lokal) neu und bekommt so die neuen Stufen;
- * vorher bleibt die alte Liste stehen. Getestet mit falschen Zeitgebern.
+ * vorher bleibt die alte Liste stehen; seit Stufe 7c zur Mitternacht am
+ * Blickort. Getestet mit falschen Zeitgebern.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { AnstehendListe, FristStufe } from '$vertrag';
 import { beispielListe, eintrag, json } from './anstehend.beispiel.ts';
 import { Anstehend } from './anstehend.svelte.ts';
 import { PUFFER_MS } from './tageswechsel.ts';
+import { zoneSetzen } from './zeit/zone.svelte.ts';
 
 const vorherTz = process.env.TZ;
 beforeAll(() => {
@@ -64,5 +66,29 @@ describe('Anstehend um Mitternacht', () => {
 		// Nach der Abmeldung lädt nichts mehr.
 		await vi.advanceTimersByTimeAsync(48 * 3_600_000);
 		expect(holen).toHaveBeenCalledTimes(2);
+	});
+
+	it('Stufe 7c: mit Blickort Auckland lädt es zur Mitternacht dort, nicht zur Berliner', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+		// Berlin Fr 27.11. 11:59, Auckland 23:59.
+		vi.setSystemTime(new Date('2026-11-27T10:59:00Z'));
+		zoneSetzen('Pacific/Auckland');
+		const holen = vi.fn(() => Promise.resolve(json(liste('2026-11-27', 'bald', 1))));
+		const a = new Anstehend(holen);
+		const ab = a.start();
+		try {
+			await vi.advanceTimersByTimeAsync(0);
+			expect(holen).toHaveBeenCalledTimes(1);
+			await vi.advanceTimersByTimeAsync(60_000 + PUFFER_MS - 1);
+			expect(holen).toHaveBeenCalledTimes(1);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(holen).toHaveBeenCalledTimes(2);
+			// Die Berliner Mitternacht (zwölf Stunden später) lädt nicht noch einmal.
+			await vi.advanceTimersByTimeAsync(13 * 3_600_000);
+			expect(holen).toHaveBeenCalledTimes(2);
+		} finally {
+			ab();
+			zoneSetzen(null);
+		}
 	});
 });

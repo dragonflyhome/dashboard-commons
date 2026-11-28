@@ -154,6 +154,7 @@
 	// Etappe 3b: Wahl (Optionsfelder) und die Textfassungen.
 	let ansicht = $state('kacheln');
 	let groesse = $state('klein');
+	// Nur Beispiele: der Gerätetag genügt, die Anzeigezone spielt hier keine Rolle.
 	const heuteTag = tagText(new Date());
 	const dichteBeispiel = TB.dichteEreignisse(new Date());
 	const eingebaut = Object.values(BILD_BAUSTEINE).filter((b) => b.ort === 'eingebaut');

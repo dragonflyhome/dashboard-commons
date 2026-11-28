@@ -9,15 +9,15 @@
 	 * Projekte fehlen; für sie steht oben die neutrale Zeile.
 	 *
 	 * Zugeklappt, damit die Liste der Einträge oben bleibt; lädt neu bei
-	 * `change` für Anstehend oder Aufgaben, nach dem Nachholen, um Mitternacht und
+	 * `change` für Anstehend oder Aufgaben, nach dem Nachholen, um Mitternacht am Blickort, bei einem neuen Blickort und
 	 * nach dem Abmelden (auch Widerruf, Ablauf; ohne Anmeldung verschwindet der Abschnitt).
 	 */
 	import type { FristenListe } from '$vertrag';
 	import { Fristenliste } from '$katalog';
 	import { ladeFristen } from '#lib/fristen.ts';
 	import { freierKanal } from '#lib/freikanal.svelte.ts';
+	import { beiNeuemTagAmBlickort } from '#lib/himmel.svelte.ts';
 	import { live } from '#lib/live.svelte.ts';
-	import { beiTageswechsel } from '#lib/tageswechsel.ts';
 	import { mitZugang } from '#lib/zugang.ts';
 
 	interface Props {
@@ -44,9 +44,14 @@
 			live.onNachholen(() => {
 				void laden();
 			}),
-			// shortcut: Tag des Rechners, weil der Server bis 7c nach Windows rechnet; mit 7c auf den Tag des Blickorts
-			beiTageswechsel(() => {
+			// Mitternacht am Blickort; trifft die Zone nach dem ersten Laden mit einem anderen Tag ein,
+			// lädt das ein zweites Mal. Gewollt: eine Stelle für alle Lader, die Projektteile brauchen
+			// dann ein neues `seit`; hier kostet es eine Anfrage, einmal je Seite.
+			beiNeuemTagAmBlickort(() => {
 				void laden();
+			}),
+			live.onBereich((b) => {
+				if (b === 'blickort') void laden();
 			}),
 			freierKanal.onAbgemeldet(() => {
 				void laden();

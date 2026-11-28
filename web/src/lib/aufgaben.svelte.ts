@@ -14,7 +14,7 @@
  */
 import { freierKanal } from './freikanal.svelte.ts';
 import { live } from './live.svelte.ts';
-import { beiTageswechsel } from './tageswechsel.ts';
+import { beiNeuemTagAmBlickort } from './himmel.svelte.ts';
 import { abhaken, ladeAnzahl, ladeAufgaben, type AufgabenStand } from './aufgaben.ts';
 import { ApiError } from './api/client';
 import { ETWAS_ANDERES } from './etwas-anderes.ts';
@@ -195,9 +195,12 @@ export class Aufgaben {
 		const offNachholen = live.onNachholen(() => {
 			this.#neu();
 		});
-		// Etappe 3a+: um Mitternacht neu laden, damit die Frist-Stufen des Servers stimmen.
-		// shortcut: Tag des Rechners, weil der Server bis 7c nach Windows rechnet; mit 7c auf den Tag des Blickorts
-		const offTag = beiTageswechsel(() => {
+		// Ein neuer Blickort kann den Tag und damit die Frist-Stufen ändern.
+		const offBereich = live.onBereich((b) => {
+			if (b === 'blickort') this.#neu();
+		});
+		// Etappe 3a+ und Stufe 7c: um Mitternacht am Blickort neu laden, damit die Frist-Stufen des Servers stimmen.
+		const offTag = beiNeuemTagAmBlickort(() => {
 			this.#neu();
 		});
 		// `ladenFuer` schreibt nur bei Erfolg; darum das Archiv leeren und dann neu holen.
@@ -210,6 +213,7 @@ export class Aufgaben {
 		return () => {
 			offChange();
 			offNachholen();
+			offBereich();
 			offTag();
 			offAbgemeldet();
 		};

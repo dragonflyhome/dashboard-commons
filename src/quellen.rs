@@ -388,9 +388,10 @@ impl Quellen {
     }
 
     /// Alle Projektseiten aller Quellen, je Slug aus der ersten Quelle (wie
-    /// `seite::load_all` je Ordner; kaputte fehlen). Liest die Platte.
+    /// `seite::load_all` je Ordner; kaputte fehlen). Liest die Platte, mit dem Rechnertag (Bote).
     pub fn seiten(&self) -> Vec<seite::Project> {
-        let mut v: Vec<seite::Project> = self.projekte.iter().filter_map(|(slug, eltern)| seite::load_one(eltern, slug).ok().flatten()).collect();
+        let heute = crate::vertrag::abgeleitet::heute();
+        let mut v: Vec<seite::Project> = self.projekte.iter().filter_map(|(slug, eltern)| seite::load_one(eltern, slug, heute).ok().flatten()).collect();
         v.sort_by(|a, b| a.slug.cmp(&b.slug));
         v
     }

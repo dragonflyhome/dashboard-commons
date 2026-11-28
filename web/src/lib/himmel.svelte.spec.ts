@@ -6,9 +6,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { KalenderKopf, LiveBereich } from '$vertrag';
 import { freierKanal } from './freikanal.svelte.ts';
-import { HAEUFIG_MS, HimmelLaden, OHNE_ZONE_MS } from './himmel.svelte.ts';
+import { beiNeuemTagAmBlickort, HAEUFIG_MS, HimmelLaden, OHNE_ZONE_MS } from './himmel.svelte.ts';
 import { live } from './live.svelte.ts';
-import { anzeigeZone } from './zeit/zone.svelte.ts';
+import { anzeigeZone, zoneSetzen } from './zeit/zone.svelte.ts';
 
 export const KOPF: KalenderKopf = {
 	ort: 'Hütte am See',
@@ -240,5 +240,31 @@ describe('Himmel-Laden: ein Laden für Kopfleiste und /heute', () => {
 		expect(f).toHaveBeenCalledTimes(4);
 		expect(h.kopf).not.toBeNull();
 		leiste();
+	});
+});
+
+describe('beiNeuemTagAmBlickort (Stufe 7c)', () => {
+	it('ohne IANA-Zone (naechster_tag leer) zusätzlich stündlich, mit Zone nicht', async () => {
+		vi.useFakeTimers();
+		zoneSetzen(null);
+		// Lokal 10 Uhr: bis zur Mitternacht des Geräts sind es Stunden.
+		vi.setSystemTime(new Date(2026, 10, 27, 10, 0));
+		const h = new HimmelLaden(vi.fn(() => Promise.reject(new Error('nie'))));
+		h.kopf = { ...KOPF, zone: null, naechster_tag: '' };
+		const rufen = vi.fn();
+		const ab = beiNeuemTagAmBlickort(rufen, h);
+		await vi.advanceTimersByTimeAsync(OHNE_ZONE_MS - 1);
+		expect(rufen).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(1);
+		expect(rufen).toHaveBeenCalledTimes(1);
+		h.kopf = KOPF;
+		await vi.advanceTimersByTimeAsync(OHNE_ZONE_MS);
+		expect(rufen).toHaveBeenCalledTimes(1);
+		// Ohne Kopf (abgemeldet) auch nicht.
+		h.kopf = null;
+		await vi.advanceTimersByTimeAsync(OHNE_ZONE_MS);
+		expect(rufen).toHaveBeenCalledTimes(1);
+		ab();
+		expect(vi.getTimerCount()).toBe(0);
 	});
 });

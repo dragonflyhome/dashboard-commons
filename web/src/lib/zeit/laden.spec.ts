@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Verlauf } from '$vertrag';
 import { ApiError } from '../api/client.ts';
 import type * as Client from '../api/client.ts';
+import { zoneSetzen } from './zone.svelte.ts';
 
 const verlaufVoll = vi.fn<(seit?: string) => Promise<Verlauf>>();
 vi.mock('../api/client.ts', async (original) => {
@@ -25,6 +26,18 @@ describe('Verlauf nur über /voll (Schritt E3: kein freier Rückfall mehr)', () 
 			fehler: null
 		});
 		expect(verlaufVoll).toHaveBeenCalledWith('2026-11-08');
+	});
+
+	it('Stufe 7c: seit ist der Tag am Blickort (Anzeigezone)', async () => {
+		verlaufVoll.mockResolvedValue(leer);
+		// 27.11. 11:30 UTC: in Auckland schon der 28.11.
+		zoneSetzen('Pacific/Auckland');
+		try {
+			await ladeVerlauf(f, 7, new Date('2026-11-27T11:30:00Z'));
+		} finally {
+			zoneSetzen(null);
+		}
+		expect(verlaufVoll).toHaveBeenCalledWith('2026-11-22');
 	});
 
 	it.each([401, 403, 500])(

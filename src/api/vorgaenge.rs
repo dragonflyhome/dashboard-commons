@@ -482,7 +482,11 @@ pub async fn uebersicht(State(state): State<AppState>) -> Result<Json<Uebersicht
     // (mit `?fuer=<slug>` sieht ihr Chat alles wie sonst).
     let ohne = state.archivierte();
     let ohne_speicher = ohne.clone();
-    let mut u = Speicher::im_hintergrund(state.speicher()?, move |s| s.uebersicht_ohne(&ohne_speicher)).await.map_err(vorgangsfehler)?;
+    // Die Zähler „heute“ ab dem Beginn des Tags am Blickort (ohne IANA-Zone: Rechnertag im Speicher).
+    let orte = crate::kalender::orte::Orte::aus_bestand(&state.inhalt.bestand());
+    let kennung = state.blickort();
+    let ab = orte.tagesbeginn(kennung.as_deref(), orte.heute_am(kennung.as_deref(), chrono::Utc::now()));
+    let mut u = Speicher::im_hintergrund(state.speicher()?, move |s| s.uebersicht_ohne(&ohne_speicher, ab)).await.map_err(vorgangsfehler)?;
     for (slug, seit) in state.warteraum.wartende().into_iter().filter(|(s, _)| !ohne.contains(s)) {
         match u.chats.iter_mut().find(|z| z.slug == slug) {
             Some(z) => z.wartet_seit = Some(seit),

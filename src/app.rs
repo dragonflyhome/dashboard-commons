@@ -341,7 +341,9 @@ impl AppState {
         for satz in alle_quellen.unlesbar_saetze().iter().chain(&alle_quellen.version) {
             warn!("Inhaltsquellen: {satz}");
         }
-        let inhalt = Arc::new(ContentStore::laden_aus(&alle_quellen, data_file.clone(), schwerpunkte, Abgleich::Beobachter));
+        // Sein Tag ist der Tag am Blickort: dieselbe Quelle wie der Speicher (ohne ihn leer, Heimatort).
+        let blickort = speicher.as_ref().map(|s| s.blickort_quelle()).unwrap_or_default();
+        let inhalt = Arc::new(ContentStore::laden_aus_mit_blickort(&alle_quellen, data_file.clone(), schwerpunkte, Abgleich::Beobachter, blickort));
         // Git-Stand: erster Lauf sofort, dann alle 60 s und nach Änderungen;
         // ein geänderter Stand geht an den ContentStore (Ereignis `projekt`
         // oder, bei vielen zugleich, `inhalt`).
@@ -552,7 +554,10 @@ impl AppState {
     /// eigenen ContentStore dafür, der bei jedem Zugriff abgleicht).
     #[cfg(test)]
     pub fn mit_projekten(mut self, projekte: PathBuf) -> Self {
-        self.inhalt = Arc::new(ContentStore::neu(projekte.clone(), self.data_file.to_path_buf(), self.schwerpunkte_datei(), Abgleich::BeiJedemZugriff));
+        self.inhalt = Arc::new(
+            ContentStore::neu(projekte.clone(), self.data_file.to_path_buf(), self.schwerpunkte_datei(), Abgleich::BeiJedemZugriff)
+                .mit_blickort(self.blickort_quelle()),
+        );
         self.quellen = Arc::new(vec![projekte.clone()]);
         self.projects_dir = Arc::new(projekte);
         self
@@ -563,7 +568,13 @@ impl AppState {
     #[cfg(test)]
     pub fn mit_quellen(mut self, quellen: Vec<PathBuf>) -> Self {
         let q = crate::quellen::Quellen::aus_liste(quellen.clone());
-        self.inhalt = Arc::new(ContentStore::laden_aus(&q, self.data_file.to_path_buf(), self.schwerpunkte_datei(), Abgleich::BeiJedemZugriff));
+        self.inhalt = Arc::new(ContentStore::laden_aus_mit_blickort(
+            &q,
+            self.data_file.to_path_buf(),
+            self.schwerpunkte_datei(),
+            Abgleich::BeiJedemZugriff,
+            self.blickort_quelle(),
+        ));
         self.projects_dir = Arc::new(q.erste());
         self.quellen = Arc::new(quellen);
         self
@@ -607,6 +618,17 @@ impl AppState {
         self.speicher.clone().ok_or_else(|| AppError::nicht_verfuegbar(self.speicher_satz()))
     }
 
+    /// Die Blickort-Quelle des Speichers für einen neuen ContentStore (Tests); ohne Speicher eine leere.
+    #[cfg(test)]
+    fn blickort_quelle(&self) -> Arc<std::sync::RwLock<Option<String>>> {
+        self.speicher.as_ref().map(|s| s.blickort_quelle()).unwrap_or_default()
+    }
+
+    /// Die gespeicherte Blickort-Kennung (Zwischenspeicher des Speichers); ohne Speicher `None`.
+    pub fn blickort(&self) -> Option<String> {
+        self.speicher.as_ref().and_then(|s| s.blickort())
+    }
+
     /// Satz für den Inhaber, wenn der Datenspeicher fehlt: nennt den Sicherungsordner
     /// im Klartext und den ursprünglichen Grund. Als `AppError` geht er verborgen hinaus.
     pub fn speicher_satz(&self) -> String {
@@ -621,7 +643,17 @@ impl AppState {
         let speicher = Arc::new(Speicher::temporaer());
         let ohne = Self::fuer_tests_ohne_speicher(beispiel, "");
         speicher.melder_setzen(ohne.aenderungen.clone());
-        Self { daten_datei: Arc::new(speicher.pfad().to_path_buf()), speicher: Some(speicher), speicher_fehler: None, ..ohne }
+        // Der ContentStore bekommt dieselbe Blickort-Quelle wie der Speicher.
+        let inhalt = Arc::new(
+            ContentStore::neu(
+                beispiel.join("projects"),
+                beispiel.join("data").join("pc.toml"),
+                beispiel.join("data").join("schwerpunkte.toml"),
+                Abgleich::BeiJedemZugriff,
+            )
+            .mit_blickort(speicher.blickort_quelle()),
+        );
+        Self { daten_datei: Arc::new(speicher.pfad().to_path_buf()), speicher: Some(speicher), speicher_fehler: None, inhalt, ..ohne }
     }
 
     /// Wie `fuer_tests`, mit eigenem Port (für die Adressprüfung) und dem

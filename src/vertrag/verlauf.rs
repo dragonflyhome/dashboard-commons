@@ -222,10 +222,28 @@ fn monat_danach(tag: NaiveDate) -> Option<NaiveDate> {
 }
 
 /// Liegt das Ereignis (mit seiner Spanne) ganz oder teilweise im Zeitraum?
-pub fn im_zeitraum(e: &Ereignis, seit: &DateTime<chrono::FixedOffset>, bis: &DateTime<chrono::FixedOffset>) -> bool {
+/// Ereignisse mit Genauigkeit `minute` über ihre Zeitpunkte; Tag, Monat und
+/// Jahr über Tage: ihr Datumsteil gegen `tage`, die Tage von `seit` und `bis`
+/// am Blickort (ein Tagesereignis steht als Mitternacht in Rechnerzeit da).
+pub fn im_zeitraum(e: &Ereignis, seit: &DateTime<chrono::FixedOffset>, bis: &DateTime<chrono::FixedOffset>, tage: (NaiveDate, NaiveDate)) -> bool {
     let Ok(anfang) = DateTime::parse_from_rfc3339(&e.zeit) else { return false };
+    if e.genauigkeit != Genauigkeit::Minute {
+        let erster = anfang.date_naive();
+        let letzter = letzter_tag(e).unwrap_or(erster);
+        return erster <= tage.1 && letzter >= tage.0;
+    }
     let schluss = ende(e).unwrap_or(anfang);
     anfang <= *bis && schluss >= *seit
+}
+
+/// Der letzte Tag eines Ereignisses mit Genauigkeit Tag, Monat oder Jahr (aus dem Datumsteil von `bis` oder `zeit`).
+fn letzter_tag(e: &Ereignis) -> Option<NaiveDate> {
+    let tag = DateTime::parse_from_rfc3339(e.bis.as_deref().unwrap_or(&e.zeit)).ok()?.date_naive();
+    match e.genauigkeit {
+        Genauigkeit::Minute | Genauigkeit::Tag => Some(tag),
+        Genauigkeit::Monat => monat_danach(tag)?.pred_opt(),
+        Genauigkeit::Jahr => NaiveDate::from_ymd_opt(tag.year(), 12, 31),
+    }
 }
 
 // ----- Daten von Hand -----
@@ -459,10 +477,18 @@ mod tests {
         let heute = tag("2026-10-30");
         let e = Hand { kennung: None, datum: "2026-06 – 2026-09", titel: "S", text: None, art: None, farbe: None }.ereignis(heute).unwrap();
         let t = |s: &str| tagesanfang(tag(s)).fixed_offset();
-        assert!(im_zeitraum(&e, &t("2026-09-20"), &t("2026-10-30")), "der September gehört noch dazu");
-        assert!(!im_zeitraum(&e, &t("2026-10-01"), &t("2026-10-30")));
-        assert!(im_zeitraum(&e, &t("2026-01-01"), &t("2026-06-01")));
-        assert!(!im_zeitraum(&e, &t("2026-01-01"), &t("2026-05-31")));
+        let drin = |e: &Ereignis, a: &str, b: &str| im_zeitraum(e, &t(a), &t(b), (tag(a), tag(b)));
+        assert!(drin(&e, "2026-09-20", "2026-10-30"), "der September gehört noch dazu");
+        assert!(!drin(&e, "2026-10-01", "2026-10-30"));
+        assert!(drin(&e, "2026-01-01", "2026-06-01"));
+        assert!(!drin(&e, "2026-01-01", "2026-05-31"));
+        // Ein Tagesereignis zählt über seinen Datumsteil, auch wenn die Grenze in einem
+        // anderen Versatz liegt (Tagesbeginn am Blickort): Sydney beginnt den 29. am 28. um 14 Uhr Weltzeit.
+        let tagesereignis = Hand { kennung: None, datum: "2026-11-28", titel: "T", text: None, art: None, farbe: None }.ereignis(heute).unwrap();
+        let sydney = DateTime::parse_from_rfc3339("2026-11-29T00:00:00+11:00").unwrap();
+        let spaeter = DateTime::parse_from_rfc3339("2026-11-29T23:59:59+11:00").unwrap();
+        assert!(!im_zeitraum(&tagesereignis, &sydney, &spaeter, (tag("2026-11-29"), tag("2026-11-29"))), "der Vortag fehlt");
+        assert!(im_zeitraum(&tagesereignis, &sydney, &spaeter, (tag("2026-11-28"), tag("2026-11-29"))));
     }
 
     #[test]

@@ -17,7 +17,6 @@ use tower::ServiceExt;
 
 use crate::app::{AppState, router_angemeldet};
 use crate::speicher::aufgaben::jetzt;
-use crate::vertrag::abgeleitet::heute_von;
 
 /// Titel des archivierten Projekts; darf nirgends außer auf seiner Seite und im Archiv stehen.
 const TITEL: &str = "Umzug abgeschlossen";
@@ -110,9 +109,9 @@ fn slugs(v: &Value) -> Vec<String> {
     v["projects"].as_array().unwrap().iter().map(|p| p["slug"].as_str().unwrap().to_string()).collect()
 }
 
-/// Ein Datum `tage` Tage nach heute (lokal), JJJJ-MM-TT.
-fn in_tagen(tage: i64) -> String {
-    (heute_von(&jetzt()) + chrono::Duration::days(tage)).format("%Y-%m-%d").to_string()
+/// Ein Datum `tage` Tage nach heute (am Heimatort, wie der Server ohne Blickort), JJJJ-MM-TT.
+fn in_tagen(state: &AppState, tage: i64) -> String {
+    (crate::kalender::orte::heute_heimat(&state.inhalt.bestand()) + chrono::Duration::days(tage)).format("%Y-%m-%d").to_string()
 }
 
 /// Legt für `projekt` je eine Aufgabe, eine Arbeit (ohne Frist) und eine Meldung an.
@@ -257,7 +256,7 @@ async fn frist_in_acht_tagen_still_in_sieben_tagen_neutral_in_anstehend() {
     let r = angelegt(
         &state,
         "/api/arbeiten",
-        &format!(r#"{{"projekt": "ruhig", "von": "chat:ruhig", "titel": "Frist Wohnungsübergabe", "stand": "laeuft", "frist": "{}"}}"#, in_tagen(8)),
+        &format!(r#"{{"projekt": "ruhig", "von": "chat:ruhig", "titel": "Frist Wohnungsübergabe", "stand": "laeuft", "frist": "{}"}}"#, in_tagen(&state, 8)),
     )
     .await;
     let (v, text) = lies(&state, "/api/anstehend").await;
@@ -265,12 +264,12 @@ async fn frist_in_acht_tagen_still_in_sieben_tagen_neutral_in_anstehend() {
     assert!(!text.contains("Frist Wohnungsübergabe") && !text.contains(TITEL), "{text}");
 
     // Die Frist rückt auf sieben Tage.
-    let (status, text) = roh(&state, post(&format!("/api/arbeiten/{r}"), &format!(r#"{{"von": "chat:ruhig", "frist": "{}"}}"#, in_tagen(7)))).await;
+    let (status, text) = roh(&state, post(&format!("/api/arbeiten/{r}"), &format!(r#"{{"von": "chat:ruhig", "frist": "{}"}}"#, in_tagen(&state, 7)))).await;
     assert_eq!(status, StatusCode::OK, "{text}");
     let (v, text) = lies(&state, "/api/anstehend").await;
-    let frist = chrono::NaiveDate::parse_from_str(&in_tagen(7), "%Y-%m-%d").unwrap();
+    let frist = chrono::NaiveDate::parse_from_str(&in_tagen(&state, 7), "%Y-%m-%d").unwrap();
     let satz = format!("Eine Frist in einem archivierten Projekt läuft am {} ab.", frist.format("%d.%m.%Y"));
-    assert_eq!(v["archiv_fristen"], serde_json::json!([{ "satz": satz, "frist": in_tagen(7), "tage_bis": 7, "ziel": "/projects/ruhig" }]));
+    assert_eq!(v["archiv_fristen"], serde_json::json!([{ "satz": satz, "frist": in_tagen(&state, 7), "tage_bis": 7, "ziel": "/projects/ruhig" }]));
     assert!(v["eintraege"].as_array().unwrap().iter().all(|e| e["projekt"] != "ruhig"), "der Eintrag selbst bleibt still: {v}");
     assert!(!text.contains("Frist Wohnungsübergabe") && !text.contains(TITEL), "ohne Titel: {text}");
     // Auf der eigenen Seite steht der Eintrag wie sonst, ohne den Satz.
@@ -279,7 +278,7 @@ async fn frist_in_acht_tagen_still_in_sieben_tagen_neutral_in_anstehend() {
     assert!(v["eintraege"].as_array().unwrap().iter().any(|e| e["id"] == r.as_str()));
 
     // Auch zwei Tage vorher keine Frist-Meldung (Glocke, Benachrichtigung).
-    let (status, _) = roh(&state, post(&format!("/api/arbeiten/{r}"), &format!(r#"{{"von": "chat:ruhig", "frist": "{}"}}"#, in_tagen(1)))).await;
+    let (status, _) = roh(&state, post(&format!("/api/arbeiten/{r}"), &format!(r#"{{"von": "chat:ruhig", "frist": "{}"}}"#, in_tagen(&state, 1)))).await;
     assert_eq!(status, StatusCode::OK);
     let inhalt = crate::api::anstehend::inhalt_sammeln(&state).await.unwrap();
     crate::meldungen::fristen_lauf_mit(&state, &inhalt, jetzt()).await;
@@ -292,7 +291,7 @@ async fn frist_in_acht_tagen_still_in_sieben_tagen_neutral_in_anstehend() {
     angelegt(
         &state,
         "/api/arbeiten",
-        &format!(r#"{{"projekt": "laufend", "von": "chat:laufend", "titel": "Frist Werkstatt", "stand": "laeuft", "frist": "{}"}}"#, in_tagen(1)),
+        &format!(r#"{{"projekt": "laufend", "von": "chat:laufend", "titel": "Frist Werkstatt", "stand": "laeuft", "frist": "{}"}}"#, in_tagen(&state, 1)),
     )
     .await;
     let inhalt = crate::api::anstehend::inhalt_sammeln(&state).await.unwrap();
@@ -358,7 +357,7 @@ async fn eintraege_ohne_projektordner_stoeren_nicht() {
     angelegt(
         &state,
         "/api/arbeiten",
-        &format!(r#"{{"projekt": "laufend", "von": "chat:laufend", "titel": "Mit Frist", "stand": "laeuft", "frist": "{}"}}"#, in_tagen(1)),
+        &format!(r#"{{"projekt": "laufend", "von": "chat:laufend", "titel": "Mit Frist", "stand": "laeuft", "frist": "{}"}}"#, in_tagen(&state, 1)),
     )
     .await;
     // Der Ordner zieht um (wie `git mv projects/laufend archiviert/projects/laufend`).
@@ -415,7 +414,7 @@ async fn kaputter_kopf_hebt_das_archiv_nicht_auf() {
     angelegt(
         &state,
         "/api/arbeiten",
-        &format!(r#"{{"projekt": "ruhig", "von": "chat:ruhig", "titel": "Frist Wohnungsübergabe", "stand": "laeuft", "frist": "{}"}}"#, in_tagen(1)),
+        &format!(r#"{{"projekt": "ruhig", "von": "chat:ruhig", "titel": "Frist Wohnungsübergabe", "stand": "laeuft", "frist": "{}"}}"#, in_tagen(&state, 1)),
     )
     .await;
     lies(&state, "/api/projects").await;

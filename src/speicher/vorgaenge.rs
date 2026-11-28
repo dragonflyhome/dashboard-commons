@@ -10,7 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
-use chrono::{Local, SecondsFormat};
+use chrono::{DateTime, FixedOffset, Local, SecondsFormat};
 use redb::{ReadTransaction, ReadableDatabase, ReadableTable, WriteTransaction};
 use serde::de::DeserializeOwned;
 use tracing::warn;
@@ -592,17 +592,34 @@ impl Speicher {
         Ok(VorgangsListe { vorgaenge, ereignisse, cursor })
     }
 
+    /// Setzt die Zeit aller Ereignisse im Journal (nur für Tests der Zähler „heute“).
+    #[cfg(test)]
+    pub fn ereignisse_zeit_setzen(&self, zeit: &str) {
+        let txn = self.db.begin_write().unwrap();
+        {
+            let mut tabelle = txn.open_table(EREIGNISSE).unwrap();
+            let alle: Vec<(u64, Vec<u8>)> = tabelle.iter().unwrap().map(|e| e.unwrap()).map(|(k, w)| (k.value(), w.value().to_vec())).collect();
+            for (nr, w) in alle {
+                let mut e: Ereignis = serde_json::from_slice(&w).unwrap();
+                e.zeit = zeit.to_string();
+                tabelle.insert(nr, serde_json::to_vec(&e).unwrap().as_slice()).unwrap();
+            }
+        }
+        self.festschreiben(txn, &[super::Bereich::Vorgaenge]).unwrap();
+    }
+
     /// Alles für die Seite /vorgaenge. `wartet_seit` bleibt leer; das weiß nur
     /// der Warteraum im Server.
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn uebersicht(&self) -> Result<Uebersicht, SpeicherFehler> {
-        self.uebersicht_ohne(&BTreeSet::new())
+        self.uebersicht_ohne(&BTreeSet::new(), None)
     }
 
     /// Wie [`Self::uebersicht`], ohne die Projekte in `ohne` (Entscheidung
     /// archiv-status): ihre Vorgänge und Merge-Anträge für sie
-    /// ([`ist_still`]), ihre Zeilen und ihre Zähler fehlen.
-    pub fn uebersicht_ohne(&self, ohne: &BTreeSet<String>) -> Result<Uebersicht, SpeicherFehler> {
+    /// ([`ist_still`]), ihre Zeilen und ihre Zähler fehlen. `ab`: Beginn des
+    /// Tags am Blickort für die Zähler „heute“; ohne ihn der Rechnertag.
+    pub fn uebersicht_ohne(&self, ohne: &BTreeSet<String>, ab: Option<DateTime<FixedOffset>>) -> Result<Uebersicht, SpeicherFehler> {
         let txn = self.db.begin_read()?;
         let cursor = cursor_in(&txn)?;
         let mut zaehler = VorgangsZaehler::default();
@@ -662,7 +679,14 @@ impl Speicher {
                         continue;
                     }
                 };
-                if e.zeit.get(..10) != Some(heute.as_str()) {
+                let von_heute = match ab {
+                    Some(ab) => match DateTime::parse_from_rfc3339(&e.zeit) {
+                        Ok(t) => t >= ab,
+                        Err(_) => continue,
+                    },
+                    None => e.zeit.get(..10) == Some(heute.as_str()),
+                };
+                if !von_heute {
                     break;
                 }
                 if ohne.contains(&e.slug) {
@@ -840,6 +864,12 @@ mod tests {
         assert!(u.chats.iter().all(|z| z.wartet_seit.is_none()));
         let ids: Vec<&str> = u.vorgaenge.iter().map(|v| v.id.as_str()).collect();
         assert_eq!(ids, [b.id.as_str(), c.id.as_str(), a.id.as_str()], "zuletzt geändert zuerst");
+        // Mit einem Tagesbeginn: Was davor liegt, zählt nicht; die Suche endet dort.
+        let vorhin = (Local::now() - chrono::Duration::hours(1)).fixed_offset();
+        let gleich = (Local::now() + chrono::Duration::hours(1)).fixed_offset();
+        assert_eq!(s.uebersicht_ohne(&BTreeSet::new(), Some(vorhin)).unwrap().zaehler, erwartet);
+        let spaeter = s.uebersicht_ohne(&BTreeSet::new(), Some(gleich)).unwrap().zaehler;
+        assert_eq!((spaeter.uebernommen_heute, spaeter.erledigt_heute), (0, 0));
     }
 
     #[test]

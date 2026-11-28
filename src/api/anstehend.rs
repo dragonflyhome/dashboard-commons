@@ -43,7 +43,6 @@ use crate::fehler::AppError;
 use crate::inhalt::seite;
 use crate::speicher::aufgaben;
 use crate::speicher::{Speicher, SpeicherFehler};
-use crate::vertrag::abgeleitet::heute_von;
 use crate::vertrag::daten::{DatenInhalt, ist_kennung};
 
 pub const SATZ_EINSTUFEN_NUR_BROWSER: &str = "Umstufen kann nur der Inhaber im Browser.";
@@ -62,12 +61,11 @@ fn speicherfehler(e: SpeicherFehler) -> AppError {
 pub const SATZ_OHNE_SPEICHER: &str = "Bis dahin fehlen Aufgaben, Arbeiten und deine Einstufungen; Fragen und Notizen aus den Dateien stehen da.";
 
 /// Liest den Inhalt für eine Anfrage: Datenspeicher (ohne Links) und Dateien,
-/// mit dem lokalen Datum von jetzt. Fehlt der Datenspeicher, bleibt sein
+/// mit dem Tag am Blickort (`Orte::heute_am`; ohne IANA-Zone der Rechnertag). Fehlt der Datenspeicher, bleibt sein
 /// Teil leer (`speicher_fehlt`, mit Hinweis); die Dateien zählen trotzdem,
 /// damit Notizen aus open[] und Fragen nicht verschwinden.
 pub async fn inhalt_sammeln(state: &AppState) -> Result<Inhalt, AppError> {
     let jetzt = aufgaben::jetzt();
-    let heute = heute_von(&jetzt);
     let aus_speicher = match state.speicher.clone() {
         Some(speicher) => Some(Speicher::im_hintergrund(speicher, move |s| s.anstehend_lesen(&jetzt)).await.map_err(speicherfehler)?),
         None => None,
@@ -76,11 +74,14 @@ pub async fn inhalt_sammeln(state: &AppState) -> Result<Inhalt, AppError> {
     // Arbeitsspeicher; in Tests gleicht er erst mit der Platte ab, darum
     // abseits der Tokio-Fäden.
     let inhalt_store = state.inhalt.clone();
-    let dateien = tokio::task::spawn_blocking(move || AusDenDateien::aus_bestand(&inhalt_store.bestand(), heute))
+    let dateien = tokio::task::spawn_blocking(move || AusDenDateien::aus_bestand(&inhalt_store.bestand()))
         .await
         .map_err(|e| AppError::intern(format!("Die Dateien ließen sich nicht lesen ({e}).")))?;
     let speicher_fehlt = aus_speicher.is_none();
+    let blickort = state.blickort();
+    let heute = dateien.orte.heute_am(blickort.as_deref(), chrono::Utc::now());
     let mut inhalt = Inhalt::aus(dateien, aus_speicher.unwrap_or_default(), heute);
+    inhalt.blickort = blickort;
     if speicher_fehlt {
         inhalt.speicher_fehlt = true;
         inhalt.hinweise.insert(0, format!("{} {SATZ_OHNE_SPEICHER}", state.speicher_satz()));
@@ -584,7 +585,7 @@ mod tests {
     #[tokio::test]
     async fn frist_hebt_die_stufe() {
         let state = zustand();
-        let heute = heute_von(&aufgaben::jetzt());
+        let heute = crate::kalender::orte::heute_heimat(&state.inhalt.bestand());
         let morgen = (heute + chrono::Duration::days(1)).format("%Y-%m-%d").to_string();
         let heute = heute.format("%Y-%m-%d").to_string();
         let h = angelegt(

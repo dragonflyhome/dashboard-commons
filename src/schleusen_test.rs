@@ -1695,7 +1695,7 @@ async fn pc_ohne_anmeldung_ohne_benutzerdaten() {
 async fn neue_urteile_frei_nicht_mehr_als_vorher() {
     let state = AppState::fuer_tests(&beispiel());
     let s = state.speicher.clone().unwrap();
-    let morgen = (crate::vertrag::abgeleitet::heute() + chrono::Duration::days(1)).format("%Y-%m-%d").to_string();
+    let morgen = (crate::kalender::orte::heute_heimat(&state.inhalt.bestand()) + chrono::Duration::days(1)).format("%Y-%m-%d").to_string();
     let neu = crate::speicher::aufgaben::NeueAufgabe {
         projekt: "dashboard".into(),
         von: "test".into(),

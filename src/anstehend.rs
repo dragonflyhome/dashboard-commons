@@ -252,6 +252,9 @@ pub struct Inhalt {
     pub fristen: Vec<FristenDatei>,
     /// Benannte Orte des Kalenders; der erste ist der Heimatort.
     pub orte: crate::kalender::orte::Orte,
+    /// Die gespeicherte Blickort-Kennung, nach der `heute` und die Tage
+    /// gespeicherter Zeitpunkte gelten (`Orte::heute_am`, `Orte::tag_von_zeitpunkt`).
+    pub blickort: Option<String>,
     pub speicher: AusDemSpeicher,
     /// Der Datenspeicher fehlt: `speicher` ist leer (keine Aufgaben, Arbeiten,
     /// Einstufungen); Notizen und Fragen aus den Dateien stehen trotzdem da.
@@ -298,16 +301,16 @@ impl AusDenDateien {
     /// `daten/fragen.toml` und `data/schwerpunkte.toml` von der Platte
     /// (über einen eigenen ContentStore). Blockiert (std::fs). Der Dienst
     /// nimmt [`Self::aus_bestand`].
-    pub fn lesen(projekte_ordner: &Path, schwerpunkte_datei: &Path, heute: NaiveDate) -> Self {
+    pub fn lesen(projekte_ordner: &Path, schwerpunkte_datei: &Path) -> Self {
         let pc = schwerpunkte_datei.parent().map(|p| p.join("pc.toml")).unwrap_or_default();
         let store = ContentStore::laden(projekte_ordner.to_path_buf(), pc, schwerpunkte_datei.to_path_buf(), Abgleich::BeiJedemZugriff);
-        Self::aus_bestand(&store.bestand(), heute)
+        Self::aus_bestand(&store.bestand())
     }
 
     /// Dasselbe aus dem gespeicherten Stand (Etappe 2d). Lesefehler, deren
     /// letzter guter Stand gilt, zählen hier nicht als Lesefehler: Die Fragen
     /// sind ja da (der Fristen-Lauf behebt also nichts).
-    pub fn aus_bestand(b: &Bestand, _heute: NaiveDate) -> Self {
+    pub fn aus_bestand(b: &Bestand) -> Self {
         let mut aus = Self::default();
         // Ein leerer Bestand hieße sonst „alle weg“.
         aus.lesefehler.ordner = !b.ordner_lesbar;
@@ -396,6 +399,7 @@ impl Inhalt {
             fragen: dateien.fragen,
             fristen: dateien.fristen,
             orte: dateien.orte,
+            blickort: None,
             speicher,
             speicher_fehlt: false,
             schwerpunkte: dateien.schwerpunkte,
@@ -481,10 +485,18 @@ pub fn alle_eintraege(inhalt: &Inhalt) -> Vec<AnstehendEintrag> {
     for a in &inhalt.speicher.aufgaben {
         // Etappe B3: Eine bewegliche Frist hat ihr Datum, sobald ihr Ereignis
         // eines hat; bis dahin keine Frist (sie hebt nichts an), aber `frist_bezug`.
-        let bezug = a
-            .frist_bezug
-            .as_ref()
-            .map(|b| (b, crate::fristen::bezug_aufloesen(&inhalt.fristen, &inhalt.orte, &a.projekt, b, crate::fristen::bezug_ab(a, heute))));
+        let bezug = a.frist_bezug.as_ref().map(|b| {
+            (
+                b,
+                crate::fristen::bezug_aufloesen(
+                    &inhalt.fristen,
+                    &inhalt.orte,
+                    &a.projekt,
+                    b,
+                    crate::fristen::bezug_ab(a, &inhalt.orte, inhalt.blickort.as_deref(), heute),
+                ),
+            )
+        });
         let frist = match &bezug {
             Some((_, (_, d))) => d.map(|d| d.format("%Y-%m-%d").to_string()),
             None => a.frist.clone(),
@@ -778,9 +790,9 @@ fn frueheste_frist<'a>(kandidaten: impl Iterator<Item = &'a AnstehendEintrag>) -
         .min_by(|a, b| (&a.frist, a.stufe.wirksam, &a.erstellt, a.art, &a.id).cmp(&(&b.frist, b.stufe.wirksam, &b.erstellt, b.art, &b.id)))
 }
 
-/// Der lokale Tag eines Zeitpunkts (RFC 3339 oder JJJJ-MM-TT).
-fn tag_von(zeit: &str) -> Option<NaiveDate> {
-    datum(zeit.get(..10))
+/// Der Tag eines Zeitpunkts (RFC 3339 oder JJJJ-MM-TT) am Blickort, wie `inhalt.heute`.
+fn tag_von(inhalt: &Inhalt, zeit: &str) -> Option<NaiveDate> {
+    inhalt.orte.tag_von_zeitpunkt(inhalt.blickort.as_deref(), zeit)
 }
 
 /// Etappe B8: Arbeiten des Projekts (außerhalb des Archivs, das erst nach
@@ -792,7 +804,7 @@ pub fn fertig_7_tage(inhalt: &Inhalt, slug: &str) -> u64 {
         .arbeiten
         .iter()
         .filter(|a| a.projekt == slug && a.stand == ArbeitsStand::Fertig)
-        .filter_map(|a| crate::plan::zeiten(a).fertig.as_deref().and_then(tag_von))
+        .filter_map(|a| crate::plan::zeiten(a).fertig.as_deref().and_then(|t| tag_von(inhalt, t)))
         .filter(|t| (0..FERTIG_TAGE).contains(&(inhalt.heute - *t).num_days()))
         .count() as u64
 }
@@ -806,16 +818,16 @@ pub fn fertig_7_tage(inhalt: &Inhalt, slug: &str) -> u64 {
 /// shortcut: `seit` eines Schritts rückt auch bei einer Notiz vor, das Warten wirkt dann kürzer; eigener Zeitpunkt am Schritt, sobald das eine Ampel verschluckt.
 fn wartet_seit(inhalt: &Inhalt, e: &AnstehendEintrag) -> Option<NaiveDate> {
     if e.art != EintragsArt::Arbeit {
-        return tag_von(&e.erstellt);
+        return tag_von(inhalt, &e.erstellt);
     }
     let a = inhalt.speicher.arbeiten.iter().find(|a| a.id == e.id)?;
     if !a.schritte.is_empty() {
         let beim_inhaber = a.schritte.iter().filter(|s| s.stand == ArbeitsStand::Wartet && s.wartet_auf.as_deref() == Some(INHABER));
-        return beim_inhaber.filter_map(|s| tag_von(&s.seit)).min();
+        return beim_inhaber.filter_map(|s| tag_von(inhalt, &s.seit)).min();
     }
     let wartet = ArbeitsStand::Wartet.wort();
     let seit = a.verlauf.iter().rev().find(|v| v.art == crate::vertrag::anstehend::ArbeitVerlaufArt::Stand && v.neu == wartet);
-    tag_von(seit.map_or_else(|| crate::plan::letzte_bewegung(a), |v| &v.zeit))
+    tag_von(inhalt, seit.map_or_else(|| crate::plan::letzte_bewegung(a), |v| &v.zeit))
 }
 
 /// Etappe B8: Tage seit der letzten Änderung an einer Arbeit des Projekts,
@@ -825,7 +837,7 @@ fn tage_ohne_bewegung(inhalt: &Inhalt, slug: &str) -> Option<i64> {
     if !eigene.iter().any(|a| a.stand != ArbeitsStand::Fertig) {
         return None;
     }
-    eigene.iter().filter_map(|a| tag_von(&a.geaendert)).max().map(|t| (inhalt.heute - t).num_days())
+    eigene.iter().filter_map(|a| tag_von(inhalt, &a.geaendert)).max().map(|t| (inhalt.heute - t).num_days())
 }
 
 /// `GET /api/projekte/<slug>/stand` und `/stand/voll`: der Zustand des
@@ -908,6 +920,31 @@ pub(crate) mod tests {
     }
 
     const HEUTE: &str = "2026-10-29";
+
+    /// Kalender 7c-2: Eine Frage mit `gestellt = JJJJ-MM-TT` behält ihren Tag auch
+    /// am fernen Blickort; ein gespeicherter Zeitpunkt zählt als Tag dort.
+    #[test]
+    fn wartet_seit_am_blickort() {
+        let sydney = crate::vertrag::daten::datei_lesen::<crate::vertrag::standorte::Standorte>(
+            "standorte.toml",
+            "[[standort]]
+kennung = \"sydney\"
+titel = \"Sydney\"
+breite = -33.9
+laenge = 151.2
+herkunft = \"stadt\"
+zeitzone = \"Australia/Sydney\"
+",
+        )
+        .unwrap();
+        let orte = crate::kalender::orte::Orte::aus(Some(&sydney), crate::kalender::orte::vorlage().as_ref());
+        let i = Inhalt { orte, blickort: Some("sydney".into()), ..inhalt() };
+        let frage = alle_eintraege(&i).into_iter().find(|e| e.art == EintragsArt::Frage && e.id == "schlusssatz").unwrap();
+        assert_eq!(wartet_seit(&i, &frage), Some(tag("2026-10-25")));
+        assert_eq!(tag_von(&i, "2026-10-29T20:00:00+01:00"), Some(tag("2026-10-30")), "in Sydney schon der nächste Tag");
+        let daheim = Inhalt { blickort: None, ..i };
+        assert_eq!(tag_von(&daheim, "2026-10-29T20:00:00+01:00"), Some(tag("2026-10-29")), "am Heimatort der Vorlage");
+    }
 
     /// Die Stufenregel als Tabelle: Vorschlag, Inhaber, Frist → wirksam, Grund.
     #[test]
@@ -1061,6 +1098,7 @@ pub(crate) mod tests {
         Inhalt {
             heute: tag(HEUTE),
             orte: Default::default(),
+            blickort: None,
             projekte: vec![kopf("beispiel"), kopf("dashboard"), kopf("hallo")],
             fragen: vec![FragenDatei {
                 projekt: "beispiel".into(),
@@ -1431,7 +1469,7 @@ pub(crate) mod tests {
         std::fs::create_dir_all(projekte.join("neu").join("daten")).unwrap();
         std::fs::write(projekte.join("neu").join("projekt.toml"), "schema = 3\ntitle = \"Neu\"\nstatus = \"pausiert\"\nsummary = \"S\"\n").unwrap();
         std::fs::write(projekte.join("neu").join("daten").join("fragen.toml"), format!("{frage}\n{frage}")).unwrap();
-        let aus = AusDenDateien::lesen(&projekte, &basis.join("data").join("schwerpunkte.toml"), tag(HEUTE));
+        let aus = AusDenDateien::lesen(&projekte, &basis.join("data").join("schwerpunkte.toml"));
         assert_eq!(aus.projekte.iter().map(|p| (p.slug.as_str(), p.status.as_str())).collect::<Vec<_>>(), [("alt", "aktiv"), ("neu", "pausiert")]);
         assert_eq!(aus.fragen.len(), 1, "nur die lesbare Datei");
         assert_eq!(aus.lesefehler, Lesefehler { fragen: BTreeSet::from(["neu".to_string()]), fristen: BTreeSet::new(), ordner: false });
@@ -1446,7 +1484,7 @@ pub(crate) mod tests {
         // Eine kaputte schwerpunkte.toml: Hinweis mit Zeile, alles unter „Sonstiges“.
         std::fs::create_dir_all(basis.join("data")).unwrap();
         std::fs::write(basis.join("data").join("schwerpunkte.toml"), "[[schwerpunkt]]\nname = \"A\"\n").unwrap();
-        let aus = AusDenDateien::lesen(&projekte, &basis.join("data").join("schwerpunkte.toml"), tag(HEUTE));
+        let aus = AusDenDateien::lesen(&projekte, &basis.join("data").join("schwerpunkte.toml"));
         assert!(aus.hinweise.iter().any(|h| h.starts_with("data/schwerpunkte.toml") && h.contains("reihenfolge")), "{:?}", aus.hinweise);
         std::fs::remove_dir_all(&basis).unwrap();
     }

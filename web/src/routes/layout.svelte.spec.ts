@@ -5,6 +5,7 @@ import type * as LiveModul from '#lib/live.svelte.ts';
 import type * as AktualitaetModul from '#lib/aktualitaet.svelte.ts';
 import type * as HimmelModul from '#lib/himmel.svelte.ts';
 import type { KalenderKopf } from '$vertrag';
+import { tagInZone, zoneSetzen } from '#lib/zeit/zone.svelte.ts';
 
 // Die Kopfleiste im Layout (Fassung 3): Brotkrumen, Seitenleiste und rechts
 // Himmel, PC, Glocke, Live-Punkt, Schloss. Route und Daten kommen aus `$app/state`; die Live-Kanäle
@@ -409,6 +410,32 @@ describe('Live-Lücken im Layout: gezielt statt refreshAll', () => {
 		]);
 		cleanup();
 		expect(abgemeldet.size).toBe(0);
+	});
+
+	it('Stufe 7c: trifft die Zone mit einem anderen Tag ein, laden Verlauf und Vorgänge neu', () => {
+		// Kiritimati und Pago Pago liegen 25 Stunden auseinander: einer hat einen anderen Tag als das Gerät.
+		const geraet = tagInZone(new Date());
+		const zone = ['Pacific/Kiritimati', 'Pacific/Pago_Pago'].find((z) => {
+			zoneSetzen(z);
+			const anders = tagInZone(new Date()) !== geraet;
+			zoneSetzen(null);
+			return anders;
+		});
+		// Erstes Laden ohne Zone (der Himmel-Laden hat noch nicht geantwortet).
+		zeige('/');
+		nav.invalidate.mockClear();
+		zoneSetzen(zone ?? null);
+		try {
+			expect(nav.refreshAll).not.toHaveBeenCalled();
+			expect(nav.invalidate).toHaveBeenCalledTimes(1);
+			expect(geladen(nav.invalidate.mock.calls[0]?.[0]).sort()).toEqual([
+				'api:verlauf',
+				'api:vorgaenge'
+			]);
+		} finally {
+			cleanup();
+			zoneSetzen(null);
+		}
 	});
 
 	it('nachholen lädt weiter alles (refreshAll)', () => {

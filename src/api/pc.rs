@@ -24,10 +24,10 @@ use super::vertrag::{PcBenutzer, PcReport, ProjectBackup, SchluesselGrund, Schlu
 use super::vorgaenge::{abfrage, angegeben};
 use crate::app::AppState;
 use crate::fehler::AppError;
+use crate::kalender::orte::Orte;
 use crate::pc::pcdata::{self, PcData};
 use crate::speicher::aufgaben::Zeit;
 use crate::speicher::{Speicher, pc_ereignisse, sicherung};
-use crate::vertrag::abgeleitet;
 use crate::vertrag::anstehend::{Meldung, MeldungsArt};
 use crate::vertrag::api::{Vorgang, Zustand as VorgangsZustand};
 use crate::vertrag::bedeutung::Bedeutung;
@@ -166,22 +166,29 @@ pub async fn verlauf_bauen(state: &AppState, uri: &Uri, umfang: Umfang<'_>) -> R
         Umfang::Pc => 0,
         Umfang::Projekt(_) => VERLAUF_TAGE,
     };
-    let (seit, bis) = zeitraum(uri, &jetzt, vorschau)?;
-    let heute = abgeleitet::heute();
+    // „heute“, Tagesbeginn und die Tage von `seit`/`bis` am Blickort; ohne IANA-Zone Rechnertag und Windows-Mitternacht.
+    let orte = Orte::aus_bestand(&state.inhalt.bestand());
+    let kennung = state.blickort();
+    let heute = orte.heute_am(kennung.as_deref(), jetzt.to_utc());
+    let beginn = |d: NaiveDate| orte.tagesbeginn(kennung.as_deref(), d).unwrap_or_else(|| verlauf::tagesanfang(d).fixed_offset());
+    let (seit, bis) = zeitraum(uri, &jetzt, vorschau, heute, &beginn)?;
+    let tag = |t: &DateTime<FixedOffset>| orte.tag_von_zeitpunkt(kennung.as_deref(), &verlauf::zeit_text(t)).unwrap_or(t.date_naive());
+    let tage = (tag(&seit), tag(&bis));
     let mut ereignisse = Vec::new();
     let mut hinweise = Vec::new();
     match umfang {
-        Umfang::Pc => pc_quellen(state, (&seit, &jetzt, heute), &mut ereignisse, &mut hinweise).await?,
+        Umfang::Pc => pc_quellen(state, (&seit, &jetzt, heute), &tag, &mut ereignisse, &mut hinweise).await?,
         Umfang::Projekt(slug) => projekt_quellen(state, slug, heute, &mut ereignisse, &mut hinweise).await?,
     }
-    ereignisse.retain(|e| verlauf::im_zeitraum(e, &seit, &bis));
+    ereignisse.retain(|e| verlauf::im_zeitraum(e, &seit, &bis, tage));
     Ok(Verlauf { ereignisse, seit: verlauf::zeit_text(&seit), bis: verlauf::zeit_text(&bis), hinweise })
 }
 
-/// Die Quellen des PCs (siehe [`verlauf`]); `zeit` ist `seit`, jetzt und heute.
+/// Die Quellen des PCs (siehe [`verlauf`]); `zeit` ist `seit`, jetzt und heute, `tag` der Tag eines Zeitpunkts am Blickort.
 async fn pc_quellen(
     state: &AppState,
     zeit: (&DateTime<FixedOffset>, &DateTime<FixedOffset>, NaiveDate),
+    tag: &(dyn Fn(&DateTime<FixedOffset>) -> NaiveDate + Sync),
     ereignisse: &mut Vec<Ereignis>,
     hinweise: &mut Vec<VerlaufHinweis>,
 ) -> Result<(), AppError> {
@@ -208,13 +215,12 @@ async fn pc_quellen(
                 tracing::error!("Verlauf: Datenspeicher: {e} ({})", e.einzelheiten());
                 AppError::intern(format!("{e} Einzelheiten stehen im Protokoll."))
             })?;
-            // shortcut: Tag im Rechner-Versatz, am Rand ein Tag daneben; mit 7c-2 über tag_von_zeitpunkt
             if mit_archiv && let Some(ab) = windows_ereignisse_ab(&pc).filter(|ab| seit < *ab) {
                 hinweise.push(VerlaufHinweis::neu(
                     HinweisArt::BeginntAb,
                     format!(
                         "Starts und Update-Ereignisse gibt es erst ab {} (90 Tage vor dem ersten Lauf des Sammlers); Hotfixes sind vollständig.",
-                        ab.format("%Y-%m-%d")
+                        tag(&ab).format("%Y-%m-%d")
                     ),
                 ));
             }
@@ -316,16 +322,26 @@ pub const VERLAUF_TAGE: i64 = 90;
 /// Eine Abfrage bleibt so klein, auch wenn das Archiv über Jahre wächst.
 pub const VERLAUF_HOECHSTENS_TAGE: i64 = 400;
 
+/// Wann ein Tag beginnt (am Blickort, sonst Windows-Mitternacht).
+type Beginn<'a> = &'a dyn Fn(NaiveDate) -> DateTime<FixedOffset>;
+
 /// `seit` und `bis` aus der Abfrage (siehe [`verlauf`]); ohne `bis` jetzt
-/// plus `vorschau` Tage.
-fn zeitraum(uri: &Uri, jetzt: &DateTime<FixedOffset>, vorschau: i64) -> Result<(DateTime<FixedOffset>, DateTime<FixedOffset>), AppError> {
+/// plus `vorschau` Tage. Ein Datum JJJJ-MM-TT und der Standard für `seit`
+/// ([`VERLAUF_TAGE`] vor `heute`) beginnen nach `beginn`.
+fn zeitraum(
+    uri: &Uri,
+    jetzt: &DateTime<FixedOffset>,
+    vorschau: i64,
+    heute: NaiveDate,
+    beginn: Beginn,
+) -> Result<(DateTime<FixedOffset>, DateTime<FixedOffset>), AppError> {
     let seit = match angegeben(abfrage(uri, "seit")) {
-        Some(t) => zeit_aus_abfrage("seit", &t, false)?,
-        None => verlauf::tagesanfang(jetzt.date_naive() - chrono::Duration::days(VERLAUF_TAGE)).fixed_offset(),
+        Some(t) => zeit_aus_abfrage("seit", &t, false, beginn)?,
+        None => beginn(heute - chrono::Duration::days(VERLAUF_TAGE)),
     };
     // Ohne `bis` zählt die Vorschau nicht gegen die Länge (sonst ginge „seit“ allein weniger weit zurück).
     let (bis, vorschau) = match angegeben(abfrage(uri, "bis")) {
-        Some(t) => (zeit_aus_abfrage("bis", &t, true)?, 0),
+        Some(t) => (zeit_aus_abfrage("bis", &t, true, beginn)?, 0),
         None => (*jetzt + chrono::Duration::days(vorschau), vorschau),
     };
     if seit > bis {
@@ -339,17 +355,17 @@ fn zeitraum(uri: &Uri, jetzt: &DateTime<FixedOffset>, vorschau: i64) -> Result<(
     Ok((seit, bis))
 }
 
-/// Ein Datum JJJJ-MM-TT (Tagesanfang, bei `ende` Tagesende) oder RFC 3339.
-fn zeit_aus_abfrage(name: &str, text: &str, ende: bool) -> Result<DateTime<FixedOffset>, AppError> {
+/// Ein Datum JJJJ-MM-TT (Tagesanfang nach `beginn`, bei `ende` Tagesende) oder RFC 3339.
+fn zeit_aus_abfrage(name: &str, text: &str, ende: bool, beginn: Beginn) -> Result<DateTime<FixedOffset>, AppError> {
     if let Ok(t) = DateTime::parse_from_rfc3339(text) {
         return Ok(t);
     }
     let tag = NaiveDate::parse_from_str(text, "%Y-%m-%d").ok().filter(|_| text.len() == 10);
     match tag {
-        Some(t) if !ende => Ok(verlauf::tagesanfang(t).fixed_offset()),
+        Some(t) if !ende => Ok(beginn(t)),
         Some(t) => match t.succ_opt() {
-            Some(n) => Ok(verlauf::tagesanfang(n).fixed_offset() - chrono::Duration::seconds(1)),
-            None => Ok(verlauf::tagesanfang(t).fixed_offset()),
+            Some(n) => Ok(beginn(n) - chrono::Duration::seconds(1)),
+            None => Ok(beginn(t)),
         },
         None => Err(AppError::unlesbar(format!(
             "Bei „{name}“ steht „{text}“. Erlaubt ist ein Datum JJJJ-MM-TT oder eine Zeit nach RFC 3339, etwa {name}=2026-10-01 oder {name}=2026-10-01T08:00:00+02:00."
@@ -542,7 +558,8 @@ mod tests {
     /// Hand und Sicherung, Standard 90 Tage.
     #[tokio::test]
     async fn verlauf_standard_90_tage_und_eintraege_von_hand() {
-        let (state, jetzt) = zustand_mit_daten();
+        let (state, _) = zustand_mit_daten();
+        let heute = crate::kalender::orte::heute_heimat(&state.inhalt.bestand());
         let (status, v) = hole(&router(state.clone()), "/api/pc/verlauf").await;
         assert_eq!((status, v["art"].as_str()), (StatusCode::UNAUTHORIZED, Some("anmeldung")), "{v}");
         assert!(v.get("ereignisse").is_none(), "{v}");
@@ -553,7 +570,7 @@ mod tests {
         assert!(k.iter().any(|k| k.starts_with("sicherung:dashboard-")), "{k:?}");
         assert!(!v["hinweise"].as_array().unwrap().iter().any(|h| h["art"] == "ohne-anmeldung"), "kein Hinweis mehr: {v}");
         let seit = DateTime::parse_from_rfc3339(v["seit"].as_str().unwrap()).unwrap();
-        assert_eq!(seit.date_naive(), jetzt.date_naive() - Duration::days(VERLAUF_TAGE));
+        assert_eq!(seit.date_naive(), heute - Duration::days(VERLAUF_TAGE), "Tagesbeginn am Heimatort");
         assert_eq!((seit.hour(), seit.minute()), (0, 0));
         assert!(DateTime::parse_from_rfc3339(v["bis"].as_str().unwrap()).is_ok());
         let sicherung = v["ereignisse"].as_array().unwrap().iter().find(|e| e["quelle"] == "sicherung").unwrap();

@@ -13,6 +13,7 @@
 	import { kopfleiste } from '#lib/kopfleiste.ts';
 	import { aktualitaet } from '#lib/aktualitaet.svelte.ts';
 	import { pcMinute } from '#lib/pcminute.svelte.ts';
+	import { beiNeuemTagAmBlickort } from '#lib/himmel.svelte.ts';
 	import { Schublade } from '$katalog';
 	import Brotkrumen from '#lib/components/kopf/Brotkrumen.svelte';
 	import Seitenleiste from '#lib/components/kopf/Seitenleiste.svelte';
@@ -115,6 +116,11 @@
 		const offBereich = live.onBereich((b) => {
 			void invalidate(bereichBetroffen(b));
 		});
+		// Stufe 7c: Verlauf (`seit`) und Tageszähler der Vorgänge hängen am Tag am Blickort;
+		// neu zur Mitternacht dort und wenn die Zone nach dem ersten Laden mit anderem Tag eintrifft.
+		const offTag = beiNeuemTagAmBlickort(() => {
+			void invalidate((u) => u.href === 'api:verlauf' || u.href === 'api:vorgaenge');
+		});
 		// Geänderte Bilder und Vorschauen: neue Version in der Adresse (beide Kanäle).
 		const offAssets = assetStand.start();
 		// Verpasste Ereignisse (Lücke in den Nummern, Verbindung war weg): alles neu laden.
@@ -134,6 +140,7 @@
 			freierKanal.stop();
 			offVorgang();
 			offBereich();
+			offTag();
 			offAssets();
 			offNachholen();
 			offAufgaben();

@@ -108,7 +108,8 @@ pub async fn daten(State(state): State<AppState>, Path((slug, name)): Path<(Stri
 async fn daten_lesen(state: AppState, slug: String, name: String) -> Result<Json<DatenAntwort>, Fehler> {
     let b = state.inhalt.bestand();
     projekt_da(&b, &slug)?;
-    let heute = abgeleitet::heute();
+    // Der Tag am Blickort, wie in Anstehend (ohne IANA-Zone der Rechnertag).
+    let heute = crate::kalender::orte::Orte::aus_bestand(&b).heute_am(state.blickort().as_deref(), chrono::Utc::now());
     let gelesen = b.daten(&slug, &name);
     drop(b);
     let Some((inhalt, tabelle)) = gelesen? else {
@@ -182,7 +183,7 @@ mod tests {
     use tower::ServiceExt;
 
     use crate::app::{AppState, beispiel_fuer_tests, router, router_angemeldet};
-    use crate::vertrag::abgeleitet::{heute, tage_wort};
+    use crate::vertrag::abgeleitet::tage_wort;
 
     /// Angemeldet: seit Schritt E2 sind diese Wege geschützt.
     fn app() -> Router {
@@ -220,6 +221,11 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(s, StatusCode::OK);
         assert_eq!(v["projekt"].as_str(), Some("b-mit"), "{v}");
+    }
+
+    /// „heute“ am Heimatort des Beispiels (ohne Blickort), wie der Server rechnet.
+    fn heute() -> NaiveDate {
+        crate::kalender::orte::heute_heimat(&AppState::fuer_tests(&beispiel_fuer_tests()).inhalt.bestand())
     }
 
     fn tage_bis(datum: &str) -> i64 {

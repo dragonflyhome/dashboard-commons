@@ -9,7 +9,8 @@
 import type { Verlauf } from '$vertrag';
 import { api, fehlerText } from '../api/client.ts';
 import { mitZugang } from '../zugang.ts';
-import { tagPlus, tagText } from './tage.ts';
+import { tagPlus } from './tage.ts';
+import { tagInZone } from './zone.svelte.ts';
 
 export interface VerlaufLadung {
 	verlauf: Verlauf | null;
@@ -22,8 +23,8 @@ export async function ladeVerlauf(
 	tage?: number,
 	jetzt: Date = new Date()
 ): Promise<VerlaufLadung> {
-	// shortcut: Tag des Rechners, weil der Server bis 7c nach Windows rechnet; mit 7c auf den Tag des Blickorts
-	const seit = tage === undefined ? undefined : tagPlus(tagText(jetzt), -(tage - 1));
+	// Der Tag am Blickort; der Server deutet `seit` dort (Stufe 7c).
+	const seit = tage === undefined ? undefined : tagPlus(tagInZone(jetzt), -(tage - 1));
 	try {
 		return { verlauf: await api.verlaufVoll(seit, mitZugang(f)), fehler: null };
 	} catch (e) {

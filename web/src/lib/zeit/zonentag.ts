@@ -1,9 +1,11 @@
 /**
  * Tageswechsel am Blickort (Stufe 7b): wie tageswechsel.ts, aber nach dem
- * Tag in der Anzeigezone. Nutzer ist `LaufendesJetzt`.
+ * Tag in der Anzeigezone. Nutzer sind `LaufendesJetzt`, der Himmel-Laden und
+ * über `beiNeuemTagAmBlickort` (himmel.svelte.ts) die Lader mit Fristen und Verlauf.
  */
 import { msBisMitternacht, PUFFER_MS } from '../tageswechsel.ts';
-import { anzeigeZone, tagInZone, teileInZone } from './zone.svelte.ts';
+import { untrack } from 'svelte';
+import { anzeigeZone, beiZonenwechsel, tagInZone, teileInZone } from './zone.svelte.ts';
 
 /** Millisekunden seit Mitternacht in der Anzeigezone (ohne Millisekunden). */
 function seitMitternacht(d: Date): number {
@@ -32,7 +34,11 @@ export function msBisMitternachtInZone(jetzt: Date): number {
 type Dokument = Pick<Document, 'addEventListener' | 'removeEventListener' | 'visibilityState'>;
 
 /**
- * Wie `beiTageswechsel`, aber für den Tag in der Anzeigezone. Gibt die
+ * Wie `beiTageswechsel`, aber für den Tag in der Anzeigezone. Wechselt die
+ * Zone (etwa die erste Antwort des Kopfs nach dem Start), stellt es den
+ * Zeitgeber selbst auf die Mitternacht der neuen Zone und ruft, wenn dort ein
+ * anderer Tag gilt. Liest die Zone ohne Abhängigkeit (`untrack`), damit ein
+ * `$effect` des Aufrufers beim Zonenwechsel nicht neu läuft. Gibt die
  * Abmeldung zurück. `uhr` und `dokument` nur für Tests.
  */
 export function beiTageswechselInZone(
@@ -40,7 +46,7 @@ export function beiTageswechselInZone(
 	uhr: () => Date = () => new Date(),
 	dokument: Dokument | null = typeof document === 'undefined' ? null : document
 ): () => void {
-	let tag = tagInZone(uhr());
+	let tag = untrack(() => tagInZone(uhr()));
 	let zeitgeber: ReturnType<typeof setTimeout> | undefined;
 
 	function pruefen(): void {
@@ -65,10 +71,15 @@ export function beiTageswechselInZone(
 		stellen();
 	}
 
-	stellen();
+	untrack(stellen);
 	dokument?.addEventListener('visibilitychange', sichtbar);
+	const offZone = beiZonenwechsel(() => {
+		pruefen();
+		stellen();
+	});
 	return () => {
 		clearTimeout(zeitgeber);
 		dokument?.removeEventListener('visibilitychange', sichtbar);
+		offZone();
 	};
 }

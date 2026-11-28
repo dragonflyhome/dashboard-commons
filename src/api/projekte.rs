@@ -76,12 +76,14 @@ pub async fn liste(State(state): State<AppState>) -> Json<ProjectList> {
 /// `/api/projects`. Ein archiviertes Projekt mit kaputter Hauptseite steht
 /// mit dem Titel aus `projekt.toml` da.
 pub async fn archiv(State(state): State<AppState>) -> Json<ArchivListe> {
-    Json(archiv_liste(&state.inhalt.bestand()))
+    Json(archiv_liste(&state.inhalt.bestand(), state.blickort().as_deref()))
 }
 
-pub fn archiv_liste(bestand: &crate::inhalt::store::Bestand) -> ArchivListe {
-    // shortcut: Tag im Rechner-Versatz, am Rand ein Tag daneben; mit 7c-2 über tag_von_zeitpunkt
-    let tag = |z: Option<chrono::DateTime<chrono::Local>>| z.map(|z| z.format("%Y-%m-%d").to_string());
+/// `kennung`: der Blickort; im Rückfall ist „seit“ der Tag der Änderungszeit dort.
+pub fn archiv_liste(bestand: &crate::inhalt::store::Bestand, kennung: Option<&str>) -> ArchivListe {
+    let orte = crate::kalender::orte::Orte::aus_bestand(bestand);
+    let tag =
+        |z: Option<chrono::DateTime<chrono::Local>>| z.and_then(|z| orte.tag_von_zeitpunkt(kennung, &z.to_rfc3339())).map(|d| d.format("%Y-%m-%d").to_string());
     let mut projekte: Vec<ArchivProjekt> = bestand
         .archivierte()
         .into_iter()

@@ -778,7 +778,8 @@ pub async fn lesbarkeit_lauf(state: &AppState, jetzt: Zeit) -> Vec<String> {
 
 /// Startet die Schleife (eine je Dienst, nur mit Datenspeicher): Prüfung
 /// aller Projekte und der Lesbarkeit aller gelesenen Ordner beim Start,
-/// danach je geändertem Projekt; jede Minute Fristen, Bote und Lesbarkeit
+/// danach je geändertem Projekt; jede Minute Fristen, Bote und Lesbarkeit, Fristen
+/// zusätzlich gleich nach einem anderen Blickort oder geänderten Orten
 /// (so ist die Meldung binnen einer Minute weg, wenn der Inhaber das Recht setzt).
 pub fn spawn(state: AppState) {
     tokio::spawn(async move {
@@ -811,6 +812,10 @@ pub fn spawn(state: AppState) {
                         if let Some(slug) = projekt_aus_pfad(&c.path) {
                             pruefung_lauf(&state, slug, aufgaben::jetzt()).await;
                         }
+                        // Andere Orte können „heute“ verschieben: Frist-Meldungen gleich neu, nicht erst im Takt.
+                        if c.path == format!("projects/{}/daten/standorte.toml", crate::kalender::orte::PROJEKT) {
+                            fristen_lauf(&state, aufgaben::jetzt()).await;
+                        }
                     }
                     Ok(_) => {}
                     Err(RecvError::Lagged(_)) => pruefung_alle(&state, aufgaben::jetzt()).await,
@@ -819,6 +824,8 @@ pub fn spawn(state: AppState) {
                 // Eine Änderung in docs/entscheidungen (gebündelt vom Melder): gleich prüfen, nicht erst beim Neustart.
                 d = docs.recv() => match d {
                     Ok(e) if e.bereich == crate::aenderungen::Bereich::Entscheidungen => entscheidungen_lauf(&state, aufgaben::jetzt()).await,
+                    // Ein anderer Blickort verschiebt „heute“: Frist-Meldungen gleich neu.
+                    Ok(e) if e.bereich == crate::aenderungen::Bereich::Blickort => fristen_lauf(&state, aufgaben::jetzt()).await,
                     Ok(_) => {}
                     Err(RecvError::Lagged(_)) => entscheidungen_lauf(&state, aufgaben::jetzt()).await,
                     Err(RecvError::Closed) => return,
@@ -1221,7 +1228,7 @@ mod tests {
     async fn fristen_lauf_meldet_und_behebt() {
         let state = AppState::fuer_tests(&beispiel());
         let jetzt = aufgaben::jetzt();
-        let heute = crate::vertrag::abgeleitet::heute_von(&jetzt);
+        let heute = crate::kalender::orte::heute_heimat(&state.inhalt.bestand());
         let tag = |d: i64| (heute + chrono::Duration::days(d)).format("%Y-%m-%d").to_string();
         let s = state.speicher().unwrap();
         let neu_arbeit = |titel: &str, frist: String| crate::speicher::arbeiten::NeueArbeit {
@@ -1298,7 +1305,7 @@ summary = \"Nur für Tests.\"
         let fragen = wurzel.join("projects").join("probe").join("daten").join("fragen.toml");
         let state = AppState::fuer_tests(&wurzel);
         let jetzt = aufgaben::jetzt();
-        let gestern = (crate::vertrag::abgeleitet::heute_von(&jetzt) - chrono::Duration::days(1)).format("%Y-%m-%d").to_string();
+        let gestern = (crate::kalender::orte::heute_heimat(&state.inhalt.bestand()) - chrono::Duration::days(1)).format("%Y-%m-%d").to_string();
         let frage = format!(
             "[[frage]]
 id = \"f\"

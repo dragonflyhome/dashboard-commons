@@ -139,6 +139,9 @@ pub struct Speicher {
     /// Bereich (gebündelt, `aenderungen`). Ohne Melder (Werkzeuge, viele
     /// Tests) still.
     melder: std::sync::OnceLock<Arc<crate::aenderungen::Melder>>,
+    /// Der Blickort aus `meta` im Speicher: Wer „heute“ rechnet, liest ihn
+    /// ohne Lesetransaktion. Die zwei Schreiber halten die Sperre über den Commit.
+    blickort: Arc<std::sync::RwLock<Option<String>>>,
     /// Nur bei Testdateien: räumt nach dem Schließen der Datenbank auf. Steht
     /// nach `db`, weil Felder in dieser Reihenfolge freigegeben werden.
     _aufraeumen: Option<Aufraeumen>,
@@ -200,9 +203,11 @@ impl Speicher {
             links: verschluesselung::LinksSchluessel::kein_ort(),
             temporaer: aufraeumen.is_some(),
             melder: std::sync::OnceLock::new(),
+            blickort: Arc::default(),
             _aufraeumen: aufraeumen,
         };
         migration::pruefen_mit(&speicher, schritte)?;
+        *speicher.blickort.write().unwrap_or_else(|e| e.into_inner()) = speicher.meta_lesen(tabellen::META_BLICKORT)?;
         Ok(speicher)
     }
 
@@ -297,6 +302,8 @@ impl Speicher {
 
     /// Setzt den Blickort (`Some`) oder entfernt ihn (`None`, folgt dem Heimatort).
     pub fn blickort_setzen(&self, kennung: Option<&str>) -> Result<(), SpeicherFehler> {
+        // Die Sperre vor der Transaktion: Zwischenspeicher und Datei wechseln zusammen.
+        let mut zwischen = self.blickort.write().unwrap_or_else(|e| e.into_inner());
         let txn = self.db.begin_write()?;
         {
             let mut t = txn.open_table(META)?;
@@ -309,12 +316,14 @@ impl Speicher {
                 }
             }
         }
-        self.festschreiben(txn, &[Bereich::Blickort])
+        // Gesetzt direkt nach dem Commit, vor der Meldung; die Sperre hält bis danach.
+        self.festschreiben_mit(txn, &[Bereich::Blickort], || *zwischen = kennung.map(str::to_string))
     }
 
     /// Entfernt den Blickort nur, wenn noch `alt` gespeichert ist: Vergleich und
     /// Löschen in einer Schreibtransaktion, damit eine Wahl dazwischen bleibt.
     pub fn blickort_vergessen_wenn(&self, alt: &str) -> Result<bool, SpeicherFehler> {
+        let mut zwischen = self.blickort.write().unwrap_or_else(|e| e.into_inner());
         let txn = self.db.begin_write()?;
         let gleich = {
             let mut t = txn.open_table(META)?;
@@ -328,8 +337,18 @@ impl Speicher {
             txn.abort()?;
             return Ok(false);
         }
-        self.festschreiben(txn, &[Bereich::Blickort])?;
+        self.festschreiben_mit(txn, &[Bereich::Blickort], || *zwischen = None)?;
         Ok(true)
+    }
+
+    /// Die gespeicherte Blickort-Kennung, aus dem Zwischenspeicher (nicht blockierend).
+    pub fn blickort(&self) -> Option<String> {
+        self.blickort.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Dieselbe Quelle für den Inhalts-Speicher, der den Speicher nicht kennt.
+    pub fn blickort_quelle(&self) -> Arc<std::sync::RwLock<Option<String>>> {
+        self.blickort.clone()
     }
 
     /// Schema-Fassung der Datei (0, wenn noch keine eingetragen ist).
@@ -385,7 +404,14 @@ impl Speicher {
     /// (Ereignis `speicher`, gebündelt). Erst nach dem Festschreiben: Wer
     /// auf das Ereignis hin liest, sieht den neuen Stand.
     fn festschreiben(&self, txn: redb::WriteTransaction, bereiche: &[Bereich]) -> Result<(), SpeicherFehler> {
+        self.festschreiben_mit(txn, bereiche, || ())
+    }
+
+    /// Wie [`Self::festschreiben`]; `nach` läuft direkt nach dem Commit, vor
+    /// der Meldung (der Blickort setzt so seinen Zwischenspeicher).
+    fn festschreiben_mit(&self, txn: redb::WriteTransaction, bereiche: &[Bereich], nach: impl FnOnce()) -> Result<(), SpeicherFehler> {
         txn.commit()?;
+        nach();
         self.gemeldet(bereiche);
         Ok(())
     }
@@ -556,6 +582,28 @@ mod tests {
         assert!(s.blickort_vergessen_wenn("gueltig").unwrap());
         assert_eq!(lesen(), None);
         assert!(!s.blickort_vergessen_wenn("gueltig").unwrap(), "ohne Eintrag nichts zu tun");
+        assert_eq!(s.blickort(), None, "Zwischenspeicher folgt dem Vergessen");
+    }
+
+    #[test]
+    fn blickort_zwischenspeicher_folgt_der_datei() {
+        let pfad = test_pfad();
+        let s = Speicher::oeffnen(&pfad).unwrap();
+        let quelle = s.blickort_quelle();
+        assert_eq!(s.blickort(), None);
+        s.blickort_setzen(Some("ferne")).unwrap();
+        assert_eq!(s.blickort().as_deref(), Some("ferne"));
+        assert_eq!(quelle.read().unwrap().as_deref(), Some("ferne"), "dieselbe Quelle");
+        assert!(!s.blickort_vergessen_wenn("andere").unwrap());
+        assert_eq!(s.blickort().as_deref(), Some("ferne"));
+        drop(s);
+        let s = Speicher::oeffnen(&pfad).unwrap();
+        assert_eq!(s.blickort().as_deref(), Some("ferne"), "beim Öffnen aus meta");
+        s.blickort_setzen(None).unwrap();
+        assert_eq!(s.blickort(), None);
+        drop(s);
+        let _ = std::fs::remove_file(&pfad);
+        let _ = std::fs::remove_dir_all(sicherungs_ordner_fuer(&pfad));
     }
 
     #[test]
@@ -592,7 +640,7 @@ mod tests {
     /// Abschnitt Live-Lücken): Datei und Funktion, mit Grund. Alles andere in
     /// `src/speicher` schreibt über `Speicher::festschreiben`.
     const COMMIT_ERLAUBT: &[(&str, &str, &str)] = &[
-        ("mod.rs", "festschreiben", "der eine Weg: erst festschreiben, dann melden"),
+        ("mod.rs", "festschreiben_mit", "der eine Weg: erst festschreiben, dann melden"),
         ("mod.rs", "pc_messwert_anhaengen", "schreibt im Hintergrund-Faden ohne `&self`, meldet `pc-messung` danach selbst"),
         ("migration.rs", "anlegen", "neue Datei beim Öffnen, noch ohne Melder und ohne Leser"),
         ("migration.rs", "migrieren_mit", "Umbau des Schemas beim Öffnen, noch ohne Melder und ohne Leser"),
