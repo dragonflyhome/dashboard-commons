@@ -14,6 +14,14 @@ Eine Fassung heißt „x.y.z - JJJJ-MM-TT“, ganz oben steht immer Unreleased.
 Unreleased
 ----------
 
+Geändert
+- /api/kalender/jahr nennt in `datum` den Tag, für den gerechnet wurde.
+
+Behoben
+- Prüfwerkzeuge: Beim Zeitlimit enden auch die Kindprozesse eines
+  Werkzeugs; der Prüfstand für Projektmodule meldet Lesefehler mit Pfad
+  statt sie zu übergehen.
+
 0.37.0 - 2026-11-28
 -------------------
 
