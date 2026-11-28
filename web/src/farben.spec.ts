@@ -83,6 +83,27 @@ const EXTERN = '--extern-';
 const DARF_ZUSAMMENSETZEN = join('lib', 'reihen.ts');
 
 /**
+ * Was das Markup selbst setzt, mit der Stelle im Text: jedes `style:--name`
+ * und jede Deklaration `--name:` in einem `style="…"`, auch die zweite und
+ * dritte im selben Attribut. Erst wird der ganze Wert des Attributs gegriffen,
+ * dann darin gesucht.
+ */
+function gesetzteNamen(text: string): { name: string; stelle: number }[] {
+	const gesetzt: { name: string; stelle: number }[] = [];
+	for (const m of text.matchAll(/\bstyle:(--[\w-]+)/g)) {
+		gesetzt.push({ name: m[1] ?? '', stelle: m.index });
+	}
+	for (const attribut of text.matchAll(/\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+		const wert = attribut[1] ?? attribut[2] ?? '';
+		const beginn = attribut.index + attribut[0].indexOf(wert);
+		for (const m of wert.matchAll(/(?<![\w-])(--[\w-]+)\s*:/g)) {
+			gesetzt.push({ name: m[1] ?? '', stelle: beginn + m.index });
+		}
+	}
+	return gesetzt.sort((a, b) => a.stelle - b.stelle);
+}
+
+/**
  * Die eigenen Namen einer Datei: was ihr Stil deklariert und was ihr Markup
  * über style:--name setzt. Ein Name der Farbordnung ist nie ein eigener, und
  * eine externe Vorgabe zählt nur aus einem Stilblock.
@@ -95,10 +116,7 @@ function eigeneNamen(ganz: string): Set<string> {
 			if (name.startsWith(EXTERN) || !gehoertDerOrdnung(name)) eigene.add(name);
 		}
 	}
-	for (const m of ohneStilbloecke(ganz).matchAll(
-		/\bstyle:(--[\w-]+)|\bstyle\s*=\s*["'][^"']*?(?<![\w-])(--[\w-]+)\s*:/g
-	)) {
-		const name = m[1] ?? m[2] ?? '';
+	for (const { name } of gesetzteNamen(ohneStilbloecke(ganz))) {
 		if (!name.startsWith(EXTERN) && !gehoertDerOrdnung(name)) eigene.add(name);
 	}
 	return eigene;
@@ -117,17 +135,14 @@ function namensfunde(text: string, ganz = text, pfad = ''): string[] {
 		funde.push(`${String(zeile(i))}: ${satz}`);
 	};
 	// Was das Markup selbst setzt: nie eine externe Vorgabe, nie einen Namen der Farbordnung.
-	for (const m of text.matchAll(
-		/\bstyle:(--[\w-]+)|\bstyle\s*=\s*["'][^"']*?(?<![\w-])(--[\w-]+)\s*:/g
-	)) {
-		const name = m[1] ?? m[2] ?? '';
+	for (const { name, stelle } of gesetzteNamen(text)) {
 		if (name.startsWith(EXTERN)) {
 			melde(
-				m.index,
+				stelle,
 				`${name} setzt das Markup; im Stil des Bausteins deklarieren und per Klasse wählen`
 			);
 		} else if (gehoertDerOrdnung(name)) {
-			melde(m.index, `${name} gehört zur Farbordnung; nimm ${ersatzFuerOrdnung(name)}`);
+			melde(stelle, `${name} gehört zur Farbordnung; nimm ${ersatzFuerOrdnung(name)}`);
 		}
 	}
 	for (const m of text.matchAll(/\bvar\(\s*([^\s,)]*)/gi)) {
@@ -213,6 +228,34 @@ describe('Namen in Markup und Skript (Ticket 20, Teil 1)', () => {
 		expect(ohneZeile(namensfunde('<path fill="var(--extern-westen)" />'))).toEqual([
 			'--extern-westen ist in dieser Datei nicht im Stil deklariert'
 		]);
+	});
+
+	it('liest jede Deklaration in einem style="…", nicht nur die erste', () => {
+		// Die zweite ist eine externe Vorgabe: Sie fällt auf.
+		expect(ohneZeile(namensfunde('<i style="--a: 1; --extern-x: 2"></i>'))).toEqual([
+			'--extern-x setzt das Markup; im Stil des Bausteins deklarieren und per Klasse wählen'
+		]);
+		// Die zweite ist ein eigener Name: Er gilt in der Datei als deklariert.
+		const svelte =
+			'<i style="--a: 1px; --b: 2px"></i>\n<b style:width="calc(var(--a) + var(--b))"></b>';
+		expect(namensfunde(svelte)).toEqual([]);
+		expect(
+			ohneZeile(
+				namensfunde("<i style='--a: 1px; --b-ok: var(--reihe-2); --linie: var(--reihe-3)'></i>")
+			)
+		).toEqual([
+			'--b-ok gehört zur Farbordnung; nimm Klasse b-ok mit --ton',
+			'--linie gehört zur Farbordnung; nimm einen eigenen Namen, dessen Wert die Farbordnung nennt'
+		]);
+	});
+
+	it('sieht Namen in einem Einschub und neben einem Einschub', () => {
+		expect(
+			ohneZeile(namensfunde("<i style:color={aktiv ? 'var(--ok)' : 'var(--linie)'}></i>"))
+		).toEqual(['--ok ist ein alter Name; neu: Klasse b-ok mit --ton']);
+		expect(ohneZeile(namensfunde('<i style="color: {x}; background: var(--falsch)"></i>'))).toEqual(
+			['--falsch gibt es nicht']
+		);
 	});
 
 	it('weist ab, wenn das Markup einen Namen der Farbordnung setzt', () => {

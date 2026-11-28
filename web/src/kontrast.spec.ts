@@ -228,6 +228,20 @@ describe('Wahl Hell/Dunkel (Etappe 3b): gewählte Themen haben dieselben Werte',
 	});
 });
 
+/** Die Themen der Liste, die jemand wählen kann: alle außer `system`. */
+const gewaehlt = THEMEN_DER_WAHL.map((t) => t.wert).filter((w) => w !== 'system');
+/** Der Block eines gewählten Themas in app.css; fehlt er, fällt das auf. */
+const blockVon = (wert: string): Token =>
+	token(
+		block(
+			CSS,
+			new RegExp(
+				`^:root\\[data-theme='${wert}'\\],\\s*\\[data-thema-vorschau='${wert}'\\]\\s*\\{`,
+				'm'
+			)
+		)
+	);
+
 /**
  * Etappe S1: Die Prüfungen laufen über die Liste THEMEN aus thema.ts. Jeder
  * Wert außer `system` braucht seinen Block in app.css, und der muss die
@@ -236,18 +250,6 @@ describe('Wahl Hell/Dunkel (Etappe 3b): gewählte Themen haben dieselben Werte',
  * ein späteres Schema ein fehlendes Token still vom hellen.
  */
 describe('Themen der Liste (Etappe S1): Block je Wert, Kontrast, dieselben Token', () => {
-	const gewaehlt = THEMEN_DER_WAHL.map((t) => t.wert).filter((w) => w !== 'system');
-	const blockVon = (wert: string): Token =>
-		token(
-			block(
-				CSS,
-				new RegExp(
-					`^:root\\[data-theme='${wert}'\\],\\s*\\[data-thema-vorschau='${wert}'\\]\\s*\\{`,
-					'm'
-				)
-			)
-		);
-
 	it.each(gewaehlt)('„%s“: der Block steht in app.css', (wert) => {
 		expect(() => blockVon(wert)).not.toThrow();
 	});
@@ -287,17 +289,6 @@ describe('Themen der Liste (Etappe S1): Block je Wert, Kontrast, dieselben Token
  * statt den Wert still vom hellen zu erben.
  */
 describe('Farbrollen der Liste: jedes Schema setzt die seinen', () => {
-	const gewaehlt = THEMEN_DER_WAHL.map((t) => t.wert).filter((w) => w !== 'system');
-	const blockVon = (wert: string): Token =>
-		token(
-			block(
-				CSS,
-				new RegExp(
-					`^:root\\[data-theme='${wert}'\\],\\s*\\[data-thema-vorschau='${wert}'\\]\\s*\\{`,
-					'm'
-				)
-			)
-		);
 	/** Die Rollen, die ein Block nicht setzt. */
 	const fehlende = (t: Token, rollen: readonly string[]): string[] =>
 		rollen.filter((r) => !(r in t));
@@ -323,6 +314,36 @@ describe('Farbrollen der Liste: jedes Schema setzt die seinen', () => {
 			expect(fehlende(blockVon(wert), jeSchema)).toEqual([]);
 		}
 	);
+
+	/**
+	 * Die Töne der Bedeutungen stehen nicht in der Liste, weil kein Baustein sie
+	 * nennt. Ein Schema muss sie trotzdem setzen: je Bedeutung aus bedeutung.ts
+	 * den Grundton `--b-<bedeutung>`. Fehlte einer im dunklen Block, erbte das
+	 * dunkle Schema still den hellen Ton.
+	 */
+	const grundtoene = BEDEUTUNGEN.map((b) => `--b-${b}`);
+
+	it(':root setzt den Grundton jeder Bedeutung', () => {
+		expect(fehlende(HELL, grundtoene)).toEqual([]);
+	});
+
+	it('das dunkle System setzt den Grundton jeder Bedeutung', () => {
+		expect(fehlende(DUNKEL_NUR_BLOCK, grundtoene)).toEqual([]);
+	});
+
+	it.each(gewaehlt.filter((w) => w !== 'hell'))(
+		'„%s“: der Block setzt den Grundton jeder Bedeutung',
+		(wert) => {
+			expect(fehlende(blockVon(wert), grundtoene)).toEqual([]);
+		}
+	);
+
+	it('ein fehlender Grundton fiele auf', () => {
+		const ohne = Object.fromEntries(
+			Object.entries(DUNKEL_NUR_BLOCK).filter(([name]) => name !== '--b-info')
+		);
+		expect(fehlende(ohne, grundtoene)).toEqual(['--b-info']);
+	});
 
 	it('eine fehlende Rolle fiele auf', () => {
 		const ohne = Object.fromEntries(
