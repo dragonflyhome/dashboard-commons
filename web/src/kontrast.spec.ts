@@ -18,6 +18,7 @@ import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Bedeutung } from '$vertrag';
 import { BEDEUTUNGEN, klasse } from '#lib/bedeutung.ts';
+import { FARBROLLEN, FARBROLLEN_JE_SCHEMA } from '#lib/rollen.js';
 import { THEMEN as THEMEN_DER_WAHL } from '#lib/thema.ts';
 
 type Rgba = [number, number, number, number];
@@ -274,6 +275,65 @@ describe('Themen der Liste (Etappe S1): Block je Wert, Kontrast, dieselben Token
 	it('blockVon findet dieselben Blöcke wie die festen Konstanten', () => {
 		expect(blockVon('hell')).toEqual(HELL_BLOCK);
 		expect(blockVon('dunkel')).toEqual(DUNKEL_GEWAEHLT_BLOCK);
+	});
+});
+
+/**
+ * Ticket 20, Teil 1: Die Liste in lib/rollen.js sagt, welche Farbrollen es
+ * gibt und welche jedes Schema selbst setzen muss. `:root` setzt alle Rollen,
+ * die keine Töne sind (die Töne `--ton…` setzt eine Klasse `b-…`). Jeder
+ * Schemablock außer `hell` setzt die Rollen je Schema. Die Prüfung läuft über
+ * die Liste der Themen: Ein neues Schema, dem eine Rolle fehlt, fällt hier auf,
+ * statt den Wert still vom hellen zu erben.
+ */
+describe('Farbrollen der Liste: jedes Schema setzt die seinen', () => {
+	const gewaehlt = THEMEN_DER_WAHL.map((t) => t.wert).filter((w) => w !== 'system');
+	const blockVon = (wert: string): Token =>
+		token(
+			block(
+				CSS,
+				new RegExp(
+					`^:root\\[data-theme='${wert}'\\],\\s*\\[data-thema-vorschau='${wert}'\\]\\s*\\{`,
+					'm'
+				)
+			)
+		);
+	/** Die Rollen, die ein Block nicht setzt. */
+	const fehlende = (t: Token, rollen: readonly string[]): string[] =>
+		rollen.filter((r) => !(r in t));
+	const TON = /^--ton(-soft|-text|-auf)?$/;
+	const grundrollen = FARBROLLEN.filter((r) => !TON.test(r));
+	const jeSchema: readonly string[] = FARBROLLEN_JE_SCHEMA;
+
+	it(':root setzt jede Farbrolle der Liste außer den Tönen', () => {
+		expect(fehlende(HELL, grundrollen)).toEqual([]);
+	});
+
+	it('die Töne setzt keine Wurzel, sondern die Klasse b-…', () => {
+		expect(FARBROLLEN.filter((r) => TON.test(r) && r in HELL)).toEqual([]);
+	});
+
+	it('das dunkle System setzt jede Farbrolle je Schema', () => {
+		expect(fehlende(DUNKEL_NUR_BLOCK, jeSchema)).toEqual([]);
+	});
+
+	it.each(gewaehlt.filter((w) => w !== 'hell'))(
+		'„%s“: der Block setzt jede Farbrolle je Schema',
+		(wert) => {
+			expect(fehlende(blockVon(wert), jeSchema)).toEqual([]);
+		}
+	);
+
+	it('eine fehlende Rolle fiele auf', () => {
+		const ohne = Object.fromEntries(
+			Object.entries(DUNKEL_NUR_BLOCK).filter(([name]) => name !== '--linie')
+		);
+		expect(fehlende(ohne, jeSchema)).toEqual(['--linie']);
+	});
+
+	it('die Liste je Schema nennt genau die Farbrollen, die der dunkle Block setzt', () => {
+		const imBlock = grundrollen.filter((r) => r in DUNKEL_NUR_BLOCK);
+		expect([...imBlock].sort()).toEqual([...jeSchema].sort());
 	});
 });
 

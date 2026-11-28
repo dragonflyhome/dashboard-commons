@@ -51,7 +51,7 @@ const farbrollen = /** @type {readonly string[]} */ (FARBROLLEN);
  * @param {string} name
  * @returns {boolean}
  */
-function gehoertDerOrdnung(name) {
+export function gehoertDerOrdnung(name) {
 	return (
 		name.startsWith('--b-') ||
 		(farbrollen.includes(name) && !TON.test(name)) ||
@@ -186,7 +186,7 @@ function istErste(wurzel) {
  * @param {string} name
  * @returns {string}
  */
-function ersatzFuerOrdnung(name) {
+export function ersatzFuerOrdnung(name) {
 	if (name.startsWith('--b-')) return ersatzFuerBedeutung(name);
 	const neu = alt.get(name);
 	if (neu?.startsWith('Klasse') === true) return neu;
