@@ -59,7 +59,7 @@ const ROUTER_QUELLEN: [&str; 2] = [include_str!("api/mod.rs"), include_str!("app
 
 /// Alle Wege des Routers als Paare aus Methode und Muster
 /// (`/api/projekte/{slug}/daten/{name}`), ohne die Wege, die es nur in Tests gibt.
-fn alle_wege() -> Vec<(Method, String)> {
+pub(crate) fn alle_wege() -> Vec<(Method, String)> {
     let mut wege = Vec::new();
     for quelle in ROUTER_QUELLEN {
         let mut rest = quelle;

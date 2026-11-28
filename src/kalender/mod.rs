@@ -1030,7 +1030,15 @@ impl Katalog {
         let jahre = ERSTES_JAHR..=LETZTES_JAHR;
         if !(jahre.contains(&erster_tag.year()) && jahre.contains(&ende_tag.pred_opt()?.year())) {
             let hinweis = Some(SATZ_FESTJAHR_RAND.to_string());
-            return Some(KalenderJahr { zeitraum, monate: Vec::new(), sonnentage: Vec::new(), viertel: Vec::new(), naechste_vollmonde: Vec::new(), hinweis });
+            return Some(KalenderJahr {
+                datum: tag_text(heute),
+                zeitraum,
+                monate: Vec::new(),
+                sonnentage: Vec::new(),
+                viertel: Vec::new(),
+                naechste_vollmonde: Vec::new(),
+                hinweis,
+            });
         }
         let zeitpunkt = |kennung: &str, name: &str, t: f64| -> Option<KalenderZeitpunkt> {
             let z = ort.ortszeit(t)?;
@@ -1067,6 +1075,7 @@ impl Katalog {
             t += 1.0;
         }
         Some(KalenderJahr {
+            datum: tag_text(heute),
             zeitraum,
             monate,
             sonnentage: sonnentage.into_iter().map(|(_, z)| z).collect(),
@@ -2045,9 +2054,11 @@ regel = { nach = "kirche.ostern", tage = -3 }
         );
         assert_eq!(j.sonnentage[1].zeit, "21:24");
         assert_eq!(j.viertel.len(), 48);
-        // Dasselbe Festjahr am ersten und letzten Tag; nur die nächsten Vollmonde hängen am Tag.
+        // Dasselbe Festjahr am ersten und letzten Tag; nur der Tag und die nächsten Vollmonde hängen am Tag.
+        assert_eq!(j.datum, "2027-06-21");
         let ohne_naechste = |mut x: KalenderJahr| {
             x.naechste_vollmonde.clear();
+            x.datum.clear();
             x
         };
         assert_eq!(k.festjahr("jahreskreis", tag("2026-12-09")).map(ohne_naechste), Some(ohne_naechste(j.clone())));

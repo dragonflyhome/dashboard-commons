@@ -1038,6 +1038,9 @@ mod tests {
         let ordner = crate::speicher::test_pfad().with_extension("neustart");
         let _ = std::fs::remove_dir_all(&ordner);
         let pfad = ordner.join("dashboard.redb");
+        // Ein Speicher an fester Datei, damit der Neustart sie wieder öffnet. Getauscht liest der
+        // ContentStore den Blickort weiter aus der Quelle des alten Speichers, und der neue meldet
+        // nichts an `aenderungen`; ein Test mit Blickort oder Live-Meldungen nimmt `AppState::fuer_tests`.
         let mit_speicher = |s: Speicher| {
             let mut state = zustand();
             state.speicher = Some(Arc::new(s));

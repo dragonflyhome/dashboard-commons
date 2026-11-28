@@ -558,6 +558,8 @@ mod tests {
     #[tokio::test]
     async fn umstufung_bleibt_nach_neuoeffnen() {
         let pfad = crate::speicher::test_pfad();
+        // Wie bei den Vorgängen: Der ContentStore kennt die Blickort-Quelle dieses Speichers nicht
+        // (er liest keinen Blickort); ein Test mit Blickort nimmt `AppState::fuer_tests`.
         let mit_datei = || {
             let mut state = AppState::fuer_tests_ohne_speicher(&beispiel(), "");
             state.speicher = Some(Arc::new(Speicher::oeffnen(&pfad).unwrap()));
