@@ -27,6 +27,17 @@ Behoben
 - Offene Seiten laden um Mitternacht an diesem Ort und nach einem
   Ortswechsel neu, auch die Zeitleisten und die Tageszähler der Vorgänge.
 
+0.36.0 - 2026-11-28
+-------------------
+
+Hinzugefügt
+- Projektseiten mit alten oder unbekannten Farbnamen erscheinen als Hinweis in
+  der Glocke, mit Datei und Zeile.
+
+Behoben
+- Stilprüfung: Eine externe Farbvorgabe gilt nur im <style>-Block einer
+  Projektseite, nicht im style-Attribut.
+
 0.35.0 - 2026-11-28
 -------------------
 
