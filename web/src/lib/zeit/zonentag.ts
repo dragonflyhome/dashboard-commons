@@ -34,7 +34,8 @@ export function msBisMitternachtInZone(jetzt: Date): number {
 type Dokument = Pick<Document, 'addEventListener' | 'removeEventListener' | 'visibilityState'>;
 
 /**
- * Wie `beiTageswechsel`, aber für den Tag in der Anzeigezone. Wechselt die
+ * Ruft `rufen`, sobald in der Anzeigezone ein neuer Tag beginnt (Zeitgeber und
+ * beim Wiederkehren der Seite; ohne Zone die lokale Mitternacht). Wechselt die
  * Zone (etwa die erste Antwort des Kopfs nach dem Start), stellt es den
  * Zeitgeber selbst auf die Mitternacht der neuen Zone und ruft, wenn dort ein
  * anderer Tag gilt. Liest die Zone ohne Abhängigkeit (`untrack`), damit ein

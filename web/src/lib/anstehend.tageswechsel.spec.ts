@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import type { AnstehendListe, FristStufe } from '$vertrag';
 import { beispielListe, eintrag, json } from './anstehend.beispiel.ts';
 import { Anstehend } from './anstehend.svelte.ts';
-import { PUFFER_MS } from './tageswechsel.ts';
+import { NACHFASSEN_MS, PUFFER_MS } from './tageswechsel.ts';
 import { zoneSetzen } from './zeit/zone.svelte.ts';
 
 const vorherTz = process.env.TZ;
@@ -83,9 +83,12 @@ describe('Anstehend um Mitternacht', () => {
 			expect(holen).toHaveBeenCalledTimes(1);
 			await vi.advanceTimersByTimeAsync(1);
 			expect(holen).toHaveBeenCalledTimes(2);
+			// Einmal nachfassen (Geräteuhr vor der des Servers).
+			await vi.advanceTimersByTimeAsync(NACHFASSEN_MS);
+			expect(holen).toHaveBeenCalledTimes(3);
 			// Die Berliner Mitternacht (zwölf Stunden später) lädt nicht noch einmal.
 			await vi.advanceTimersByTimeAsync(13 * 3_600_000);
-			expect(holen).toHaveBeenCalledTimes(2);
+			expect(holen).toHaveBeenCalledTimes(3);
 		} finally {
 			ab();
 			zoneSetzen(null);

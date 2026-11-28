@@ -8,6 +8,7 @@ import type { KalenderKopf, LiveBereich } from '$vertrag';
 import { freierKanal } from './freikanal.svelte.ts';
 import { beiNeuemTagAmBlickort, HAEUFIG_MS, HimmelLaden, OHNE_ZONE_MS } from './himmel.svelte.ts';
 import { live } from './live.svelte.ts';
+import { NACHFASSEN_MS, PUFFER_MS } from './tageswechsel.ts';
 import { anzeigeZone, zoneSetzen } from './zeit/zone.svelte.ts';
 
 export const KOPF: KalenderKopf = {
@@ -151,8 +152,25 @@ describe('Himmel-Laden: ein Laden für Kopfleiste und /heute', () => {
 		expect(f).toHaveBeenCalledTimes(1);
 		await vi.advanceTimersByTimeAsync(1000 + 1);
 		expect(f).toHaveBeenCalledTimes(2);
+		// Geht die Geräteuhr vor, kam noch der alte Tag: einmal 60 s später nachfassen.
+		await vi.advanceTimersByTimeAsync(NACHFASSEN_MS);
+		expect(f).toHaveBeenCalledTimes(3);
 		ab();
 		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it('der letzte Nutzer räumt auch den zweiten Ruf nach Mitternacht ab', async () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date('2026-11-27T10:59:00Z'));
+		const f = vi.fn(() => Promise.resolve(antwort(200, KOPF)));
+		const h = new HimmelLaden(f);
+		const ab = h.nutzen();
+		await vi.advanceTimersByTimeAsync(60_000 + PUFFER_MS);
+		expect(f).toHaveBeenCalledTimes(2);
+		ab();
+		expect(vi.getTimerCount()).toBe(0);
+		await vi.advanceTimersByTimeAsync(2 * NACHFASSEN_MS);
+		expect(f).toHaveBeenCalledTimes(2);
 	});
 
 	it('ohne IANA-Zone (naechster_tag leer) lädt er stündlich neu; der letzte Nutzer räumt den Zeitgeber ab', async () => {
@@ -266,5 +284,37 @@ describe('beiNeuemTagAmBlickort (Stufe 7c)', () => {
 		expect(rufen).toHaveBeenCalledTimes(1);
 		ab();
 		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it('ruft zur Mitternacht in der Anzeigezone und 60 s später noch einmal; nach dem Abbau nicht', async () => {
+		vi.useFakeTimers();
+		zoneSetzen('Pacific/Auckland');
+		// 23:59 in Auckland.
+		vi.setSystemTime(new Date('2026-11-27T10:59:00Z'));
+		const h = new HimmelLaden(vi.fn(() => Promise.reject(new Error('nie'))));
+		h.kopf = KOPF;
+		const rufen = vi.fn();
+		const ab = beiNeuemTagAmBlickort(rufen, h);
+		await vi.advanceTimersByTimeAsync(60_000 + PUFFER_MS - 1);
+		expect(rufen).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(1);
+		expect(rufen).toHaveBeenCalledTimes(1);
+		await vi.advanceTimersByTimeAsync(NACHFASSEN_MS - 1);
+		expect(rufen).toHaveBeenCalledTimes(1);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(rufen).toHaveBeenCalledTimes(2);
+		ab();
+
+		// Abbau zwischen den beiden Rufen: kein zweiter.
+		vi.setSystemTime(new Date('2026-11-28T10:59:00Z'));
+		const rufen2 = vi.fn();
+		const ab2 = beiNeuemTagAmBlickort(rufen2, h);
+		await vi.advanceTimersByTimeAsync(60_000 + PUFFER_MS);
+		expect(rufen2).toHaveBeenCalledTimes(1);
+		ab2();
+		expect(vi.getTimerCount()).toBe(0);
+		await vi.advanceTimersByTimeAsync(2 * NACHFASSEN_MS);
+		expect(rufen2).toHaveBeenCalledTimes(1);
+		zoneSetzen(null);
 	});
 });
