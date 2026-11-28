@@ -2270,7 +2270,10 @@ mod tests {
     /// hängt Node selbst an ein Job-Objekt, sie endeten auch ohne das eigene.
     #[test]
     fn zeitlimit_beendet_auch_den_enkel() {
-        let Ok(mut cmd) = programme::befehl(Werkzeug::Node) else { return };
+        let Ok(mut cmd) = programme::befehl(Werkzeug::Node) else {
+            crate::ueberspringen("Node fehlt.");
+            return;
+        };
         let ordner = std::env::temp_dir().join(format!("dashboard-zeitlimit-{}", std::process::id()));
         std::fs::create_dir_all(&ordner).unwrap();
         let datei = ordner.join("enkel.txt");
