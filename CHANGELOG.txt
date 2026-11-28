@@ -14,6 +14,9 @@ Eine Fassung heißt „x.y.z - JJJJ-MM-TT“, ganz oben steht immer Unreleased.
 Unreleased
 ----------
 
+0.37.2 - 2026-11-29
+-------------------
+
 Geändert
 - /api/kalender/jahr nennt in `datum` den Tag, für den gerechnet wurde.
 
