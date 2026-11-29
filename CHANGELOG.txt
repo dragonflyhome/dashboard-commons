@@ -18,6 +18,19 @@ Hinzugefügt
 - Die Prüfung der Projektseiten meldet auch Farbnamen in Markup und Skript
   als Hinweis.
 
+0.38.0 - 2026-11-29
+-------------------
+
+Geändert
+- Die Stilprüfung weist freie Farben mit einer eigenen Regel ab. Eine
+  externe Farbvorgabe mit Herkunft darf im Stilblock einen festen Wert
+  tragen; über Zwischennamen und in weiteren Text-Eigenschaften bleibt sie
+  gesperrt. Farbnamen gelten jetzt in jeder Eigenschaft.
+
+Behoben
+- Stilprüfung: Freie Farben werden auch als Hex-Wert jeder Länge erkannt,
+  und eine externe Vorgabe in einer Textfarbe ist immer ein Fehler.
+
 0.37.2 - 2026-11-29
 -------------------
 

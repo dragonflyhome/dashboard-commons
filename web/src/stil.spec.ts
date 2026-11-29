@@ -14,13 +14,13 @@ async function funde(code: string, datei = 'probe.css'): Promise<string[]> {
 
 describe('Stil-Prüfung', () => {
 	it.each([
-		['Hex', 'a { color: #fff; }', 'color-no-hex'],
-		['rgb()', 'a { background: rgb(0 0 0); }', 'function-disallowed-list'],
-		['hsl() im Schatten', 'a { box-shadow: 0 0 2px hsl(0 0% 0%); }', 'function-disallowed-list'],
-		['Farbname', 'a { border: 1px solid red; }', 'color-named'],
-		['RGB() groß geschrieben', 'a { background: RGB(0 0 0); }', 'function-disallowed-list'],
-		['color()', 'a { color: color(srgb 1 0 0); }', 'function-disallowed-list'],
-		['device-cmyk()', 'a { color: device-cmyk(0 0 0 1); }', 'function-disallowed-list'],
+		['Hex', 'a { color: #fff; }', 'dashboard/feste-farbe'],
+		['rgb()', 'a { background: rgb(0 0 0); }', 'dashboard/feste-farbe'],
+		['hsl() im Schatten', 'a { box-shadow: 0 0 2px hsl(0 0% 0%); }', 'dashboard/feste-farbe'],
+		['Farbname', 'a { border: 1px solid red; }', 'dashboard/feste-farbe'],
+		['RGB() groß geschrieben', 'a { background: RGB(0 0 0); }', 'dashboard/feste-farbe'],
+		['color()', 'a { color: color(srgb 1 0 0); }', 'dashboard/feste-farbe'],
+		['device-cmyk()', 'a { color: device-cmyk(0 0 0 1); }', 'dashboard/feste-farbe'],
 		[
 			'initial statt Token (im dunklen Thema schwarz)',
 			'a { color: initial; }',
@@ -64,7 +64,7 @@ describe('Stil-Prüfung', () => {
 		['!important', 'a { margin: 0 !important; }', 'declaration-no-important'],
 		[
 			'Abschalten ohne Begründung',
-			'/* stylelint-disable-next-line color-no-hex */\na { color: #fff; }',
+			'/* stylelint-disable-next-line dashboard/feste-farbe */\na { color: #fff; }',
 			'--report-descriptionless-disables'
 		],
 		// Auflagen aus 3a-2: jede Regel der Konfiguration hat einen Fall.
@@ -75,13 +75,13 @@ describe('Stil-Prüfung', () => {
 		],
 		[
 			'unnötiges Abschalten (die Zeile hat keinen Fund)',
-			'/* stylelint-disable-next-line color-no-hex -- Beispiel mit Grund */\na { color: var(--text); }',
+			'/* stylelint-disable-next-line dashboard/feste-farbe -- Beispiel mit Grund */\na { color: var(--text); }',
 			'--report-needless-disables'
 		],
 		['fill mit Farbname', 'path { fill: red; }', 'scale-unlimited/declaration-strict-value'],
 		['fill mit Hex', 'path { fill: #123456; }', 'scale-unlimited/declaration-strict-value'],
 		['stroke mit Hex', 'path { stroke: #000; }', 'scale-unlimited/declaration-strict-value'],
-		['stroke mit Farbname', 'path { stroke: white; }', 'color-named'],
+		['stroke mit Farbname', 'path { stroke: white; }', 'dashboard/feste-farbe'],
 		['fill mit initial', 'path { fill: initial; }', 'scale-unlimited/declaration-strict-value']
 	])('lehnt ab: %s', async (_name, code, regel) => {
 		expect(await funde(code)).toContain(regel);
@@ -112,11 +112,11 @@ b {
 
 	it('prüft auch <style> in Svelte und erlaubt Abschalten mit Begründung', async () => {
 		expect(await funde('<p>x</p>\n<style>\n\tp { color: #000; }\n</style>', 'x.svelte')).toContain(
-			'color-no-hex'
+			'dashboard/feste-farbe'
 		);
 		expect(
 			await funde(
-				'/* stylelint-disable-next-line color-no-hex, scale-unlimited/declaration-strict-value -- Beispiel mit Grund */\na { color: #fff; }'
+				'/* stylelint-disable-next-line dashboard/feste-farbe, scale-unlimited/declaration-strict-value -- Beispiel mit Grund */\na { color: #fff; }'
 			)
 		).toEqual([]);
 	});

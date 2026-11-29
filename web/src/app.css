@@ -6,7 +6,7 @@
    Kontraste prüft kontrast.spec.ts gegen genau diese Datei, hell und dunkel.
    Abgeleitete Token (color-mix, Schatten mit var()) stehen nur im hellen
    Block; sie rechnen im dunklen Thema mit dessen Grundfarben. */
-/* stylelint-disable color-no-hex, function-disallowed-list -- Token-Definitionen: nur hier entstehen die Farben */
+/* stylelint-disable dashboard/feste-farbe -- Token-Definitionen: nur hier entstehen die Farben */
 /* [data-thema-vorschau] (Etappe 3b): ein Kasten, der ein Thema fest zeigt,
    egal welches gilt (Logo-Entwürfe hell und dunkel nebeneinander). Er bekommt
    alle Token neu, die abgeleiteten rechnen dort mit seinen Grundfarben. */
@@ -250,7 +250,7 @@
 	--b-problem-text: #f98181;
 	--shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 10px 30px -18px rgb(0 0 0 / 0.8);
 }
-/* stylelint-enable color-no-hex, function-disallowed-list */
+/* stylelint-enable dashboard/feste-farbe */
 
 * {
 	box-sizing: border-box;

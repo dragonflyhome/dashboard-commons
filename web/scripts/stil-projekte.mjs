@@ -12,7 +12,7 @@
 // solche Kommentare gibt es darum auch nicht.
 //
 // Ausgabe auf stdout: je Fund eine Zeile JSON
-//   {"nr":0,"zeile":12,"regel":"color-no-hex","stufe":"error","text":"…"}
+//   {"nr":0,"zeile":12,"regel":"dashboard/feste-farbe","stufe":"error","text":"…"}
 // (`nr` ist die Zeile der Eingabe ab 0; `stufe` ist "warning" für einen
 // Hinweis, sonst "error"), am Ende `FERTIG <dateien> <funde>`.
 // Eine Datei, die sich nicht lesen lässt, ergibt einen Fund mit der Regel

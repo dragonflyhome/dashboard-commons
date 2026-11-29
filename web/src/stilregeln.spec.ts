@@ -15,10 +15,11 @@ import {
 	UEBRIGE_NAMEN,
 	VORSILBEN
 } from './lib/rollen.js';
-import { namenIn } from './stilregeln.js';
+import { FARBNAMEN, festeFarbenIn, namenIn } from './stilregeln.js';
 
 const BEKANNT = 'dashboard/bekannte-namen';
 const ALT = 'dashboard/alte-namen';
+const FEST = 'dashboard/feste-farbe';
 const FORM = '--extern-<name>: <wert>; /* extern: <Herkunft> */';
 
 interface Fund {
@@ -153,7 +154,7 @@ describe('Regel dashboard/bekannte-namen', () => {
 		const regeln = (await funde('a { --zeichen: #b8322a; fill: var(--zeichen); }')).map(
 			(f) => f.regel
 		);
-		expect(regeln).toContain('color-no-hex');
+		expect(regeln).toContain(FEST);
 		expect(regeln).not.toContain(BEKANNT);
 	});
 
@@ -164,8 +165,8 @@ describe('Regel dashboard/bekannte-namen', () => {
 		it('geht durch: in der Datei deklariert, Herkunft hinter dem Semikolon', async () => {
 			const code = mit('--extern-osten: #b8322a; /* extern: Farbe des Ostens nach Quelle */');
 			expect(await namensfunde(code)).toEqual([]);
-			// Zwischenstand bis Teil 2: Den festen Wert weist color-no-hex weiter ab.
-			expect((await funde(code)).map((f) => f.regel)).toContain('color-no-hex');
+			// Die eine Ausnahme von dashboard/feste-farbe: Mit Herkunft geht der feste Wert ganz durch.
+			expect(await funde(code)).toEqual([]);
 		});
 
 		it('geht im Kern ganz durch, wenn der Wert die Farbreihe nennt', async () => {
@@ -230,6 +231,98 @@ describe('Regel dashboard/bekannte-namen', () => {
 			expect(f[0]?.text).toContain(`„${eigenschaft}“`);
 		});
 
+		it.each([
+			['text-decoration-color', 'text-decoration-color: var(--extern-osten);'],
+			['-webkit-text-fill-color', '-webkit-text-fill-color: var(--extern-osten);'],
+			['caret-color', 'caret-color: var(--extern-osten);']
+		])('weist ab: in %s', async (eigenschaft, nutzung) => {
+			const f = await namensfunde(mit('--extern-osten: #b8322a; /* extern: Quelle */', nutzung));
+			expect(f.map((x) => x.regel)).toEqual([BEKANNT]);
+			expect(f[0]?.text).toContain(`„${eigenschaft}“`);
+		});
+
+		it('weist ab: über einen Zwischennamen in einer Text-Eigenschaft', async () => {
+			const code = (nutzung: string): string =>
+				`.z {\n\t--extern-osten: #b8322a; /* extern: Quelle */\n\t--zeichen: var(--extern-osten);\n\t--zeichen-leise: color-mix(in srgb, var(--zeichen) 40%, var(--flaeche));\n\t${nutzung}\n}`;
+			// Eine Stufe und zwei Stufen.
+			for (const [name, nutzung] of [
+				['--zeichen', 'color: var(--zeichen);'],
+				['--zeichen-leise', 'outline-color: var(--zeichen-leise);'],
+				['--zeichen-leise', 'caret-color: var(--linie, var(--zeichen-leise));']
+			] as const) {
+				const f = await namensfunde(code(nutzung));
+				expect(f.map((x) => x.regel)).toEqual([BEKANNT]);
+				expect(f[0]?.text).toContain(`„${name}“ führt zu einer externen Vorgabe`);
+			}
+			// Als Fläche oder Füllung darf der Zwischenname stehen.
+			expect(await funde(code('fill: var(--zeichen); background: var(--zeichen-leise);'))).toEqual(
+				[]
+			);
+		});
+
+		it.each([
+			['--ton-text', 'var(--extern-osten)', 'color: var(--ton-text);', '--extern-osten'],
+			['--ton', 'var(--extern-osten)', 'outline-color: var(--ton);', '--extern-osten'],
+			// Über einen Zwischennamen und ganz ohne Nutzung in der Datei: Ein Kind färbt damit.
+			['--ton-text', 'var(--zeichen)', '--zeichen: var(--extern-osten);', '--zeichen'],
+			[
+				'--linie',
+				'color-mix(in srgb, var(--extern-osten) 50%, var(--flaeche))',
+				'',
+				'--extern-osten'
+			]
+		])(
+			'weist ab: der bekannte Name %s bekommt eine externe Vorgabe',
+			async (name, wert, rest, ueber) => {
+				const f = await namensfunde(
+					`.z {\n\t--extern-osten: #b8322a; /* extern: Quelle */\n\t${name}: ${wert};\n\t${rest}\n}`
+				);
+				const sperre = f.filter((x) => x.text.includes('Bekannte Namen tragen nie'));
+				expect(sperre).toHaveLength(1);
+				expect(sperre[0]?.text).toContain(`„${name}“`);
+				expect(sperre[0]?.text).toContain(`über „${ueber}“`);
+				expect(sperre[0]?.stufe).toBe('error');
+			}
+		);
+
+		it('ein Ton aus der Farbordnung bleibt frei', async () => {
+			expect(
+				await namensfunde(
+					'.z { --extern-osten: #b8322a; /* extern: Quelle */ --ton-text: var(--reihe-2); color: var(--ton-text); fill: var(--extern-osten); }'
+				)
+			).toEqual([]);
+		});
+
+		it('die Text-Sperre bleibt ein Fehler, wo die Regel nur ein Hinweis ist', async () => {
+			const hinweis = {
+				...config,
+				rules: { ...config.rules, [BEKANNT]: [true, { severity: 'warning' }] }
+			};
+			const stufen = async (nutzung: string): Promise<string[]> =>
+				(
+					await funde(
+						`.z {\n\t--extern-osten: #b8322a; /* extern: Quelle */\n\t--zeichen: var(--extern-osten);\n\t${nutzung}\n}`,
+						'probe.css',
+						hinweis
+					)
+				)
+					.filter((f) => f.regel === BEKANNT)
+					.map((f) => f.stufe);
+			expect(await stufen('color: var(--extern-osten);')).toEqual(['error']);
+			expect(await stufen('outline-color: var(--zeichen);')).toEqual(['error']);
+			expect(await stufen('--ton-text: var(--zeichen);')).toEqual(['error']);
+			// Ein unbekannter Name bleibt dort ein Hinweis.
+			expect(await stufen('fill: var(--gibt-es-nicht);')).toEqual(['warning']);
+		});
+
+		it('ein eigener Name ohne externe Vorgabe darf Text färben, auch im Kreis', async () => {
+			expect(
+				await namensfunde(
+					'.z { --a: var(--b); --b: var(--a); --c: var(--reihe-3); color: var(--c); outline-color: var(--a); }'
+				)
+			).toEqual([]);
+		});
+
 		it('weist ab: in der Datei nicht deklariert', async () => {
 			const f = await namensfunde('a { fill: var(--extern-westen); }');
 			expect(f.map((x) => x.regel)).toEqual([BEKANNT]);
@@ -242,6 +335,122 @@ describe('Regel dashboard/bekannte-namen', () => {
 		expect(
 			await namensfunde(':root { --ok: var(--b-ok); --x: var(--text); }', 'src/app.css')
 		).toEqual([]);
+	});
+});
+
+describe('Regel dashboard/feste-farbe', () => {
+	const fest = async (code: string, datei = 'probe.css'): Promise<Fund[]> =>
+		(await funde(code, datei)).filter((f) => f.regel === FEST);
+
+	it('findet freie Farben in einem Wert, wie sie dastehen', () => {
+		expect(festeFarbenIn('1px solid #FFF')).toEqual(['#FFF']);
+		expect(festeFarbenIn('0 0 2px RGB(0 0 0), 0 0 1px hsl(0 0% 0% / 0.5)')).toEqual([
+			'RGB(',
+			'hsl('
+		]);
+		expect(festeFarbenIn('color-mix(in srgb, Red 10%, var(--flaeche))')).toEqual(['Red']);
+		expect(festeFarbenIn('#aabbccdd #abcd #abc #aabbcc')).toHaveLength(4);
+		// Auch ein Hex-Wort mit ungültiger Länge oder fremden Zeichen ist eine freie Farbe.
+		expect(festeFarbenIn('#ab #abcde #ggg')).toEqual(['#ab', '#abcde', '#ggg']);
+		// Keine Farbe: ein Wort, das nur so beginnt, ein Bild, eine Zeichenkette, ein Name.
+		expect(festeFarbenIn('redo transparent currentColor inherit')).toEqual([]);
+		expect(festeFarbenIn('url(#red) url(red.png) "red" var(--red, var(--blue))')).toEqual([]);
+		// Im Rückfallwert steht die Farbe frei da.
+		expect(festeFarbenIn('var(--linie, red)')).toEqual(['red']);
+	});
+
+	it.each([
+		['Hex', 'a { color: #fff; }', '#fff'],
+		['Hex mit Alpha', 'a { background: #AABBCC80; }', '#AABBCC80'],
+		['Farbfunktion', 'a { background: rgb(0 0 0); }', 'rgb('],
+		['Farbfunktion groß geschrieben', 'a { background: OKLCH(50% 0.1 20); }', 'OKLCH('],
+		['Farbname', 'a { border: 1px solid red; }', 'red'],
+		['Farbname groß geschrieben', 'a { border-color: RebeccaPurple; }', 'RebeccaPurple'],
+		['in color-mix', 'a { background: color-mix(in srgb, white 10%, transparent); }', 'white'],
+		['im Rückfallwert', 'a { fill: var(--linie, #000); }', '#000'],
+		['in einem eigenen Namen', 'a { --zeichen: tomato; }', 'tomato'],
+		['Farbname in einer Eigenschaft ohne Farbe', 'a { animation-name: red; }', 'red']
+	])('weist ab: %s', async (_name, code, farbe) => {
+		const f = await fest(code);
+		expect(f).toHaveLength(1);
+		expect(f[0]?.stufe).toBe('error');
+		expect(f[0]?.text).toContain(
+			`Stil: Freie Farbe „${farbe}“. Farben, Schatten und Schriften nur als Token (var(--…)); erlaubt sind daneben transparent, inherit und currentColor.`
+		);
+	});
+
+	it('lässt Token, erlaubte Wörter, Bilder und Zeichenketten durch', async () => {
+		expect(
+			await fest(`a {
+	color: var(--vordergrund);
+	background: color-mix(in srgb, var(--ton) 10%, transparent);
+	border-left: 4px solid currentColor;
+	background-image: url(red.png);
+	content: 'red #fff';
+	mask: url(#blue);
+	grid-area: kopf;
+}`)
+		).toEqual([]);
+	});
+
+	describe('die Ausnahme: externe Vorgabe mit Herkunft', () => {
+		it.each([
+			['Hex', '--extern-osten: #b8322a; /* extern: Farbe des Ostens nach Quelle */'],
+			['Farbfunktion', '--extern-osten: rgb(184 50 42); /* extern: Quelle */'],
+			['Farbname', '--extern-osten: firebrick; /* extern: Quelle */']
+		])('geht durch: %s', async (_name, deklaration) => {
+			expect(await funde(`.zeichen {\n\t${deklaration}\n\tfill: var(--extern-osten);\n}`)).toEqual(
+				[]
+			);
+		});
+
+		it.each([
+			['ohne Herkunft', '.z { --extern-osten: #b8322a; }'],
+			['mit leerer Herkunft', '.z { --extern-osten: #b8322a; /* extern: */ }'],
+			['Herkunft vor dem Semikolon', '.z { --extern-osten: #b8322a /* extern: Quelle */; }'],
+			['unter einem anderen Namen', '.z { --zeichen: #b8322a; /* extern: Quelle */ }']
+		])('bleibt eine freie Farbe: %s', async (_name, code) => {
+			expect((await fest(code)).map((f) => f.text)).toEqual([
+				expect.stringContaining('Freie Farbe „#b8322a“') as string
+			]);
+		});
+
+		it('bleibt eine freie Farbe im style="…" des Markups', async () => {
+			const svelte =
+				'<i style="--extern-osten: #b8322a"></i>\n<style>\n\ti { margin: 0; }\n</style>';
+			expect(await fest(svelte, 'x.svelte')).toHaveLength(1);
+		});
+	});
+
+	it('gilt in app.css nur über die Abschaltung mit Begründung', async () => {
+		expect(await fest(':root { --hintergrund: #f4f6fb; }', 'src/app.css')).toHaveLength(1);
+		expect(
+			await fest(
+				'/* stylelint-disable dashboard/feste-farbe -- Token-Definitionen */\n:root { --hintergrund: #f4f6fb; }\n/* stylelint-enable dashboard/feste-farbe */',
+				'src/app.css'
+			)
+		).toEqual([]);
+	});
+});
+
+describe('Liste der Farbnamen', () => {
+	it('nennt die 148 benannten Farben aus CSS Color, jede einmal und klein', () => {
+		expect(FARBNAMEN).toHaveLength(148);
+		expect(new Set(FARBNAMEN).size).toBe(148);
+		for (const name of FARBNAMEN) expect(name).toMatch(/^[a-z]+$/);
+	});
+
+	it('kennt die Randfälle', () => {
+		const namen: readonly string[] = FARBNAMEN;
+		expect(namen).toContain('rebeccapurple');
+		expect(namen).toContain('gray');
+		expect(namen).toContain('grey');
+		expect(namen).toContain('darkslategray');
+		expect(namen).toContain('darkslategrey');
+		// Keine Farbnamen: Sie bleiben erlaubt.
+		expect(namen).not.toContain('transparent');
+		expect(namen).not.toContain('currentcolor');
+		expect(namen).not.toContain('inherit');
 	});
 });
 

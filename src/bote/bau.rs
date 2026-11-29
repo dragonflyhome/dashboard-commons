@@ -2917,7 +2917,7 @@ writeFileSync(join(ziel, 'index.html'), '<!doctype html><title>gebaut</title>');
         for (text, code) in [pruefe::lauf_in(&projekte, None, &alle), pruefe::lauf_quellen(&zwei, &r.0, &alle)] {
             assert_eq!(code, 0, "{text}");
             assert!(
-                text.contains("HINWEIS web/.projekte-gruen/alt/Seite.svelte, Zeile 3: Letzte grüne Fassung (dort ein Fehler): Stil: Freie Farbe"),
+                text.contains("HINWEIS web/.projekte-gruen/alt/Seite.svelte, Zeile 3: Letzte grüne Fassung (dort ein Fehler): Stil: Freie Farbe „#fff“. Farben, Schatten und Schriften nur als Token (var(--…)); erlaubt sind daneben transparent, inherit und currentColor. (Regel dashboard/feste-farbe)\n"),
                 "{text}"
             );
             assert!(text.contains("HINWEIS web/.projekte-gruen/alt/Seite.svelte, Zeile 4: Letzte grüne Fassung: Stil: „--text“ ist ein alter Name."), "{text}");
