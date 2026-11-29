@@ -158,8 +158,7 @@ Die abschließenden Kommentare (eslint-enable, stylelint-enable) brauchen keinen
 [block.tabelle]
 spalten = ['Datei', 'Regel', 'Anzahl', 'Grund']
 zeilen = [
-  ['app.css', 'color-no-hex', '1', 'Token-Definitionen: nur hier entstehen die Farben'],
-  ['app.css', 'function-disallowed-list', '1', 'Token-Definitionen: nur hier entstehen die Farben'],
+  ['app.css', 'dashboard/feste-farbe', '1', 'Token-Definitionen: nur hier entstehen die Farben'],
   ['app.css', 'declaration-no-important', '2', 'Bewegung abschalten muss jede Animation überstimmen, auch die in Bausteinen; gesperrt (gestrichelter Rand, Etappe B2) muss den Rand jedes Bausteins überstimmen'],
   ['lib/components/anstehend/EintragZeile.svelte', 'svelte/no-navigation-without-resolve', '1', 'zielHref baut mit resolve()'],
   ['lib/components/aufgaben/AufgabenKasten.svelte', 'svelte/no-navigation-without-resolve', '1', 'Ziel liegt außerhalb der App (vom Server geprüft: https oder localhost)'],

@@ -16,10 +16,9 @@
  * Projekten, wird aus `warning` unten `error`. app.css ist ausgenommen: Dort
  * stehen die Töne der Bedeutungen und die Verweise der alten Namen.
  *
- * Externe Vorgaben: Im Kern geht bis Teil 2 nur `--extern-x: var(--reihe-n)`
- * mit Herkunft. Einen festen Farbwert in der Deklaration weisen color-no-hex
- * und die beiden anderen Farbregeln weiter ab; die Ausnahme dafür kommt mit
- * der eigenen Regel für feste Farben in Teil 2.
+ * Externe Vorgaben: `--extern-<name>: <wert>; /* extern: <Herkunft> *\/` darf
+ * in einem Stilblock einen festen Farbwert tragen. Das ist die eine Ausnahme
+ * von dashboard/feste-farbe; die Herkunft prüft dashboard/bekannte-namen.
  */
 import namensregeln from './src/stilregeln.js';
 
@@ -45,9 +44,10 @@ export default {
 		'dashboard/alte-namen': [true, { severity: 'warning' }],
 		// Keine freien Farben: kein Hex, keine Farbfunktionen, keine Farbnamen.
 		// Groß- und Kleinschreibung zählt nicht (RGB() ist dasselbe wie rgb()).
-		'color-no-hex': true,
-		'color-named': 'never',
-		'function-disallowed-list': ['/^(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|device-cmyk)$/i'],
+		// Die eigene Regel ersetzt color-no-hex, color-named und die Liste der
+		// Farbfunktionen: Sie kennt die Ausnahme für eine externe Vorgabe mit
+		// Herkunft, die eingebauten kennen keine Ausnahme je Zeile.
+		'dashboard/feste-farbe': true,
 		// Nichts aus dem Netz, nichts außerhalb der eigenen Datei, kein Erzwingen.
 		'at-rule-disallowed-list': ['import'],
 		'function-url-scheme-disallowed-list': ['/^https?/i'],
@@ -64,7 +64,7 @@ export default {
 			{
 				expandShorthand: true,
 				// color-mix(…) mit Token ist erwünscht; freie Farbfunktionen
-				// fängt function-disallowed-list. Schriften nur als Token.
+				// fängt dashboard/feste-farbe. Schriften nur als Token.
 				ignoreFunctions: { font: false, 'font-size': false, 'font-family': false },
 				// Nur diese Wörter, wie im Zielbild. Nicht initial oder unset:
 				// color: initial gibt im dunklen Thema schwarzen Text. none nur für
