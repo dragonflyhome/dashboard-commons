@@ -610,7 +610,7 @@ mod tests {
         zeilen.sort();
         assert_eq!(zeilen, [Some(3), Some(3), Some(4)], "{b:?}");
         assert!(b.iter().all(|x| x.datei == "web/.projekte-gruen/alt/Seite.svelte" && x.schwere == Schwere::Hinweis), "{b:?}");
-        assert!(b.iter().any(|x| x.text.starts_with("Letzte grüne Fassung (dort ein Fehler): Stil: Freie Farbe „#fff“.")), "{b:?}");
+        assert!(b.iter().any(|x| x.text == "Letzte grüne Fassung (dort ein Fehler): Stil: Freie Farbe „#fff“. Farben, Schatten und Schriften nur als Token (var(--…)); erlaubt sind daneben transparent, inherit und currentColor. (Regel dashboard/feste-farbe)"), "{b:?}");
         assert!(b.iter().any(|x| x.text.starts_with("Letzte grüne Fassung: Stil: „--text“ ist ein alter Name.")), "{b:?}");
         assert_eq!(pruefung::zaehlen(&b).0, 0, "ändert den Rückgabewert nicht");
     }
