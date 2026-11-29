@@ -15,7 +15,7 @@ use dashboard::projekte::zusammenbau::{self, Kiste, Liste};
 static ZAEHLER: AtomicUsize = AtomicUsize::new(0);
 
 fn code_repo() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+    dashboard::paket_ordner()
 }
 
 /// Relativer Weg von `von` nach `nach` (beide absolut, gleiches Laufwerk).

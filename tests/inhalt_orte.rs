@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use dashboard::dienst::programme::{self, Werkzeug};
 
 fn skript() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("scripts").join("Inhalt-Orte.ps1")
+    dashboard::paket_ordner().join("scripts").join("Inhalt-Orte.ps1")
 }
 
 /// Ruft Inhalt-Unsicher für jeden Fall auf; je Fall eine Zeile „name=OK“ oder

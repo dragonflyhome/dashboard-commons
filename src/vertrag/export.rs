@@ -10,7 +10,7 @@
 
 use std::any::TypeId;
 use std::collections::{BTreeMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use ts_rs::{Config, TS, TypeVisitor};
 
@@ -31,7 +31,7 @@ const ORT: &str = "web/src/lib/vertrag";
 const KOPF_INDEX: &str = "// Erzeugt von cargo test (src/vertrag/export.rs). Nicht von Hand ändern.\n";
 
 fn ordner() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join(ORT)
+    crate::paket_ordner().join(ORT)
 }
 
 fn config() -> Config {

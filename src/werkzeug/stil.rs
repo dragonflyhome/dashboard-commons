@@ -309,7 +309,7 @@ mod tests {
     /// Namen; „still“ mit neuen Namen bleibt ohne Befund.
     #[test]
     fn echter_lauf_mit_stylelint() {
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let repo = crate::paket_ordner();
         if programme::pfad_von(Werkzeug::Node).is_none() || !repo.join("web/node_modules/stylelint").is_dir() {
             crate::ueberspringen("Node oder web/node_modules/stylelint fehlt.");
             return;

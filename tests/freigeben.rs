@@ -38,7 +38,7 @@ fn pwsh() -> Option<Command> {
 
 fn bereit() -> bool {
     let fehlt = [Werkzeug::Git, Werkzeug::Node, Werkzeug::Cargo, Werkzeug::Cmd].into_iter().any(|w| programme::befehl(w).is_err());
-    if pwsh().is_none() || fehlt || !Path::new(env!("CARGO_MANIFEST_DIR")).join("web/node_modules/prettier").is_dir() {
+    if pwsh().is_none() || fehlt || !dashboard::paket_ordner().join("web/node_modules/prettier").is_dir() {
         return !dashboard::ueberspringen("PowerShell, git, Node, cargo, cmd oder Prettier in web/node_modules fehlen");
     }
     true
@@ -97,7 +97,7 @@ impl Probe {
         git_in(&o.0, &["init", "-q", "--bare", "-b", "main", "fern.git"]);
 
         let r = o.repo();
-        let quelle = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let quelle = &dashboard::paket_ordner();
         for s in SKRIPTE {
             let ziel = r.join("scripts").join(s);
             std::fs::create_dir_all(ziel.parent().unwrap()).unwrap();

@@ -3,7 +3,7 @@
 //! das lokale Festschreiben (Merge chore(release) und leichter Tag). Jeder Fall
 //! baut ein Wegwerf-Repo im Temp-Ordner ohne Remote; nichts geht hinaus.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -93,7 +93,7 @@ impl Ort {
     }
 
     fn lauf_mit(&self, args: &[&str]) -> (i32, String) {
-        let skript = Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts").join("Fassung-Festschreiben.ps1");
+        let skript = dashboard::paket_ordner().join("scripts").join("Fassung-Festschreiben.ps1");
         let mut c = pwsh().unwrap();
         c.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"]).arg(skript).arg("-Repo").arg(&self.0).args(args);
         let a = c.output().unwrap();

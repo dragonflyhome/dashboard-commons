@@ -105,3 +105,20 @@ pub fn ueberspringen(grund: &str) -> bool {
 pub fn zeitgrenze(streng: std::time::Duration, voll: std::time::Duration) -> std::time::Duration {
     if std::env::var_os(TESTS_VOLL).is_some() { voll } else { streng }
 }
+
+/// Für Tests: der Paketordner des laufenden `cargo test`, aus
+/// CARGO_MANIFEST_DIR zur Laufzeit. `env!` hielte den Ordner beim Bauen fest:
+/// Teilen sich Arbeitskopien einen Bauordner, nimmt cargo ein Testprogramm aus
+/// einer anderen, vielleicht gelöschten Kopie, und es schriebe dorthin.
+#[doc(hidden)]
+pub fn paket_ordner() -> std::path::PathBuf {
+    std::env::var_os("CARGO_MANIFEST_DIR").map(std::path::PathBuf::from).unwrap_or_else(|| panic!("CARGO_MANIFEST_DIR fehlt: den Test mit cargo test starten."))
+}
+
+#[cfg(test)]
+#[test]
+fn paket_ordner_folgt_der_variablen() {
+    let gesetzt = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap());
+    assert_eq!(paket_ordner(), gesetzt);
+    assert!(std::fs::read_to_string(gesetzt.join("Cargo.toml")).unwrap().contains("name = \"dashboard\""));
+}

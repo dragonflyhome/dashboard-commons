@@ -13,7 +13,7 @@ use dashboard::dienst::programme::{self, Werkzeug};
 
 /// Die eingecheckten Dateien unter `pfad` (leer ohne git oder außerhalb eines Repos).
 fn eingecheckt(pfad: &str) -> Option<Vec<String>> {
-    let aus = programme::befehl(Werkzeug::Git).ok()?.args(["-C", env!("CARGO_MANIFEST_DIR"), "ls-files", "-z", "--", pfad]).output().ok()?;
+    let aus = programme::befehl(Werkzeug::Git).ok()?.arg("-C").arg(dashboard::paket_ordner()).args(["ls-files", "-z", "--", pfad]).output().ok()?;
     if !aus.status.success() {
         return None;
     }
@@ -74,7 +74,7 @@ fn web_bindet_keine_projekt_typen_ein() {
         // Vor dem Umzug liegen die Typen noch im Code-Repo.
         return;
     }
-    let wurzel = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let wurzel = &dashboard::paket_ordner();
     let funde: Vec<&String> = dateien
         .iter()
         .filter(|d| [".ts", ".js", ".svelte", ".mjs"].iter().any(|e| d.ends_with(e)))

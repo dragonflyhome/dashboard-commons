@@ -21,7 +21,7 @@ const EINGABE: &str = "1\tÖrtchen\tOertchen\tOe,Ort Klein\t50.5\t7.25\tP\tPPL\t
 const LISTE: &str = "Örtchen\tOe,Ort Klein\tDE\t07\t50.5\t7.25\tEurope/Berlin\nSüdhafen\t\tZA\t11\t-33.9\t18.4\tAfrica/Johannesburg\n";
 
 fn skript() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("scripts").join("Staedte-Umwandeln.ps1")
+    dashboard::paket_ordner().join("scripts").join("Staedte-Umwandeln.ps1")
 }
 
 fn hex(b: &[u8]) -> String {

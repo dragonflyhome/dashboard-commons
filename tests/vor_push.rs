@@ -40,7 +40,7 @@ fn git() -> Command {
 }
 
 fn skript() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("scripts").join("Vor-Push.ps1")
+    dashboard::paket_ordner().join("scripts").join("Vor-Push.ps1")
 }
 
 /// Ein Wegwerf-Repo mit Listen daneben.
@@ -339,7 +339,7 @@ fn lizenzdateien_gehen_durch() {
     if !bereit() {
         return;
     }
-    let wurzel = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let wurzel = &dashboard::paket_ordner();
     let o = Ort::neu();
     o.ueber_merge(|o| {
         for pfad in [
@@ -391,7 +391,7 @@ fn fassung(t: &str) -> Option<[u64; 3]> {
 /// Leser des Dienstes (`dashboard::fassungen::lesen`), jeder Hinweis ist ein Fehler.
 #[test]
 fn versionen_gleich_und_changelog_geordnet() {
-    let wurzel = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let wurzel = &dashboard::paket_ordner();
     let lesen = |p: &str| std::fs::read_to_string(wurzel.join(p)).unwrap_or_else(|e| panic!("{p}: {e}"));
     let cargo = env!("CARGO_PKG_VERSION");
     assert_eq!(fassung("0.10.2"), Some([0, 10, 2]));
@@ -3079,7 +3079,7 @@ fn hochladen_main_nach_main() {
 /// commit-msg läuft auch bei git merge und wiese ihn ab.
 #[test]
 fn anleitung_ohne_anhang_in_nachrichten() {
-    let ordner = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs").join("anleitung");
+    let ordner = dashboard::paket_ordner().join("docs").join("anleitung");
     for e in std::fs::read_dir(&ordner).unwrap() {
         let p = e.unwrap().path();
         let text = std::fs::read_to_string(&p).unwrap().to_lowercase();

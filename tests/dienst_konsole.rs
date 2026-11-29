@@ -5,7 +5,7 @@
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
@@ -24,7 +24,7 @@ impl Ort {
         let _ = std::fs::remove_dir_all(&ordner);
         std::fs::create_dir_all(ordner.join("profil")).unwrap();
         let p = |rest: &str| ordner.join(rest).display().to_string().replace('\\', "/");
-        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("beispiel");
+        let repo = dashboard::paket_ordner().join("tests").join("beispiel");
         let text = format!(
             "schema = 1\nrepo = \"{}\"\nport = {port}\n\n[pfade]\ndaten = \"{}\"\nsicherung = \"{}\"\nprotokoll = \"{}\"\n",
             repo.display().to_string().replace('\\', "/"),
@@ -245,7 +245,7 @@ const POWERSHELL: &str = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell
 /// HTTP-Status ('000' ohne Verbindung) und den Körper zurück.
 #[cfg(windows)]
 fn anfrage(url: &str, anmelden: bool, json: Option<&str>) -> (String, String) {
-    let skript = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts").join("Anfrage.ps1");
+    let skript = dashboard::paket_ordner().join("scripts").join("Anfrage.ps1");
     let befehl = format!(
         "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false); \
          . '{}'; \
@@ -282,7 +282,7 @@ const PROBE_VARIABLE: &str = "DASHBOARD_PROBE_SITZUNGSKENNUNG";
 /// zeigt DASHBOARD_SITZUNG_VARIABLE darauf. Gibt Exit-Code und Ausgabe zurück.
 #[cfg(windows)]
 fn wie_ein_chat(port: u16, weg: &str, json: &str, kennung: &str, benannt: bool) -> (Option<i32>, String) {
-    let skript = Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts").join("Api.ps1");
+    let skript = dashboard::paket_ordner().join("scripts").join("Api.ps1");
     let mut cmd = eigener_befehl(POWERSHELL);
     cmd.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"])
         .arg(&skript)

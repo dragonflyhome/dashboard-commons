@@ -24,7 +24,7 @@ fn mit_crlf_und_bom(v: &Value) -> Vec<u8> {
 }
 
 fn skript() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("scripts").join("Herzschlag-Einspielen.ps1")
+    dashboard::paket_ordner().join("scripts").join("Herzschlag-Einspielen.ps1")
 }
 
 /// Der Wert in der echten Benutzer-Umgebung, nur gelesen.

@@ -1998,7 +1998,7 @@ writeFileSync(join(ziel, 'index.html'), '<!doctype html><title>gebaut</title>');
         /// Konfiguration von ESLint für Projekte. `false`, wenn Node, die
         /// Module oder die Junction fehlen (der Test überspringt dann).
         fn mit_svelte_check(&self) -> bool {
-            let echt = Path::new(env!("CARGO_MANIFEST_DIR")).join("web");
+            let echt = crate::paket_ordner().join("web");
             let module = echt.join("node_modules");
             if programme::pfad_von(programme::Werkzeug::Node).is_none() || !module.join("svelte-check").is_dir() || !module.join("eslint").is_dir() {
                 return false;
