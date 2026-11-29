@@ -259,8 +259,8 @@ pub async fn bau_ergebnis_4b(state: &AppState, slugs: &[String], e: &crate::vert
 pub fn stil_meldung(h: &crate::vertrag::bote::StilHinweise) -> Option<NeueMeldung> {
     let titel = match h.zahl {
         0 => return None,
-        1 => format!("„{}“ hat 1 Stil-Hinweis: alte oder unbekannte Farbnamen.", h.slug),
-        n => format!("„{}“ hat {n} Stil-Hinweise: alte oder unbekannte Farbnamen.", h.slug),
+        1 => format!("„{}“ hat 1 Stil-Hinweis: Farbnamen prüfen.", h.slug),
+        n => format!("„{}“ hat {n} Stil-Hinweise: Farbnamen prüfen.", h.slug),
     };
     let mut n = neu(&h.slug, MeldungsArt::Info, "stil-hinweise", titel);
     let mehr = if (h.zahl as usize) > h.stellen.len() { " und weitere" } else { "" };
@@ -1173,7 +1173,7 @@ mod tests {
         assert_eq!(m.len(), 2, "{m:?}");
         let a = m.iter().find(|x| x.projekt == "geflecht").unwrap();
         assert_eq!((a.schluessel.as_str(), a.art, a.anzahl), ("geflecht/stil-hinweise", MeldungsArt::Info, 1));
-        assert_eq!(a.titel, "„geflecht“ hat 3 Stil-Hinweise: alte oder unbekannte Farbnamen.");
+        assert_eq!(a.titel, "„geflecht“ hat 3 Stil-Hinweise: Farbnamen prüfen.");
         assert_eq!(
             a.text.as_deref(),
             Some("Stellen: projects/geflecht/Seite.svelte:1, projects/geflecht/Seite.svelte:2 und weitere. Einzelheiten mit dashboard.exe pruefe geflecht.")

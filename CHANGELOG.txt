@@ -15,10 +15,16 @@ Unreleased
 ----------
 
 Hinzugefügt
+- Die Prüfung der Projektseiten meldet auch Farbnamen in Markup und Skript
+  als Hinweis.
 - Prüfstand: projekt_ordner() nennt den Projektordner des laufenden Tests,
   verlangt() bricht mit dem Inhalt des Ordners ab, wenn eine Datei fehlt.
 
 Behoben
+- Prüfung der Projektseiten: Sehr große oder tief verschachtelte Dateien
+  bringen die Prüfung nicht mehr zum Absturz und halten sie nicht auf
+  (Obergrenzen für Namen, Verschachtelung, Suche und Zahl der Befunde je
+  Datei).
 - Der Test der Vorlage mit eigenem Inhalt las den Ordner, in dem das
   Testprogramm gebaut wurde. Teilen sich Arbeitskopien einen Bauordner, war
   das eine andere, womöglich gelöschte Kopie; jetzt gilt der Ordner des Laufs.
