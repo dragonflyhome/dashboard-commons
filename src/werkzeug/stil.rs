@@ -201,9 +201,6 @@ pub fn satz(regel: &str, text: &str) -> String {
                 format!("Stil: Bei `{eigenschaft}` steht der freie Wert „{wert}“. {token}")
             }
         }
-        "color-no-hex" | "color-named" | "function-disallowed-list" => {
-            format!("Stil: Freie Farbe „{}“. {token}", zitat(text, 0).unwrap_or("?"))
-        }
         "declaration-no-important" | "keyframe-declaration-no-important" => {
             "Stil: `!important` ist verboten. Der Stil gilt nur in der eigenen Datei und muss nichts überstimmen.".to_string()
         }
@@ -250,7 +247,7 @@ mod tests {
         let aus = concat!(
             r#"{"nr":1,"zeile":118,"regel":"scale-unlimited/declaration-strict-value","text":"Expected variable, function or keyword for \"1.05em\" of \"font-size\" (scale-unlimited/declaration-strict-value)"}"#,
             "\n",
-            r##"{"nr":0,"zeile":4,"regel":"color-no-hex","text":"Disallowed hex color \"#fff\" (color-no-hex)"}"##,
+            r##"{"nr":0,"zeile":4,"regel":"dashboard/feste-farbe","text":"Stil: Freie Farbe „#fff“. Farben, Schatten und Schriften nur als Token (var(--…)); erlaubt sind daneben transparent, inherit und currentColor. (dashboard/feste-farbe)"}"##,
             "\nkein JSON\nFERTIG 2 2\n"
         );
         let b = ausgabe_lesen(aus, &dateien()).unwrap();
@@ -274,9 +271,9 @@ mod tests {
         let aus = concat!(
             r#"{"nr":0,"zeile":3,"regel":"dashboard/alte-namen","stufe":"warning","text":"Stil: „--text“ ist ein alter Name. Neu: --vordergrund. (dashboard/alte-namen)"}"#,
             "\n",
-            r##"{"nr":0,"zeile":4,"regel":"color-no-hex","stufe":"error","text":"Disallowed hex color \"#fff\" (color-no-hex)"}"##,
+            r##"{"nr":0,"zeile":4,"regel":"dashboard/feste-farbe","stufe":"error","text":"Stil: Freie Farbe „#fff“. Farben, Schatten und Schriften nur als Token (var(--…)); erlaubt sind daneben transparent, inherit und currentColor. (dashboard/feste-farbe)"}"##,
             "\n",
-            r##"{"nr":1,"zeile":5,"regel":"color-no-hex","text":"Disallowed hex color \"#000\" (color-no-hex)"}"##,
+            r##"{"nr":1,"zeile":5,"regel":"dashboard/feste-farbe","text":"Stil: Freie Farbe „#000“. Farben, Schatten und Schriften nur als Token (var(--…)); erlaubt sind daneben transparent, inherit und currentColor. (dashboard/feste-farbe)"}"##,
             "\nFERTIG 2 3\n"
         );
         let b = ausgabe_lesen(aus, &dateien()).unwrap();
@@ -323,7 +320,7 @@ mod tests {
         std::fs::create_dir_all(dir.join("ruhig")).unwrap();
         std::fs::write(
             dir.join("bunt/Seite.svelte"),
-            "<p>x</p>\n\n<style>\n\t/* stylelint-disable-next-line color-no-hex -- wirkt in Projekten nicht */\n\tp { color: #fff; }\n</style>\n",
+            "<p>x</p>\n\n<style>\n\t/* stylelint-disable-next-line dashboard/feste-farbe -- wirkt in Projekten nicht */\n\tp { color: #fff; }\n</style>\n",
         )
         .unwrap();
         std::fs::write(dir.join("bunt/seiten/mehr.svelte"), "<h3>x</h3>\n<style>\n\th3 { font-size: 1.05em; }\n</style>\n").unwrap();
@@ -333,6 +330,13 @@ mod tests {
             .unwrap();
         std::fs::create_dir_all(dir.join("tippfehler")).unwrap();
         std::fs::write(dir.join("tippfehler/Seite.svelte"), "<h3>x</h3>\n<style>\n\th3 {\n\t\tcolor: var(--vordergrnd);\n\t}\n</style>\n").unwrap();
+        // Text in einer externen Farbe ist auch in Projekten ein Fehler, kein Hinweis.
+        std::fs::create_dir_all(dir.join("geflecht")).unwrap();
+        std::fs::write(
+            dir.join("geflecht/Seite.svelte"),
+            "<p class=\"z\">x</p>\n<style>\n\t.z {\n\t\t--extern-o: #b8322a; /* extern: Beispiel */\n\t\tcolor: var(--extern-o);\n\t}\n</style>\n",
+        )
+        .unwrap();
         let start = std::time::Instant::now();
         let b = pruefen(&dir, &repo, None);
         eprintln!("Stil-Prüfung, zwei Projekte: {:?}", start.elapsed());
@@ -344,12 +348,20 @@ mod tests {
                 ("projects/bunt/Seite.svelte", Some(5)),
                 ("projects/bunt/Seite.svelte", Some(5)),
                 ("projects/bunt/seiten/mehr.svelte", Some(3)),
+                ("projects/geflecht/Seite.svelte", Some(5)),
                 ("projects/ruhig/Seite.svelte", Some(3)),
                 ("projects/tippfehler/Seite.svelte", Some(4))
             ],
             "{b:?}"
         );
+        let mut regeln: Vec<&str> = b[..2].iter().map(|x| x.text.rsplit("(Regel ").next().unwrap_or("")).collect();
+        regeln.sort();
+        assert_eq!(regeln, ["dashboard/feste-farbe)", "scale-unlimited/declaration-strict-value)"], "{b:?}");
+        assert!(b.iter().any(|x| x.text.starts_with("Stil: Freie Farbe „#fff“.")), "{b:?}");
         assert!(b[2].text.contains("„1.05em“"), "{}", b[2].text);
+        assert_eq!(b[3].schwere, Schwere::Fehler, "{b:?}");
+        assert!(b[3].text.contains("„--extern-o“ steht in „color“") && b[3].text.ends_with("(Regel dashboard/bekannte-namen)"), "{}", b[3].text);
+        let b = [&b[..3], &b[4..]].concat();
         // Freie Farben bleiben Fehler, alte und unbekannte Namen sind Hinweise.
         let fehler = if STIL_ALS_FEHLER { Schwere::Fehler } else { Schwere::Hinweis };
         assert!(b[..3].iter().all(|x| x.schwere == fehler), "{b:?}");
@@ -369,7 +381,7 @@ mod tests {
             "\n",
             r#"{"nr":0,"zeile":null,"regel":"absturz","text":"noch einmal"}"#,
             "\n",
-            r##"{"nr":1,"zeile":4,"regel":"color-no-hex","text":"Disallowed hex color \"#fff\" (color-no-hex)"}"##,
+            r##"{"nr":1,"zeile":4,"regel":"dashboard/feste-farbe","text":"Stil: Freie Farbe „#fff“. Farben, Schatten und Schriften nur als Token (var(--…)); erlaubt sind daneben transparent, inherit und currentColor. (dashboard/feste-farbe)"}"##,
             "\nFERTIG 2 2\n"
         );
         let b = ausgabe_lesen(aus, &dateien()).unwrap();
@@ -415,7 +427,7 @@ mod tests {
             }
             let n = eingabe.lines().count();
             let mut aus: String = (0..n)
-                .map(|nr| format!(r##"{{"nr":{nr},"zeile":3,"regel":"color-no-hex","text":"Disallowed hex color \"#fff\" (color-no-hex)"}}"##) + "\n")
+                .map(|nr| format!(r##"{{"nr":{nr},"zeile":3,"regel":"dashboard/feste-farbe","text":"Stil: Freie Farbe „#fff“. Farben, Schatten und Schriften nur als Token (var(--…)); erlaubt sind daneben transparent, inherit und currentColor. (dashboard/feste-farbe)"}}"##) + "\n")
                 .collect();
             aus.push_str(&format!("FERTIG {n} {n}\n"));
             Ok((aus, String::new(), Some(0)))
