@@ -64,7 +64,7 @@ export default {
 			{
 				expandShorthand: true,
 				// color-mix(…) mit Token ist erwünscht; freie Farbfunktionen
-				// fängt function-disallowed-list. Schriften nur als Token.
+				// fängt dashboard/feste-farbe. Schriften nur als Token.
 				ignoreFunctions: { font: false, 'font-size': false, 'font-family': false },
 				// Nur diese Wörter, wie im Zielbild. Nicht initial oder unset:
 				// color: initial gibt im dunklen Thema schwarzen Text. none nur für

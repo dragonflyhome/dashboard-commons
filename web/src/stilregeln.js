@@ -226,7 +226,8 @@ export const FARBNAMEN = /** @type {const} */ ([
 ]);
 /** @type {ReadonlySet<string>} */
 const farbnamen = new Set(FARBNAMEN);
-const HEX = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+/** Jedes Hex-Wort, auch eines mit ungültiger Länge: wie `color-no-hex` in Stylelint. */
+const HEX = /^#[\da-z]+$/i;
 const FARBFUNKTION = /^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|device-cmyk)$/i;
 
 /**
@@ -246,7 +247,7 @@ function faerbtText(eigenschaft) {
 }
 
 /**
- * Die freien Farben in einem Wert, wie sie dastehen: Hex-Wörter, Farbfunktionen
+ * Die freien Farben in einem Wert, wie sie dastehen: Hex-Wörter (jede Länge), Farbfunktionen
  * (mit der Klammer, etwa `rgb(`) und Farbnamen. Ein Name zählt nur als ganzes
  * Wort; in `url(…)`, in einer Zeichenkette und als Name in `var(--…)` steht nie
  * eine Farbe.
@@ -292,6 +293,9 @@ const meldungen = stylelint.utils.ruleMessages(BEKANNT, {
 	/** @param {string} name @param {string} eigenschaft */
 	externUeber: (name, eigenschaft) =>
 		`Stil: „${name}“ führt zu einer externen Vorgabe und steht in „${eigenschaft}“. Externe Farben tragen nie Text, Bedeutung oder Fokus, auch nicht über einen Zwischennamen.`,
+	/** @param {string} name @param {string} ueber */
+	externBekannt: (name, ueber) =>
+		`Stil: „${name}“ ist ein bekannter Name und bekommt über „${ueber}“ eine externe Vorgabe. Bekannte Namen tragen nie eine externe Vorgabe: Wer sie nutzt, färbt damit auch Text, Bedeutung oder Fokus.`,
 	/** @param {string} name @param {string} eigenschaft */
 	externText: (name, eigenschaft) =>
 		`Stil: Die externe Vorgabe „${name}“ steht in „${eigenschaft}“. Externe Farben tragen nie Text, Bedeutung oder Fokus.`
@@ -463,6 +467,20 @@ const bekannteNamen = (an) => (wurzel, ergebnis) => {
 	const melde = (d, text) => {
 		stylelint.utils.report({ ruleName: BEKANNT, result: ergebnis, node: d, message: text });
 	};
+	/**
+	 * Ein Fund der Text-Sperre. Er ist immer ein Fehler, auch dort, wo die Regel
+	 * sonst nur ein Hinweis ist: Text in einer festen Fremdfarbe war es schon immer.
+	 * @param {import('postcss').Declaration} d @param {string} text
+	 */
+	const sperre = (d, text) => {
+		stylelint.utils.report({
+			ruleName: BEKANNT,
+			result: ergebnis,
+			node: d,
+			message: text,
+			severity: 'error'
+		});
+	};
 	// Was das Markup über `style:--extern-…` setzt, je Treffer einmal.
 	if (istErste(wurzel)) {
 		for (const { name, zeile, spalte } of direktiven(wurzel)) {
@@ -485,17 +503,25 @@ const bekannteNamen = (an) => (wurzel, ergebnis) => {
 			melde(d, meldungen.ordnung(d.prop, ersatzFuerOrdnung(d.prop)));
 		}
 		const eigenschaft = d.prop.toLowerCase();
+		// Ein bekannter Name färbt irgendwo Text, in dieser Datei oder in einem Kind
+		// einer anderen. Darum darf sein Wert nie zu einer externen Vorgabe führen.
+		const istBekannt = bekannt.has(d.prop);
+		let gesperrt = false;
 		for (const name of namenIn(d.value)) {
+			if (istBekannt && !gesperrt && fuehrtZuExtern(name)) {
+				gesperrt = true;
+				sperre(d, meldungen.externBekannt(d.prop, name));
+			}
 			if (bekannt.has(name) || alt.has(name)) continue;
 			if (name.startsWith(EXTERN)) {
 				if (!eigene.has(name)) melde(d, meldungen.externFehlt(name));
-				else if (faerbtText(eigenschaft)) melde(d, meldungen.externText(name, d.prop));
+				else if (faerbtText(eigenschaft)) sperre(d, meldungen.externText(name, d.prop));
 				continue;
 			}
 			if (eigene.has(name)) {
 				// Die Sperre gilt auch über Zwischennamen.
 				if (faerbtText(eigenschaft) && fuehrtZuExtern(name)) {
-					melde(d, meldungen.externUeber(name, d.prop));
+					sperre(d, meldungen.externUeber(name, d.prop));
 				}
 				continue;
 			}

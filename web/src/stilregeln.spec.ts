@@ -260,6 +260,61 @@ describe('Regel dashboard/bekannte-namen', () => {
 			);
 		});
 
+		it.each([
+			['--ton-text', 'var(--extern-osten)', 'color: var(--ton-text);', '--extern-osten'],
+			['--ton', 'var(--extern-osten)', 'outline-color: var(--ton);', '--extern-osten'],
+			// Über einen Zwischennamen und ganz ohne Nutzung in der Datei: Ein Kind färbt damit.
+			['--ton-text', 'var(--zeichen)', '--zeichen: var(--extern-osten);', '--zeichen'],
+			[
+				'--linie',
+				'color-mix(in srgb, var(--extern-osten) 50%, var(--flaeche))',
+				'',
+				'--extern-osten'
+			]
+		])(
+			'weist ab: der bekannte Name %s bekommt eine externe Vorgabe',
+			async (name, wert, rest, ueber) => {
+				const f = await namensfunde(
+					`.z {\n\t--extern-osten: #b8322a; /* extern: Quelle */\n\t${name}: ${wert};\n\t${rest}\n}`
+				);
+				const sperre = f.filter((x) => x.text.includes('Bekannte Namen tragen nie'));
+				expect(sperre).toHaveLength(1);
+				expect(sperre[0]?.text).toContain(`„${name}“`);
+				expect(sperre[0]?.text).toContain(`über „${ueber}“`);
+				expect(sperre[0]?.stufe).toBe('error');
+			}
+		);
+
+		it('ein Ton aus der Farbordnung bleibt frei', async () => {
+			expect(
+				await namensfunde(
+					'.z { --extern-osten: #b8322a; /* extern: Quelle */ --ton-text: var(--reihe-2); color: var(--ton-text); fill: var(--extern-osten); }'
+				)
+			).toEqual([]);
+		});
+
+		it('die Text-Sperre bleibt ein Fehler, wo die Regel nur ein Hinweis ist', async () => {
+			const hinweis = {
+				...config,
+				rules: { ...config.rules, [BEKANNT]: [true, { severity: 'warning' }] }
+			};
+			const stufen = async (nutzung: string): Promise<string[]> =>
+				(
+					await funde(
+						`.z {\n\t--extern-osten: #b8322a; /* extern: Quelle */\n\t--zeichen: var(--extern-osten);\n\t${nutzung}\n}`,
+						'probe.css',
+						hinweis
+					)
+				)
+					.filter((f) => f.regel === BEKANNT)
+					.map((f) => f.stufe);
+			expect(await stufen('color: var(--extern-osten);')).toEqual(['error']);
+			expect(await stufen('outline-color: var(--zeichen);')).toEqual(['error']);
+			expect(await stufen('--ton-text: var(--zeichen);')).toEqual(['error']);
+			// Ein unbekannter Name bleibt dort ein Hinweis.
+			expect(await stufen('fill: var(--gibt-es-nicht);')).toEqual(['warning']);
+		});
+
 		it('ein eigener Name ohne externe Vorgabe darf Text färben, auch im Kreis', async () => {
 			expect(
 				await namensfunde(
@@ -295,8 +350,10 @@ describe('Regel dashboard/feste-farbe', () => {
 		]);
 		expect(festeFarbenIn('color-mix(in srgb, Red 10%, var(--flaeche))')).toEqual(['Red']);
 		expect(festeFarbenIn('#aabbccdd #abcd #abc #aabbcc')).toHaveLength(4);
-		// Keine Farbe: ein Wort, das nur so beginnt, ein Anker, ein Bild, eine Zeichenkette, ein Name.
-		expect(festeFarbenIn('redo #ab #abcde transparent currentColor inherit')).toEqual([]);
+		// Auch ein Hex-Wort mit ungültiger Länge oder fremden Zeichen ist eine freie Farbe.
+		expect(festeFarbenIn('#ab #abcde #ggg')).toEqual(['#ab', '#abcde', '#ggg']);
+		// Keine Farbe: ein Wort, das nur so beginnt, ein Bild, eine Zeichenkette, ein Name.
+		expect(festeFarbenIn('redo transparent currentColor inherit')).toEqual([]);
 		expect(festeFarbenIn('url(#red) url(red.png) "red" var(--red, var(--blue))')).toEqual([]);
 		// Im Rückfallwert steht die Farbe frei da.
 		expect(festeFarbenIn('var(--linie, red)')).toEqual(['red']);
