@@ -1817,6 +1817,21 @@ mod tests {
         assert_eq!((h[2].slug.as_str(), h[2].zahl, h[2].stellen.len()), ("leer", 0, 0));
     }
 
+    /// Farben 2c: Ein alter Farbname im Skript ist ein Hinweis des Scanners;
+    /// er zählt in die Stil-Hinweise (Glocke), und das Projekt bleibt grün.
+    #[test]
+    fn farbname_des_scanners_zaehlt_in_die_stil_hinweise() {
+        let b = crate::werkzeug::scanner::pruefe_datei(
+            "projects/beispiel/Seite.svelte",
+            "<script>\n\tconst c = 'var(--text)';\n</script>\n<p style:color={c}>x</p>\n",
+        );
+        assert!(b.len() == 1 && !b[0].ist_fehler(), "{b:?}");
+        // Wie beim Sammeln im Bau: Hinweise mit „Stil“.
+        let stil: Vec<_> = b.into_iter().filter(|b| !b.ist_fehler() && b.text.starts_with("Stil")).collect();
+        let h = stil_hinweise(&stil, &["beispiel".into()]);
+        assert_eq!((h[0].zahl, h[0].stellen.clone()), (1, vec!["projects/beispiel/Seite.svelte:2".to_string()]));
+    }
+
     #[test]
     fn bau_namen() {
         for gut in ["20261027-101010", "20261027-101010-2", "20261027-101010-999"] {

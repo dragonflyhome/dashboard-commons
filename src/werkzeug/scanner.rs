@@ -25,6 +25,11 @@
 //!   `<svelte:element>`, `javascript:`/`data:`-Adressen, Links ohne https://,
 //!   Dateien aus dem Netz, eingebettete fremde Seiten.
 //! - **Token-Regel**: Farben nur über `var(--…)`, auch nicht als Rückfall.
+//! - **Namen** (Farben 2c): jedes `var(--…)` in `style:…`, `fill`, `stroke`
+//!   und den anderen Farb-Attributen, in Zeichenketten des Skripts und in den
+//!   Einschüben `{…}` (auch in `style="…"`) gegen web/src/lib/rollen.js, dazu
+//!   was `style:--name` setzt. Nur Hinweise mit „Stil:“; den wörtlichen Rest
+//!   von `style="…"` und die Stilblöcke prüft Stylelint.
 //! - **Daten-Regel**: eingetippte Termine und Reihen sind
 //!   Fehler, jede andere Zahl außer 0, 1 und -1 ein Hinweis. Der `<style>`-Block
 //!   zählt dafür nicht; Zahlen in Attributen und im Fließtext sind höchstens
@@ -129,6 +134,216 @@ const TIEFE_HOECHSTENS: usize = 8;
 
 /// Größer liest der Scanner eine Datei nicht (wie bei TOML: 1 MB).
 const HOECHSTENS: u64 = seite::TOML_HOECHSTENS;
+
+// ----- Namen der Farbordnung (Farben 2c) -----
+
+/// Die eine Liste der Namen; dieselbe Datei lesen Stylelint und farben.spec.ts.
+const ROLLEN_JS: &str = include_str!("../../web/src/lib/rollen.js");
+const EXTERN: &str = "--extern-";
+const FORM_EXTERN: &str = "--extern-<name>: <wert>; /* extern: <Herkunft> */";
+
+/// Die Listen aus web/src/lib/rollen.js, gelesen beim ersten Gebrauch.
+pub struct Rollen {
+    pub farbrollen: Vec<String>,
+    pub uebrige: Vec<String>,
+    pub vorsilben: Vec<String>,
+    /// Alter Name und sein Ersatz.
+    pub alte: Vec<(String, String)>,
+}
+
+/// Die Rollen aus web/src/lib/rollen.js.
+pub fn rollen() -> &'static Rollen {
+    static R: std::sync::OnceLock<Rollen> = std::sync::OnceLock::new();
+    R.get_or_init(|| {
+        let alte = js_liste(ROLLEN_JS, "ALTE_NAMEN");
+        Rollen {
+            farbrollen: js_liste(ROLLEN_JS, "FARBROLLEN"),
+            uebrige: js_liste(ROLLEN_JS, "UEBRIGE_NAMEN"),
+            vorsilben: js_liste(ROLLEN_JS, "VORSILBEN"),
+            alte: alte.as_chunks::<2>().0.iter().map(|[a, e]| (a.clone(), e.clone())).collect(),
+        }
+    })
+}
+
+/// Die Zeichenketten der Liste `export const <name> = … ([ … ]);` in ihrer
+/// Reihenfolge, auch aus inneren Listen. Ein kleiner Leser für einfache
+/// Listen aus Zeichenketten, kein JS-Parser.
+fn js_liste(quelle: &str, name: &str) -> Vec<String> {
+    let kopf = format!("export const {name} =");
+    let Some(p) = quelle.find(&kopf) else { return Vec::new() };
+    let rest = &quelle[p + kopf.len()..];
+    let Some(auf) = rest.find("([").filter(|&a| !rest[..a].contains(';')) else { return Vec::new() };
+    let mut aus = Vec::new();
+    let mut tiefe = 0usize;
+    let mut zeichen = rest[auf + 2..].chars();
+    while let Some(c) = zeichen.next() {
+        match c {
+            '[' => tiefe += 1,
+            ']' if tiefe == 0 => break,
+            ']' => tiefe -= 1,
+            '\'' | '"' => aus.push(zeichen.by_ref().take_while(|&d| d != c).collect()),
+            _ => {}
+        }
+    }
+    aus
+}
+
+impl Rollen {
+    fn bekannt(&self, name: &str) -> bool {
+        self.farbrollen.iter().chain(&self.uebrige).any(|n| n == name)
+    }
+
+    fn alt(&self, name: &str) -> Option<&str> {
+        self.alte.iter().find(|(a, _)| a == name).map(|(_, e)| e.as_str())
+    }
+
+    fn mit_vorsilbe(&self, name: &str) -> bool {
+        self.vorsilben.iter().any(|v| name.starts_with(v.as_str()))
+    }
+
+    /// Wie `gehoertDerOrdnung` in web/src/stilregeln.js: ein Ton der
+    /// Bedeutungen, eine Farbrolle außer `--ton…`, ein alter Name oder ein Name mit Vorsilbe.
+    fn gehoert_der_ordnung(&self, name: &str) -> bool {
+        name.starts_with("--b-")
+            || (self.farbrollen.iter().any(|n| n == name) && !matches!(name, "--ton" | "--ton-soft" | "--ton-text" | "--ton-auf"))
+            || self.alt(name).is_some()
+            || self.mit_vorsilbe(name)
+    }
+
+    /// Wie `ersatzFuerOrdnung` in web/src/stilregeln.js.
+    fn ersatz_fuer_ordnung(&self, name: &str) -> String {
+        if name.starts_with("--b-") {
+            return ersatz_fuer_bedeutung(name);
+        }
+        match self.alt(name) {
+            Some(e) if e.starts_with("Klasse") => e.to_string(),
+            _ => "einen eigenen Namen, dessen Wert die Farbordnung nennt".to_string(),
+        }
+    }
+}
+
+/// `--b-ok-soft` wird zu „Klasse b-ok mit --ton-soft“.
+fn ersatz_fuer_bedeutung(name: &str) -> String {
+    let rest = name.strip_prefix("--b-").unwrap_or(name);
+    let (ton, endung) = ["-soft", "-text", "-auf"].iter().find_map(|e| rest.strip_suffix(e).filter(|t| !t.is_empty()).map(|t| (t, *e))).unwrap_or((rest, ""));
+    format!("Klasse b-{ton} mit --ton{endung}")
+}
+
+/// Die eigenen Namen einer Svelte-Datei, wie bei Stylelint: was ihre
+/// Stilblöcke deklarieren (dort auch `--extern-…`), was das Markup über
+/// `style:--name` oder `--name:` in `style="…"` setzt. Ein Name der
+/// Farbordnung ist nie ein eigener.
+fn eigene_namen(src: &str) -> HashSet<String> {
+    let r = rollen();
+    let mut eigene = HashSet::new();
+    let klein = src.to_ascii_lowercase();
+    // Das Markup ohne Stilblöcke (gleiche Stellen), darin die Attribute.
+    let mut markup = klein.clone().into_bytes();
+    let mut von = 0;
+    while let Some(p) = klein[von..].find("<style").map(|p| p + von) {
+        let auf = klein[p..].find('>').map_or(klein.len(), |q| p + q + 1);
+        let zu = klein[auf..].find("</style").map_or(klein.len(), |q| auf + q);
+        for name in deklarierte(&src[auf..zu]) {
+            if name.starts_with(EXTERN) || !r.gehoert_der_ordnung(name) {
+                eigene.insert(name.to_string());
+            }
+        }
+        markup[p..zu].fill(b' ');
+        von = zu.max(p + 1);
+    }
+    let markup = String::from_utf8_lossy(&markup);
+    let mut gesetzt: Vec<&str> = Vec::new();
+    for (p, _) in markup.match_indices("style:--") {
+        let ab = p + "style:".len();
+        let lang = src[ab..].find(|c: char| !wortzeichen(c)).unwrap_or(src.len() - ab);
+        gesetzt.push(&src[ab..ab + lang]);
+    }
+    for (p, _) in markup.match_indices("style") {
+        if markup[..p].chars().next_back().is_some_and(|c| wortzeichen(c) || c == ':') {
+            continue;
+        }
+        let nach = markup[p + 5..].trim_start();
+        let Some(wert) = nach.strip_prefix('=').map(str::trim_start) else { continue };
+        let Some(q) = wert.chars().next().filter(|c| matches!(c, '"' | '\'')) else { continue };
+        let ab = markup.len() - wert.len() + 1;
+        let lang = src[ab..].find(q).unwrap_or(src.len() - ab);
+        gesetzt.extend(deklarierte(&src[ab..ab + lang]));
+    }
+    for name in gesetzt {
+        if !name.starts_with(EXTERN) && !r.gehoert_der_ordnung(name) {
+            eigene.insert(name.to_string());
+        }
+    }
+    eigene
+}
+
+/// Die Namen `--name`, die in `css` mit `:` deklariert werden.
+fn deklarierte(css: &str) -> Vec<&str> {
+    css.match_indices("--")
+        .filter(|(p, _)| !css[..*p].chars().next_back().is_some_and(wortzeichen))
+        .filter_map(|(p, _)| {
+            let lang = css[p..].find(|c: char| !wortzeichen(c)).unwrap_or(css.len() - p);
+            css[p + lang..].trim_start().starts_with(':').then_some(&css[p..p + lang])
+        })
+        .collect()
+}
+
+/// Jedes `var(--…)` in `text` (ab `off`) gegen die Liste, wie farben.spec.ts:
+/// ein Hinweis, nie ein Fehler, solange alte Namen erlaubt sind.
+fn namen_pruefen(s: &mut Sammler, off: usize, text: &str) {
+    let klein = text.to_ascii_lowercase();
+    for (p, _) in klein.match_indices("var(") {
+        if text[..p].chars().next_back().is_some_and(wortzeichen) {
+            continue;
+        }
+        let rest = text[p + 4..].trim_start();
+        let lang = rest.find(|c: char| c.is_whitespace() || c == ',' || c == ')').unwrap_or(rest.len());
+        let name = &rest[..lang];
+        if !name.starts_with("--") {
+            continue;
+        }
+        // Endet das Stück vor dem Namensende, setzt es den Namen zusammen (`var(--${…})`, `'var(--' + x`).
+        if lang == rest.len() || !name.chars().all(wortzeichen) {
+            s.hinweis(
+                off + p,
+                format!("Stil: „var({name}…“ setzt den Namen zusammen. Der ganze Name gehört an die Stelle, damit die Prüfung ihn kennt; zur Wahl einer Farbe dient eine Klasse."),
+            );
+            continue;
+        }
+        let r = rollen();
+        if r.bekannt(name) || s.eigene.contains(name) {
+            continue;
+        }
+        let satz = if let Some(ersatz) = r.alt(name) {
+            format!("Stil: „{name}“ ist ein alter Name. Neu: {ersatz}.")
+        } else if name.starts_with(EXTERN) {
+            format!("Stil: Die externe Vorgabe „{name}“ ist in dieser Datei nicht im Stil deklariert. Erwartet im <style>: {FORM_EXTERN}")
+        } else if name.starts_with("--b-") {
+            format!("Stil: „{name}“ ist ein Ton der Bedeutungen und steht nur in app.css. Nimm stattdessen: {}.", ersatz_fuer_bedeutung(name))
+        } else if r.mit_vorsilbe(name) {
+            continue;
+        } else {
+            format!(
+                "Stil: Den Namen „{name}“ gibt es nicht. Erlaubt sind die Namen aus web/src/lib/rollen.js und eigene Namen, die in derselben Datei deklariert sind."
+            )
+        };
+        s.hinweis(off + p, satz);
+    }
+}
+
+/// Was das Markup über `style:--name` setzt: nie eine externe Vorgabe, nie
+/// einen Namen der Farbordnung außer `--ton…`.
+fn gesetzten_namen_pruefen(s: &mut Sammler, pos: usize, name: &str) {
+    let r = rollen();
+    if name.starts_with(EXTERN) {
+        s.hinweis(
+            pos,
+            format!("Stil: Die externe Vorgabe „{name}“ setzt das Markup. Dort stünde sie ohne Herkunft: im Stil des Bausteins deklarieren ({FORM_EXTERN}) und im Markup per Klasse wählen."),
+        );
+    } else if r.gehoert_der_ordnung(name) {
+        s.hinweis(pos, format!("Stil: „{name}“ gehört zur Farbordnung und wird nur in app.css gesetzt. Nimm stattdessen: {}.", r.ersatz_fuer_ordnung(name)));
+    }
+}
 
 // ----- Ein Projekt -----
 
@@ -304,6 +519,7 @@ fn pruefe_datei_in(datei: &str, text: &str, wurzel: Option<&Path>) -> Vec<Befund
     let mut s = Sammler::neu(datei, text);
     s.wurzel = wurzel;
     if datei.ends_with(".svelte") {
+        s.eigene = eigene_namen(text);
         svelte_datei(&mut s);
         abschaltungen_pruefen(&mut s);
     } else if datei.ends_with(".ts") {
@@ -329,6 +545,8 @@ struct Sammler<'a> {
     ordner: Vec<String>,
     /// Der Projektordner auf der Platte, wenn bekannt.
     wurzel: Option<&'a Path>,
+    /// Die eigenen Namen der Datei (Farben 2c), siehe [`eigene_namen`].
+    eigene: HashSet<String>,
     befunde: Vec<Befund>,
 }
 
@@ -346,7 +564,7 @@ impl<'a> Sammler<'a> {
     fn neu(datei: &'a str, src: &'a str) -> Self {
         let zeilen = std::iter::once(0).chain(src.match_indices('\n').map(|(i, _)| i + 1)).collect();
         let (slug, ordner) = slug_und_ordner(datei);
-        Self { datei, src, zeilen, slug, ordner, wurzel: None, befunde: Vec::new() }
+        Self { datei, src, zeilen, slug, ordner, wurzel: None, eigene: HashSet::new(), befunde: Vec::new() }
     }
 
     /// Ist die Datei das Kopfteil des Projekts (`projects/<slug>/kopf/Ende.svelte`)?
@@ -822,6 +1040,7 @@ fn js_text_pruefen(s: &mut Sammler, off: usize, text: &str) {
     if let Some((o, f)) = hex.map(|(o, h)| (o, h.to_string())).or_else(|| farbfunktion(text, false)) {
         s.fehler(off + o, format!("Freie Farbe „{f}“. {SATZ_FARBE}"));
     }
+    namen_pruefen(s, off, text);
     if gefaehrliche_adresse(text) {
         s.fehler(off, format!("Die Adresse „{}“ ist verboten. Links nur mit https:// oder im Dashboard (/…).", kurz(text)));
     }
@@ -1584,11 +1803,21 @@ fn attribut_pruefen(s: &mut Sammler, tag: &str, name: &str, teile: &[(usize, usi
             css_pruefen(s, a, b, false);
         }
     } else if name.starts_with("style:") || FARB_ATTRIBUTE.contains(&name) {
+        if name.starts_with("style:--") {
+            let gesetzt = &src[pos + "style:".len()..pos + name.len()];
+            gesetzten_namen_pruefen(s, pos, gesetzt.split('|').next().unwrap_or(gesetzt));
+        }
         for &(a, w) in &texte {
             css_wert_pruefen(s, a, w);
+            namen_pruefen(s, a, w);
             if name.starts_with("style:") {
                 url_und_global(s, a, w);
             }
+        }
+    } else {
+        // Wie farben.spec.ts: auch Eigenschaften von Bausteinen (`<Kachel farbe="var(--ok)">`).
+        for &(a, w) in &texte {
+            namen_pruefen(s, a, w);
         }
     }
     if name == "d" || name == "points" {

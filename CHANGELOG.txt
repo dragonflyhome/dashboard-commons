@@ -14,6 +14,10 @@ Eine Fassung heißt „x.y.z - JJJJ-MM-TT“, ganz oben steht immer Unreleased.
 Unreleased
 ----------
 
+Hinzugefügt
+- Die Prüfung der Projektseiten meldet auch Farbnamen in Markup und Skript
+  als Hinweis.
+
 0.37.2 - 2026-11-29
 -------------------
 

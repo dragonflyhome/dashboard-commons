@@ -311,6 +311,87 @@ fn extern_farbe_mit_leerer_herkunft() {
     ein_fehler(&svelte("<style>\n\tp {\n\t\t--osten: #b8322a; /* extern: X */\n\t}\n</style>\n"), 3, "Freie Farbe „#b8322a“.");
 }
 
+/// Farben 2c: Der Leser findet die vier Listen in web/src/lib/rollen.js.
+#[test]
+fn rollen_aus_der_liste_gelesen() {
+    let r = scanner::rollen();
+    assert!(r.farbrollen.len() >= 10, "FARBROLLEN: {:?}", r.farbrollen);
+    assert!(!r.uebrige.is_empty(), "UEBRIGE_NAMEN leer");
+    assert!(!r.vorsilben.is_empty(), "VORSILBEN leer");
+    assert!(!r.alte.is_empty(), "ALTE_NAMEN leer");
+    assert!(r.farbrollen.iter().chain(&r.uebrige).chain(&r.vorsilben).all(|n| n.starts_with("--")), "{:?}", r.farbrollen);
+    // Verrutscht der Leser in ALTE_NAMEN, stünde ein Ersatz vorn.
+    assert!(r.alte.iter().all(|(alt, ersatz)| alt.starts_with("--") && !ersatz.is_empty()), "{:?}", r.alte);
+    assert!(r.farbrollen.iter().any(|n| n == "--ton") && r.alte.iter().any(|(a, _)| a == "--ok"));
+}
+
+/// Nur die Stil-Hinweise: (Zeile, Satz).
+fn stil(b: &[Befund]) -> Vec<(u32, String)> {
+    assert!(b.iter().all(|b| !b.ist_fehler()), "{:#?}", saetze(b));
+    b.iter().filter(|b| b.text.starts_with("Stil:")).map(|b| (b.zeile.unwrap_or(0), b.text.clone())).collect()
+}
+
+/// Farben 2c: Namen in Markup und Skript sind Hinweise mit „Stil:“, nie Fehler.
+#[test]
+fn farbnamen_in_markup_und_skript() {
+    let alt_ok = "Stil: „--ok“ ist ein alter Name. Neu: Klasse b-ok mit --ton.";
+    // Ein Einschub in style="…" mit altem Namen: Hinweis mit Ersatz.
+    assert_eq!(stil(&svelte("<p>x</p>\n<i style=\"color: {aktiv ? 'var(--ok)' : 'var(--linie)'}\"></i>\n")), [(2, alt_ok.to_string())]);
+    // Ein unbekannter Name in einer Zeichenkette des Skripts.
+    let b = stil(&svelte("<script>\n\tconst farbe = 'var(--gibtsnicht)';\n</script>\n"));
+    assert_eq!(b.len(), 1);
+    assert_eq!(b[0].0, 2);
+    assert!(b[0].1.starts_with("Stil: Den Namen „--gibtsnicht“ gibt es nicht."), "{}", b[0].1);
+    // Das Markup setzt eine externe Vorgabe.
+    let b = stil(&svelte("<i style:--extern-x={farbe}></i>\n"));
+    assert_eq!(b.len(), 1);
+    assert!(b[0].1.contains("„--extern-x“ setzt das Markup") && b[0].1.contains("per Klasse wählen"), "{}", b[0].1);
+    // Zusammengesetzte Namen, als Vorlage und als Summe.
+    for code in ["const f = `var(--reihe-${i})`;", "const f = 'var(--' + name + ')';"] {
+        let b = stil(&svelte(&format!("<script>\n\t{code}\n</script>\n")));
+        assert_eq!(b.len(), 1, "{code}");
+        assert!(b[0].1.contains("setzt den Namen zusammen"), "{}", b[0].1);
+    }
+    // fill und stroke, auch im Rückfallwert; style:prop mit einem Ton der Bedeutungen.
+    let b =
+        stil(&svelte("<svg>\n\t<path fill=\"var(--accent)\" stroke=\"var(--linie, var(--danger))\" />\n</svg>\n<i style:color=\"var(--b-ok-soft)\"></i>\n"));
+    let saetze: Vec<&str> = b.iter().map(|(_, s)| s.as_str()).collect();
+    assert_eq!(saetze.len(), 3, "{saetze:#?}");
+    assert_eq!(saetze[0], "Stil: „--accent“ ist ein alter Name. Neu: --grundfarbe.");
+    assert!(saetze[1].starts_with("Stil: Den Namen „--danger“ gibt es nicht."));
+    assert_eq!(saetze[2], "Stil: „--b-ok-soft“ ist ein Ton der Bedeutungen und steht nur in app.css. Nimm stattdessen: Klasse b-ok mit --ton-soft.");
+    // Das Markup setzt einen Namen der Farbordnung.
+    let b = stil(&svelte("<i style:--linie={wert}></i>\n<b style:--b-ok={wert}></b>\n"));
+    assert_eq!(b.len(), 2, "{b:#?}");
+    assert!(b[0].1.contains("„--linie“ gehört zur Farbordnung"), "{}", b[0].1);
+    assert!(b[1].1.ends_with("Nimm stattdessen: Klasse b-ok mit --ton."), "{}", b[1].1);
+    // Wörtliche und eingeschobene Eigenschaft eines Bausteins, je ein Hinweis.
+    for code in ["<Kachel farbe=\"var(--ok)\" />\n", "<Kachel farbe={'var(--ok)'} />\n", "<i class=\"var(--ok)\"></i>\n"] {
+        assert_eq!(stil(&svelte(code)), [(1, alt_ok.to_string())], "{code}");
+    }
+    // Auch in .ts-Dateien; eine externe Vorgabe ohne Deklaration.
+    let b = stil(&scanner::pruefe_datei("projects/t/farben.ts", "export const f = 'var(--muted)';\nexport const g = 'var(--extern-osten)';\n"));
+    assert_eq!(b.len(), 2, "{b:#?}");
+    assert_eq!(b[0], (1, "Stil: „--muted“ ist ein alter Name. Neu: --vordergrund-leise.".to_string()));
+    assert!(b[1].1.contains("„--extern-osten“ ist in dieser Datei nicht im Stil deklariert"), "{}", b[1].1);
+}
+
+/// Farben 2c: neue Namen, Vorsilben und eigene Namen derselben Datei gehen durch.
+#[test]
+fn farbnamen_ohne_fund() {
+    let text = "<script>\n\tconst t = 'var(--ton-soft)';\n\tconst x = 'var(--extern-osten)';\n\tconst r = `var(--reihe-3)`;\n</script>\n\
+                <i style:color=\"var(--ton)\" style:--ton={t}></i>\n\
+                <path fill=\"var(--linie)\" stroke={`var(--eigen)`} />\n\
+                <b style=\"--rand: 1px; width: {`var(--rand)`}\"></b>\n\
+                <u style:width=\"var(--breite)\" style:--breite={breite}></u>\n\
+                <style>\n\ti { --eigen: var(--radius); --extern-osten: var(--reihe-3); /* extern: Quelle */ }\n</style>\n";
+    let b = svelte(text);
+    assert!(b.is_empty(), "{:#?}", saetze(&b));
+    // Ein eigener Name gilt nur in seiner Datei.
+    let b = stil(&svelte("<u style:width=\"var(--breite)\"></u>\n"));
+    assert_eq!(b.len(), 1, "{b:#?}");
+}
+
 #[test]
 fn extern_farbe_mit_herkunft_vor_dem_semikolon() {
     ein_fehler(&svelte("<style>\n\tp {\n\t\t--extern-osten: #b8322a /* extern: X */;\n\t}\n</style>\n"), 3, "Freie Farbe „#b8322a“.");
