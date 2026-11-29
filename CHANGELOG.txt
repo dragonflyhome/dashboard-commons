@@ -18,6 +18,12 @@ Hinzugefügt
 - Die Prüfung der Projektseiten meldet auch Farbnamen in Markup und Skript
   als Hinweis.
 
+Behoben
+- Prüfung der Projektseiten: Sehr große oder tief verschachtelte Dateien
+  bringen die Prüfung nicht mehr zum Absturz und halten sie nicht auf
+  (Obergrenzen für Namen, Verschachtelung, Suche und Zahl der Befunde je
+  Datei).
+
 0.38.0 - 2026-11-29
 -------------------
 

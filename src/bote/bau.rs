@@ -1576,8 +1576,9 @@ pub fn schritte_text(s: &[BauSchritt]) -> String {
     s.iter().map(|s| format!("{} {:.1} s", s.name, s.ms as f64 / 1000.0)).collect::<Vec<_>>().join(", ")
 }
 
-/// Ein Satz zu den Hinweisen der Stil-Prüfung (Etappe 3b): welche Projekte
-/// wie viele haben und wie man sie sieht. `None` ohne Hinweise. Die
+/// Ein Satz zu den Stil-Hinweisen (Etappe 3b; von Stylelint und seit Farben 2c
+/// auch vom Scanner, darum ohne Quelle im Satz): welche Projekte wie viele
+/// haben und wie man sie sieht. `None` ohne Hinweise. Die
 /// Hinweise brechen den Bau nicht; mit `werkzeug::stil::STIL_ALS_FEHLER` sind Stil-Funde Fehler und landen nicht hier.
 pub fn stil_satz(stil: &[crate::inhalt::pruefung::Befund]) -> Option<String> {
     let mut je: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
@@ -1589,7 +1590,7 @@ pub fn stil_satz(stil: &[crate::inhalt::pruefung::Befund]) -> Option<String> {
         return None;
     }
     let liste: Vec<String> = je.iter().map(|(s, n)| format!("{s} ({n})")).collect();
-    Some(format!("Stil-Hinweise von Stylelint: {}. Einzelheiten mit dashboard.exe pruefe <slug>.", liste.join(", ")))
+    Some(format!("Stil-Hinweise: {}. Einzelheiten mit dashboard.exe pruefe <slug>.", liste.join(", ")))
 }
 
 /// So viele Stellen nennt eine Meldung zu Stil-Hinweisen höchstens.
@@ -1801,7 +1802,7 @@ mod tests {
             Befund::hinweis("projects/a/Seite.svelte", Some(1), "x"),
             Befund::hinweis("projects/b/seiten/c.svelte", Some(2), "x"),
         ];
-        assert_eq!(stil_satz(&b).unwrap(), "Stil-Hinweise von Stylelint: a (1), b (2). Einzelheiten mit dashboard.exe pruefe <slug>.");
+        assert_eq!(stil_satz(&b).unwrap(), "Stil-Hinweise: a (1), b (2). Einzelheiten mit dashboard.exe pruefe <slug>.");
     }
 
     #[test]

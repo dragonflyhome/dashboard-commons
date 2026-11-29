@@ -141,6 +141,17 @@ const HOECHSTENS: u64 = seite::TOML_HOECHSTENS;
 const ROLLEN_JS: &str = include_str!("../../web/src/lib/rollen.js");
 const EXTERN: &str = "--extern-";
 const FORM_EXTERN: &str = "--extern-<name>: <wert>; /* extern: <Herkunft> */";
+/// So lang (Bytes) liest der Scanner einen Namen in `var(…)`; ein längerer gilt als zusammengesetzt.
+const NAME_HOECHSTENS: usize = 128;
+
+/// `t` auf höchstens `n` Bytes gekürzt, an einer Zeichengrenze.
+fn hoechstens(t: &str, n: usize) -> &str {
+    let mut n = n.min(t.len());
+    while !t.is_char_boundary(n) {
+        n -= 1;
+    }
+    &t[..n]
+}
 
 /// Die Listen aus web/src/lib/rollen.js, gelesen beim ersten Gebrauch.
 pub struct Rollen {
@@ -155,33 +166,50 @@ pub struct Rollen {
 pub fn rollen() -> &'static Rollen {
     static R: std::sync::OnceLock<Rollen> = std::sync::OnceLock::new();
     R.get_or_init(|| {
-        let alte = js_liste(ROLLEN_JS, "ALTE_NAMEN");
         Rollen {
             farbrollen: js_liste(ROLLEN_JS, "FARBROLLEN"),
             uebrige: js_liste(ROLLEN_JS, "UEBRIGE_NAMEN"),
             vorsilben: js_liste(ROLLEN_JS, "VORSILBEN"),
-            alte: alte.as_chunks::<2>().0.iter().map(|[a, e]| (a.clone(), e.clone())).collect(),
+            // Je innere Liste ein Paar; eine Liste mit anderer Länge fällt weg (der Test prüft, dass es keine gibt).
+            alte: js_gruppen(ROLLEN_JS, "ALTE_NAMEN").into_iter().filter_map(|g| <[String; 2]>::try_from(g).ok()).map(|[a, e]| (a, e)).collect(),
         }
     })
 }
 
 /// Die Zeichenketten der Liste `export const <name> = … ([ … ]);` in ihrer
-/// Reihenfolge, auch aus inneren Listen. Ein kleiner Leser für einfache
-/// Listen aus Zeichenketten, kein JS-Parser.
+/// Reihenfolge, auch aus inneren Listen.
 fn js_liste(quelle: &str, name: &str) -> Vec<String> {
+    js_gruppen(quelle, name).concat()
+}
+
+/// Wie [`js_liste`], aber je innere Liste eine Gruppe (eine Zeichenkette
+/// oben ist eine Gruppe für sich). Ein kleiner Leser für einfache Listen aus
+/// Zeichenketten, kein JS-Parser.
+fn js_gruppen(quelle: &str, name: &str) -> Vec<Vec<String>> {
     let kopf = format!("export const {name} =");
     let Some(p) = quelle.find(&kopf) else { return Vec::new() };
     let rest = &quelle[p + kopf.len()..];
     let Some(auf) = rest.find("([").filter(|&a| !rest[..a].contains(';')) else { return Vec::new() };
-    let mut aus = Vec::new();
+    let mut aus: Vec<Vec<String>> = Vec::new();
     let mut tiefe = 0usize;
     let mut zeichen = rest[auf + 2..].chars();
     while let Some(c) = zeichen.next() {
         match c {
-            '[' => tiefe += 1,
+            '[' => {
+                tiefe += 1;
+                if tiefe == 1 {
+                    aus.push(Vec::new());
+                }
+            }
             ']' if tiefe == 0 => break,
             ']' => tiefe -= 1,
-            '\'' | '"' => aus.push(zeichen.by_ref().take_while(|&d| d != c).collect()),
+            '\'' | '"' => {
+                let t: String = zeichen.by_ref().take_while(|&d| d != c).collect();
+                match aus.last_mut().filter(|_| tiefe > 0) {
+                    Some(g) => g.push(t),
+                    None => aus.push(vec![t]),
+                }
+            }
             _ => {}
         }
     }
@@ -241,6 +269,11 @@ fn eigene_namen(src: &str) -> HashSet<String> {
     let mut markup = klein.clone().into_bytes();
     let mut von = 0;
     while let Some(p) = klein[von..].find("<style").map(|p| p + von) {
+        // Nur ein Stilblock, nicht `<StyleBox>` oder `<style-x>` (wie `element_name`).
+        if !klein[p + 6..].starts_with(|c: char| c.is_ascii_whitespace() || c == '>' || c == '/') {
+            von = p + 1;
+            continue;
+        }
         let auf = klein[p..].find('>').map_or(klein.len(), |q| p + q + 1);
         let zu = klein[auf..].find("</style").map_or(klein.len(), |q| auf + q);
         for name in deklarierte(&src[auf..zu]) {
@@ -296,17 +329,21 @@ fn namen_pruefen(s: &mut Sammler, off: usize, text: &str) {
         if text[..p].chars().next_back().is_some_and(wortzeichen) {
             continue;
         }
-        let rest = text[p + 4..].trim_start();
+        // Höchstens NAME_HOECHSTENS Bytes ansehen: sonst suchte jedes `var(` bis zum Ende (quadratisch).
+        let rest = hoechstens(text[p + 4..].trim_start(), NAME_HOECHSTENS);
         let lang = rest.find(|c: char| c.is_whitespace() || c == ',' || c == ')').unwrap_or(rest.len());
         let name = &rest[..lang];
         if !name.starts_with("--") {
             continue;
         }
-        // Endet das Stück vor dem Namensende, setzt es den Namen zusammen (`var(--${…})`, `'var(--' + x`).
+        // Endet das Stück (oder das Fenster) vor dem Namensende, setzt es den Namen zusammen (`var(--${…})`, `'var(--' + x`).
         if lang == rest.len() || !name.chars().all(wortzeichen) {
             s.hinweis(
                 off + p,
-                format!("Stil: „var({name}…“ setzt den Namen zusammen. Der ganze Name gehört an die Stelle, damit die Prüfung ihn kennt; zur Wahl einer Farbe dient eine Klasse."),
+                format!(
+                    "Stil: „var({}…“ setzt den Namen zusammen. Der ganze Name gehört an die Stelle, damit die Prüfung ihn kennt; zur Wahl einer Farbe dient eine Klasse.",
+                    kurz(name).trim_end_matches('…')
+                ),
             );
             continue;
         }
@@ -331,16 +368,12 @@ fn namen_pruefen(s: &mut Sammler, off: usize, text: &str) {
     }
 }
 
-/// Was das Markup über `style:--name` setzt: nie eine externe Vorgabe, nie
-/// einen Namen der Farbordnung außer `--ton…`.
+/// Was das Markup über `style:--name` setzt: nie einen Namen der Farbordnung
+/// außer `--ton…`. Eine externe Vorgabe dort meldet Stylelint (`externMarkup`,
+/// einmal je Datei); der Scanner nicht, damit sie nicht doppelt erscheint.
 fn gesetzten_namen_pruefen(s: &mut Sammler, pos: usize, name: &str) {
     let r = rollen();
-    if name.starts_with(EXTERN) {
-        s.hinweis(
-            pos,
-            format!("Stil: Die externe Vorgabe „{name}“ setzt das Markup. Dort stünde sie ohne Herkunft: im Stil des Bausteins deklarieren ({FORM_EXTERN}) und im Markup per Klasse wählen."),
-        );
-    } else if r.gehoert_der_ordnung(name) {
+    if !name.starts_with(EXTERN) && r.gehoert_der_ordnung(name) {
         s.hinweis(pos, format!("Stil: „{name}“ gehört zur Farbordnung und wird nur in app.css gesetzt. Nimm stattdessen: {}.", r.ersatz_fuer_ordnung(name)));
     }
 }
@@ -523,9 +556,7 @@ fn pruefe_datei_in(datei: &str, text: &str, wurzel: Option<&Path>) -> Vec<Befund
         svelte_datei(&mut s);
         abschaltungen_pruefen(&mut s);
     } else if datei.ends_with(".ts") {
-        let mut lx = Lexer::neu(text, 0);
-        lx.js(text.len(), false);
-        js_regeln(&mut s, &lx.toks);
+        js_pruefen(&mut s, 0, text.len(), false);
         abschaltungen_pruefen(&mut s);
     } else if datei.ends_with(".md") || datei.ends_with(".toml") {
         links_pruefen(&mut s);
@@ -548,7 +579,14 @@ struct Sammler<'a> {
     /// Die eigenen Namen der Datei (Farben 2c), siehe [`eigene_namen`].
     eigene: HashSet<String>,
     befunde: Vec<Befund>,
+    /// Schon gemeldet (Zeile, Fehler, Satz): gleiche fallen zusammen.
+    gesehen: HashSet<(Option<u32>, bool, String)>,
+    /// Über [`BEFUNDE_HOECHSTENS`] weggelassen; `Some(true)`, wenn ein Fehler darunter war.
+    ausgelassen: Option<bool>,
 }
+
+/// So viele verschiedene Befunde meldet der Scanner je Datei; der Rest wird ein Sammelsatz.
+const BEFUNDE_HOECHSTENS: usize = 200;
 
 /// Slug und Ordner einer Datei `projects/<slug>/a/b/x.svelte`.
 fn slug_und_ordner(datei: &str) -> (String, Vec<String>) {
@@ -564,7 +602,7 @@ impl<'a> Sammler<'a> {
     fn neu(datei: &'a str, src: &'a str) -> Self {
         let zeilen = std::iter::once(0).chain(src.match_indices('\n').map(|(i, _)| i + 1)).collect();
         let (slug, ordner) = slug_und_ordner(datei);
-        Self { datei, src, zeilen, slug, ordner, wurzel: None, eigene: HashSet::new(), befunde: Vec::new() }
+        Self { datei, src, zeilen, slug, ordner, wurzel: None, eigene: HashSet::new(), befunde: Vec::new(), gesehen: HashSet::new(), ausgelassen: None }
     }
 
     /// Ist die Datei das Kopfteil des Projekts (`projects/<slug>/kopf/Ende.svelte`)?
@@ -578,19 +616,39 @@ impl<'a> Sammler<'a> {
 
     fn fehler(&mut self, pos: usize, text: impl Into<String>) {
         let z = self.zeile(pos);
-        self.befunde.push(Befund::fehler(self.datei, Some(z), text));
+        self.melden(Befund::fehler(self.datei, Some(z), text));
     }
 
     fn hinweis(&mut self, pos: usize, text: impl Into<String>) {
         let z = self.zeile(pos);
-        self.befunde.push(Befund::hinweis(self.datei, Some(z), text));
+        self.melden(Befund::hinweis(self.datei, Some(z), text));
     }
 
-    /// Ohne Doppelte (gleiche Zeile, gleicher Satz), nach Zeile sortiert.
+    /// Ohne Doppelte (gleiche Zeile, gleicher Satz) und höchstens
+    /// [`BEFUNDE_HOECHSTENS`]: Bösartiger Inhalt füllt sonst mit je einem Fund den Speicher.
+    fn melden(&mut self, b: Befund) {
+        let schluessel = (b.zeile, b.ist_fehler(), b.text.clone());
+        if self.gesehen.contains(&schluessel) {
+            return;
+        }
+        if self.befunde.len() >= BEFUNDE_HOECHSTENS {
+            self.ausgelassen = Some(self.ausgelassen == Some(true) || b.ist_fehler());
+            return;
+        }
+        self.gesehen.insert(schluessel);
+        self.befunde.push(b);
+    }
+
+    /// Nach Zeile sortiert, zuletzt der Sammelsatz (als Fehler, wenn ein Fehler darunter war).
     fn fertig(self) -> Vec<Befund> {
-        let mut gesehen = HashSet::new();
-        let mut b: Vec<Befund> = self.befunde.into_iter().filter(|b| gesehen.insert((b.zeile, b.ist_fehler(), b.text.clone()))).collect();
+        let mut b = self.befunde;
         b.sort_by_key(|b| b.zeile);
+        if let Some(fehler) = self.ausgelassen {
+            let satz = format!(
+                "Mehr als {BEFUNDE_HOECHSTENS} Befunde in dieser Datei; die weiteren sind ausgelassen. Nach dem Beheben zeigt die nächste Prüfung sie."
+            );
+            b.push(if fehler { Befund::fehler(self.datei, None, satz) } else { Befund::hinweis(self.datei, None, satz) });
+        }
         b
     }
 }
@@ -626,7 +684,14 @@ struct Lexer<'a> {
     b: &'a [u8],
     pos: usize,
     toks: Vec<Tok>,
+    /// Wie tief `${` in Vorlagen gerade verschachtelt ist.
+    vorlagen: usize,
+    /// Wo die Verschachtelung [`VORLAGEN_HOECHSTENS`] übersteigt; ab dort ist der Rest Text.
+    zu_tief: Option<usize>,
 }
+
+/// So tief liest der Zerleger `${` in Vorlagen: Jede Ebene ist ein Aufruf, ohne Grenze liefe der Stapel über.
+const VORLAGEN_HOECHSTENS: usize = 64;
 
 fn ist_namenszeichen(c: u8) -> bool {
     c.is_ascii_alphanumeric() || c == b'_' || c == b'$' || c >= 0x80
@@ -634,7 +699,7 @@ fn ist_namenszeichen(c: u8) -> bool {
 
 impl<'a> Lexer<'a> {
     fn neu(s: &'a str, von: usize) -> Self {
-        Self { s, b: s.as_bytes(), pos: von, toks: Vec::new() }
+        Self { s, b: s.as_bytes(), pos: von, toks: Vec::new(), vorlagen: 0, zu_tief: None }
     }
 
     fn push(&mut self, art: Art, von: usize) {
@@ -717,9 +782,15 @@ impl<'a> Lexer<'a> {
                     return;
                 }
                 b'$' if self.pos + 1 < ende && self.b[self.pos + 1] == b'{' => {
+                    if self.vorlagen >= VORLAGEN_HOECHSTENS {
+                        self.zu_tief.get_or_insert(self.pos);
+                        break;
+                    }
                     self.toks.push(Tok { art: Art::Vorlage, von: teil, bis: self.pos });
                     self.pos += 2;
+                    self.vorlagen += 1;
                     let zu = self.js(ende, true);
+                    self.vorlagen -= 1;
                     self.pos = (zu + 1).min(ende);
                     teil = self.pos;
                 }
@@ -916,7 +987,8 @@ fn js_regeln(s: &mut Sammler, t: &[Tok]) {
                         };
                         if let Some(auf) = auf {
                             let zu = passende_klammer(t, auf);
-                            if t[auf + 1..zu].iter().any(|k| matches!(k.art, Art::Zahl | Art::Text | Art::Vorlage)) {
+                            // Ab der `(` selbst (ein Zeichen): Ist sie das letzte Stück, ist `zu == auf`.
+                            if t[auf..zu].iter().any(|k| matches!(k.art, Art::Zahl | Art::Text | Art::Vorlage)) {
                                 s.fehler(k.von, SATZ_DATE);
                                 i = zu + 1;
                                 continue;
@@ -967,9 +1039,14 @@ fn js_regeln(s: &mut Sammler, t: &[Tok]) {
     }
 }
 
-/// Stelle der `)` zu `(` an `auf` (oder das letzte Stück).
+/// So viele Stücke sucht [`passende_klammer`]; sonst liefe je `new Date(` ohne `)` die Suche bis zum Ende (quadratisch).
+const KLAMMER_FENSTER: usize = 256;
+
+/// Stelle der `)` zu `(` an `auf` (oder das letzte Stück im Fenster).
+// shortcut: Argumente über KLAMMER_FENSTER Stücke sieht die Date-Regel nur bis dahin, aufrüsten, wenn solche Aufrufe echt vorkommen.
 fn passende_klammer(t: &[Tok], auf: usize) -> usize {
     let mut tiefe = 0usize;
+    let t = &t[..t.len().min(auf + KLAMMER_FENSTER)];
     for (j, k) in t.iter().enumerate().skip(auf) {
         match k.art {
             Art::Zeichen(b'(') => tiefe += 1,
@@ -1457,10 +1534,10 @@ fn extern_zeile(dekl: &str, danach: &str) -> bool {
     if !name.strip_prefix("--extern-").is_some_and(|n| !n.is_empty() && n.chars().all(wortzeichen)) {
         return false;
     }
-    let zeile = danach.split('\n').next().unwrap_or("").trim_start_matches([' ', '\t']);
-    let Some(rest) = zeile.strip_prefix("/*") else { return false };
+    // Erst der Kommentar, dann die Zeile: Die Suche nach dem Zeilenende liefe je `;` bis zum Ende (quadratisch).
+    let Some(rest) = danach.trim_start_matches([' ', '\t']).strip_prefix("/*") else { return false };
     let Some((kommentar, _)) = rest.split_once("*/") else { return false };
-    kommentar.trim_start().strip_prefix("extern:").is_some_and(|herkunft| !herkunft.trim().is_empty())
+    !kommentar.contains('\n') && kommentar.trim_start().strip_prefix("extern:").is_some_and(|herkunft| !herkunft.trim().is_empty())
 }
 
 fn css_deklaration(s: &mut Sammler, off: usize, dekl: &str) {
@@ -1547,7 +1624,9 @@ fn zahlen_im_text(text: &str) -> Vec<(usize, String)> {
         while i < b.len() && (b[i].is_ascii_digit() || ((b[i] == b'.' || b[i] == b',') && b.get(i + 1).is_some_and(u8::is_ascii_digit))) {
             i += 1;
         }
-        if termine.iter().any(|&(o, l)| von >= o && von < o + l) {
+        // `termine` ist aufsteigend; der letzte Termin davor genügt (sonst je Zahl alle Termine).
+        let k = termine.partition_point(|&(o, _)| o <= von);
+        if k > 0 && von < termine[k - 1].0 + termine[k - 1].1 {
             continue;
         }
         let davor = text[..von].chars().next_back();
@@ -1598,10 +1677,25 @@ fn element_name(src: &str, von: usize) -> &str {
 /// Ein `{…}` ab `von` (nach der `{`) als JS prüfen; Stelle nach der `}`.
 fn ausdruck(s: &mut Sammler, von: usize) -> usize {
     let n = s.src.len();
-    let mut lx = Lexer::neu(s.src, von);
-    let zu = lx.js(n, true);
-    js_regeln(s, &lx.toks);
+    let zu = js_pruefen(s, von, n, true);
     (zu + 1).min(n)
+}
+
+/// `s.src[von..ende]` zerlegen und mit den JS-Regeln prüfen; Rückgabe wie [`Lexer::js`].
+/// Zu tief verschachtelte Vorlagen sind ein Fehler: Den Rest prüft der Scanner nicht.
+fn js_pruefen(s: &mut Sammler, von: usize, ende: usize, bis_klammer: bool) -> usize {
+    let mut lx = Lexer::neu(s.src, von);
+    let zu = lx.js(ende, bis_klammer);
+    if let Some(p) = lx.zu_tief {
+        s.fehler(
+            p,
+            format!(
+                "Vorlagen-Text ist mit `${{` tiefer als {VORLAGEN_HOECHSTENS} Ebenen verschachtelt. Den Rest prüft der Scanner nicht; bitte flacher schreiben."
+            ),
+        );
+    }
+    js_regeln(s, &lx.toks);
+    zu
 }
 
 fn svelte_datei(s: &mut Sammler) {
@@ -1647,9 +1741,7 @@ fn svelte_datei(s: &mut Sammler) {
                         }
                         if !tag.selbst {
                             let zu = finde_ci(b, i, n, b"</script").unwrap_or(n);
-                            let mut lx = Lexer::neu(src, i);
-                            lx.js(zu, false);
-                            js_regeln(s, &lx.toks);
+                            js_pruefen(s, i, zu, false);
                             i = finde(b, zu, n, b">").map_or(n, |p| p + 1);
                         }
                     }
@@ -1937,15 +2029,20 @@ const EINMALIG: [&str; 5] = ["token", "code", "key", "sig", "password"];
 fn links_pruefen(s: &mut Sammler) {
     let src = s.src;
     let klein = src.to_ascii_lowercase();
+    // Ende der letzten Adresse: Eine Adresse darin (`http://http://…`) ist mit ihr
+    // geprüft; sonst suchte jede bis zum Ende (quadratisch).
+    let mut bis = 0;
     for (p, _) in klein.match_indices("http") {
-        if !(klein[p..].starts_with("http://") || klein[p..].starts_with("https://")) {
+        if p < bis || !(klein[p..].starts_with("http://") || klein[p..].starts_with("https://")) {
             continue;
         }
         let ende = src[p..].find(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>' | ')' | ']' | '`' | '|')).map_or(src.len(), |e| p + e);
+        bis = ende;
         let adresse = &klein[p..ende];
         let Some(q) = adresse.find('?') else { continue };
         let query = adresse[q + 1..].split('#').next().unwrap_or("");
-        for teil in query.split(['&', ';']) {
+        // Mit `?`: auch die Abfrage einer Adresse in der Abfrage (`?weiter=https://x?token=…`).
+        for teil in query.split(['&', ';', '?']) {
             let Some((name, _)) = teil.split_once('=') else { continue };
             if EINMALIG.iter().any(|g| name == *g || name.ends_with(&format!("_{g}")) || name.ends_with(&format!("-{g}"))) {
                 s.hinweis(p, format!("Die Adresse enthält `{name}=`. {SATZ_EINMALIG}"));
@@ -2492,6 +2589,16 @@ pub fn bauliste_text_mit(eintraege: &[(String, PathBuf)], ohne_kopf: &BTreeSet<S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Farben 2c: ALTE_NAMEN besteht nur aus Paaren (alter Name, Ersatz); keins fällt beim Lesen weg.
+    #[test]
+    fn alte_namen_genau_paare() {
+        let gruppen = js_gruppen(ROLLEN_JS, "ALTE_NAMEN");
+        assert!(!gruppen.is_empty());
+        assert!(gruppen.iter().all(|g| g.len() == 2), "{gruppen:?}");
+        assert_eq!(rollen().alte.len(), gruppen.len());
+        assert_eq!(js_gruppen("export const L = ([['a', 'b', 'c'], 'd']);", "L"), [vec!["a", "b", "c"], vec!["d"]]);
+    }
 
     /// Zeitlimit: Das Kind (Node) startet einen Enkel und schläft; danach laufen
     /// beide nicht mehr (Job-Objekt unter Windows, Prozessgruppe sonst). Unter
