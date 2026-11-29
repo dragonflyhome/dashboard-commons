@@ -107,9 +107,27 @@ pub fn ist_dateiname(name: &str) -> bool {
         && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'.')
 }
 
-/// `web/src/lib/vertrag/projekte` im Repo (neben `crates/`).
+/// `web/src/lib/vertrag/projekte` unter `repo`.
+fn projekte_unter(repo: &Path) -> PathBuf {
+    repo.join("web").join("src").join("lib").join("vertrag").join("projekte")
+}
+
+/// Das Code-Repo beim Bauen des SDK (für die Pfade in ts-rs; zum Schreiben nur für Pakete außerhalb des Code-Repos).
+fn repo_beim_bauen() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..")
+}
+
+/// Zum Schreiben: das erste Code-Repo (mit `crates/dashboard-projekt`) über dem
+/// laufenden Paket, aus CARGO_MANIFEST_DIR zur Laufzeit. `env!` hielte den Ort
+/// beim Bauen fest: Teilen sich Arbeitskopien einen Bauordner, nimmt cargo ein
+/// Testprogramm aus einer anderen, vielleicht gelöschten Kopie.
+#[cfg(any(test, feature = "pruefstand"))]
 fn projekte_ordner() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join("web").join("src").join("lib").join("vertrag").join("projekte")
+    let lauf = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_else(|| panic!("CARGO_MANIFEST_DIR fehlt: den Test mit cargo test starten.")));
+    // Außerhalb des Code-Repos (Inhalt) ist der Ort beim Bauen der Pfad, über den das Paket das SDK einbindet.
+    let repo =
+        lauf.ancestors().find(|o| o.join("crates").join("dashboard-projekt").join("Cargo.toml").is_file()).map_or_else(repo_beim_bauen, Path::to_path_buf);
+    projekte_unter(&repo)
 }
 
 /// Ist das ein gültiger Slug (a–z, 0–9, Bindestrich, nicht am Rand)?
@@ -126,7 +144,7 @@ pub fn erzeugen(modul: &dyn Modul) -> Result<BTreeMap<String, String>, Vec<Strin
     if !ist_slug(modul.slug()) {
         return Err(vec![format!("Der Slug „{}“ ist ungültig (a–z, 0–9, Bindestrich).", modul.slug())]);
     }
-    let mut v = Vertrag::neu(projekte_ordner().join(modul.slug()));
+    let mut v = Vertrag::neu(projekte_unter(&repo_beim_bauen()).join(modul.slug()));
     modul.vertrag(&mut v);
     v.dateien()
 }
@@ -190,6 +208,14 @@ pub fn vertrag_pruefen(modul: &dyn Modul) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Der Ort zum Schreiben folgt CARGO_MANIFEST_DIR des Laufs (hier das SDK
+    /// selbst, zwei Ordner unter dem Code-Repo).
+    #[test]
+    fn projekte_ordner_folgt_dem_lauf() {
+        let lauf = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap());
+        assert_eq!(projekte_ordner(), projekte_unter(lauf.parent().unwrap().parent().unwrap()));
+    }
 
     struct Typen(&'static str);
     impl Modul for Typen {

@@ -207,6 +207,28 @@ mod tests {
         assert!(p.kontext().daten("notiz").unwrap().is_none());
     }
 
+    /// `verlangt` nennt bei fehlender Datei den Inhalt des Ordners oder dass er fehlt;
+    /// `projekt_ordner` folgt CARGO_MANIFEST_DIR des Laufs.
+    #[test]
+    fn verlangt_nennt_ordnerinhalt() {
+        let o = std::env::temp_dir().join(format!("dashboard-pruefstand-verlangt-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&o);
+        let satz = |datei: &str| {
+            let panik = std::panic::catch_unwind(|| Pruefstand::verlangt(&o, datei)).expect_err("Panik");
+            panik.downcast_ref::<String>().cloned().unwrap_or_default()
+        };
+        let ohne = satz("daten/plan.toml");
+        std::fs::create_dir_all(o.join("daten")).unwrap();
+        std::fs::write(o.join("daten").join("kennzahlen.toml"), "").unwrap();
+        let leer = satz("daten/plan.toml");
+        std::fs::write(o.join("daten").join("plan.toml"), "").unwrap();
+        Pruefstand::verlangt(&o, "daten/plan.toml");
+        let _ = std::fs::remove_dir_all(&o);
+        assert!(ohne.contains("plan.toml fehlt") && ohne.contains("fehlt oder ist nicht lesbar"), "{ohne}");
+        assert!(leer.contains("enthält: [kennzahlen.toml]"), "{leer}");
+        assert_eq!(Pruefstand::projekt_ordner(), std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap()).join(".."));
+    }
+
     #[test]
     fn hooks_und_tabellen() {
         let p = Pruefstand::neu(&Probe);

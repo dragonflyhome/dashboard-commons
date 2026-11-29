@@ -1102,7 +1102,7 @@ fn svelte_check_ausgabe_lesen() {
 /// web/node_modules, kommt ein Hinweis, und der Test ist damit fertig.
 #[test]
 fn svelte_check_echt() {
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let repo = &dashboard::paket_ordner();
     let start = Instant::now();
     let b = scanner::svelte_check_mit(repo, Some("gibt-es-nicht"), Duration::from_secs(120));
     eprintln!("svelte-check: {:?}, {:#?}", start.elapsed(), saetze(&b));
@@ -1176,7 +1176,7 @@ fn leere_bauliste_wie_rust() {
     let von_rust = r.0.join("rust.ts");
     scanner::bauliste_schreiben(&r.0, &von_rust).unwrap();
     let von_node = r.0.join("lib").join("node.ts");
-    let skript = Path::new(env!("CARGO_MANIFEST_DIR")).join("web").join("scripts").join("projekte-vorbereiten.mjs");
+    let skript = dashboard::paket_ordner().join("web").join("scripts").join("projekte-vorbereiten.mjs");
     let out = node.arg(&skript).arg(&von_node).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert_eq!(std::fs::read_to_string(&von_node).unwrap(), std::fs::read_to_string(&von_rust).unwrap());

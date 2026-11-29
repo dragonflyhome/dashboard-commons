@@ -1956,7 +1956,7 @@ mod tests {
         let projekte = basis.join("projects");
         let _ = std::fs::remove_dir_all(&basis);
         std::fs::create_dir_all(projekte.join("probe")).unwrap();
-        let hier = env!("CARGO_MANIFEST_DIR").replace('\\', "/");
+        let hier = crate::paket_ordner().display().to_string().replace('\\', "/");
         let seite = format!(
             "schema = 3\ntitle = \"Probe\"\nstatus = \"aktiv\"\nsummary = \"Git-Zwischenspeicher\"\n\n\
              [[repos]]\npath = \"{hier}\"\nlabel = \"hier\"\n\n\
@@ -2171,7 +2171,7 @@ mod tests {
         let o = ordner.to_string_lossy().replace('\\', "/");
         let text = format!(
             "schema = 1\nrepo = \"{}\"\nport = 8793\n[pfade]\ndaten = \"{o}/d.redb\"\nsicherung = \"{o}/s\"\nprotokoll = \"{o}/p\"\n[konten]\ninhaber_sid = \"\"\ndienst_sid = \"\"\n[bote]\npipe = \"dashboard-bote-gibt-es-nicht-{}\"\nprogramm = \"{o}/dashboard-bote.exe\"\n",
-            env!("CARGO_MANIFEST_DIR").replace('\\', "/"),
+            crate::paket_ordner().display().to_string().replace('\\', "/"),
             std::process::id()
         );
         let e = crate::dienst::einstellungen::Einstellungen::aus_text(&ordner.join("dienst.toml"), &text).unwrap();

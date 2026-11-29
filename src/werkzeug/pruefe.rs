@@ -591,7 +591,7 @@ mod tests {
     /// stehen als Hinweis unter dem eigenen Ort und ändern den Rückgabewert nicht.
     #[test]
     fn gruene_kopien_mit_eigenem_ort() {
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let repo = crate::paket_ordner();
         if crate::dienst::programme::pfad_von(crate::dienst::programme::Werkzeug::Node).is_none() || !repo.join("web/node_modules/stylelint").is_dir() {
             crate::ueberspringen("Node oder web/node_modules/stylelint fehlt.");
             return;
@@ -757,7 +757,7 @@ mod tests {
         std::fs::write(inhalt.join("data/schwerpunkte.toml"), "[[schwerpunkt]]\nname = \"A\"\nreihenfolge = 1\nprojekte = [\"laeuft\", \"ruhig\"]\n").unwrap();
         std::fs::write(inhalt.join("data/gruppen.toml"), "[[gruppe]]\nslug = \"g\"\ntitel = \"G\"\nteile = [\"laeuft\", \"ruhig\"]\n").unwrap();
         std::fs::write(inhalt.join("docs/entscheidungen/a.toml"), "thema = \"A\"\nprojekte = [\"ruhig\"]\n").unwrap();
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let repo = crate::paket_ordner();
         let a = args(&["--alle", "--ohne-stil"]);
         let zwei = || crate::quellen::Quellen::aus_liste(vec![projekte.clone(), inhalt.join("weitere")]);
         let gut = lauf_in(&projekte, Some(&repo), &a);
@@ -793,7 +793,7 @@ mod tests {
         std::fs::create_dir_all(inhalt.join("data")).unwrap();
         std::fs::write(projekte.join("ruhig/projekt.toml"), "schema = 3\ntitle = \"Ruhig\"\nstatus = \"aktiv\"\nsummary = \"S\"\n").unwrap();
         std::fs::write(inhalt.join("data/schwerpunkte.toml"), "[[schwerpunkt]]\nname = \"A\"\nreihenfolge = 1\nprojekte = [\"ruhig\"]\n").unwrap();
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let repo = crate::paket_ordner();
         let (text, code) = lauf_in(&projekte, Some(&repo), &args(&["--alle", "--ohne-stil"]));
         assert_eq!(code, 0, "{text}");
         assert!(!text.contains("schwerpunkte.toml fehlt"), "{text}");
@@ -835,7 +835,7 @@ mod tests {
         std::fs::write(ordner.join("e.toml"), "thema = \"E\"\npfad = \"C:\\qordner\"\n").unwrap();
         std::fs::write(ordner.join("f.toml"), "thema = \"F\"\n\ngrö\u{df}e = 1\n").unwrap();
         std::fs::write(ordner.join("g.toml"), b"thema = \"\xff\"\n").unwrap();
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let repo = crate::paket_ordner();
         let a = args(&["--alle", "--ohne-stil"]);
         let (text, code) = lauf_in(&projekte, Some(&repo), &a);
         assert_eq!(code, 1, "{text}");
@@ -867,7 +867,7 @@ mod tests {
         std::fs::create_dir_all(extra.join("beispiel-c")).unwrap();
         std::fs::write(extra.join("beispiel-c/projekt.toml"), "schema = 3\ntitle = \"C\"\nstatus = \"aktief\"\n").unwrap();
         let q = crate::quellen::Quellen::aus_liste(vec![beispiel(), extra.clone()]);
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let repo = crate::paket_ordner();
         let (text, code) = lauf_quellen(&q, &repo, &args(&["--alle", "--ohne-stil"]));
         assert_eq!(code, 1, "{text}");
         assert!(text.contains("FEHLER projects/beispiel-c/projekt.toml"), "die zweite Quelle zählt: {text}");
@@ -893,7 +893,7 @@ mod tests {
         let daten = eins.parent().unwrap().join("data");
         std::fs::write(daten.join("schwerpunkte.toml"), "[[schwerpunkt]]\nname = \"A\"\nreihenfolge = 1\nprojekte = [\"umgezogen\"]\n").unwrap();
         std::fs::write(daten.join("gruppen.toml"), "[[gruppe]]\nslug = \"g\"\ntitel = \"G\"\nteile = [\"umgezogen\"]\n").unwrap();
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let repo = crate::paket_ordner();
         let a = args(&["--alle", "--ohne-stil"]);
         // Wie in der Ausgabe: Befund zeigt den Pfad ohne Benutzerordner.
         let unlesbar = Befund::fehler("DASHBOARD_PROJECTS_DIR", None, satz_unlesbar(&ort.join("weg"))).to_string();
@@ -911,7 +911,7 @@ mod tests {
     /// kein Code-Repo, dann zählt das Repo, aus dem gebaut wurde.
     #[test]
     fn code_repo_auch_aus_dem_inhaltsordner() {
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let repo = crate::paket_ordner();
         let inhalt = repo.join("tests").join("beispiel");
         assert_eq!(erstes_repo([inhalt.clone(), repo.join("web"), repo.clone()]), Some(repo));
         assert_eq!(erstes_repo([inhalt]), None);

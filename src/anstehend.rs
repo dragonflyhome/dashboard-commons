@@ -1971,7 +1971,7 @@ zeitzone = \"Australia/Sydney\"
     /// neuen Stand und schlägt fehl; der zweite Lauf ist grün.
     #[test]
     fn vorlagen_neu_aktuell() {
-        let ordner = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/vorlagen");
+        let ordner = crate::paket_ordner().join("tests/vorlagen");
         let mut abweichend = Vec::new();
         for (name, wert) in vorlagen_neu() {
             let pfad = ordner.join(&name);

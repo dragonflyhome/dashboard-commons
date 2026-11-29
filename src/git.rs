@@ -198,8 +198,8 @@ mod tests {
 
     #[tokio::test]
     async fn this_repo_has_a_branch() {
-        let here = env!("CARGO_MANIFEST_DIR");
-        let s = inspect(here, Some("hier"), true).await;
+        let here = crate::paket_ordner().display().to_string();
+        let s = inspect(&here, Some("hier"), true).await;
         assert!(s.error.is_none(), "{:?}", s.error);
         assert!(s.branch.is_some());
         assert!(s.commit_subject.is_none(), "private Repos zeigen keine Texte");
@@ -208,7 +208,7 @@ mod tests {
     /// Die Schalter stehen vor `-C` und dem Unterbefehl, git nimmt sie an.
     #[test]
     fn schalter_vor_dem_unterbefehl() {
-        let c = kommando(Path::new(env!("CARGO_MANIFEST_DIR")), &["status"]).unwrap();
+        let c = kommando(&crate::paket_ordner(), &["status"]).unwrap();
         let args: Vec<String> = c.as_std().get_args().map(|a| a.to_string_lossy().to_string()).collect();
         assert_eq!(&args[..6], SCHALTER);
         assert_eq!(args[6], "-C");
@@ -224,7 +224,7 @@ mod tests {
     /// Ein hängendes git hält höchstens 3 s auf und hinterlässt eine Fehlerzeile.
     #[tokio::test]
     async fn hanging_git_is_cut_off_after_budget() {
-        let haengt = format!("{}/tests/beispiel/haengt", env!("CARGO_MANIFEST_DIR"));
+        let haengt = format!("{}/tests/beispiel/haengt", crate::paket_ordner().display());
         let start = std::time::Instant::now();
         let s = inspect(&haengt, Some("haengt"), false).await;
         let dauer = start.elapsed();

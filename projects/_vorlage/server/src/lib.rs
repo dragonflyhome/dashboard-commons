@@ -136,7 +136,8 @@ mod tests {
     /// Die Vorlage passt zu ihrem eigenen Inhalt: daten/plan.toml liegt bei.
     #[tokio::test]
     async fn vorlage_mit_eigenem_inhalt() {
-        let ordner = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let ordner = Pruefstand::projekt_ordner();
+        Pruefstand::verlangt(&ordner, "daten/plan.toml");
         let (status, v) = Pruefstand::neu(&Vorlage).ordner(&ordner).get("/etappen").await;
         assert_eq!((status, v["etappen"].as_u64()), (StatusCode::OK, Some(3)), "{v}");
     }

@@ -589,11 +589,11 @@ mod tests {
     use std::time::Instant;
 
     fn hier() -> String {
-        env!("CARGO_MANIFEST_DIR").to_string()
+        crate::paket_ordner().display().to_string()
     }
 
     fn haengt() -> String {
-        format!("{}/tests/beispiel/haengt", env!("CARGO_MANIFEST_DIR"))
+        format!("{}/tests/beispiel/haengt", crate::paket_ordner().display())
     }
 
     fn leerer() -> Zwischenspeicher {

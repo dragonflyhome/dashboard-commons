@@ -13,7 +13,7 @@
 //! erfüllt, sagt `dashboard.exe pruefe <slug>` bzw. `cargo test` im ganzen Repo.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use axum::Router;
@@ -180,6 +180,35 @@ impl Pruefstand {
     pub fn datei(self, name: &str, toml: &str) -> Self {
         sperren(&self.anbindung.dateien).insert(name.to_string(), toml.to_string());
         self
+    }
+
+    /// Der Projektordner (über `server/`) des laufenden Tests, aus
+    /// CARGO_MANIFEST_DIR zur Laufzeit, die cargo test setzt. `env!` hielte den
+    /// Ordner beim Bauen fest: Teilen sich Arbeitskopien einen Bauordner, nimmt
+    /// cargo ein Testprogramm aus einer anderen, vielleicht gelöschten Kopie.
+    pub fn projekt_ordner() -> PathBuf {
+        let server = std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_else(|| panic!("CARGO_MANIFEST_DIR fehlt: den Test mit cargo test starten."));
+        PathBuf::from(server).join("..")
+    }
+
+    /// Panik, wenn `datei` (relativ zum Projektordner, mit `/`) fehlt; sie nennt
+    /// den Inhalt des Ordners darüber oder, dass er fehlt.
+    pub fn verlangt(projekt_ordner: &Path, datei: &str) {
+        let pfad = projekt_ordner.join(datei);
+        if pfad.is_file() {
+            return;
+        }
+        let ueber = pfad.parent().unwrap_or(projekt_ordner);
+        let inhalt = match std::fs::read_dir(ueber) {
+            Ok(rd) => {
+                let mut namen: Vec<String> =
+                    rd.map(|e| e.map_or_else(|f| format!("<unlesbar: {f}>"), |e| e.file_name().to_string_lossy().into_owned())).collect();
+                namen.sort();
+                format!("{} enthält: [{}]", ueber.display(), namen.join(", "))
+            }
+            Err(e) => format!("{} fehlt oder ist nicht lesbar: {e}", ueber.display()),
+        };
+        panic!("{} fehlt; {inhalt}", pfad.display());
     }
 
     /// Liest projekt.toml und alle `daten/*.toml` aus einem Projektordner.
