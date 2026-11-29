@@ -525,6 +525,14 @@ mod tests {
         k
     }
 
+    /// `jetzt` minus `d` Tage als JJJJ-MM-TT am Blickort, wie der Server `seit`/`bis` deutet
+    /// (nicht im Versatz des Rechners: am Abend fiele der Tag sonst auf den Folgetag am Blickort).
+    fn tag_am_blickort(state: &AppState, jetzt: &DateTime<FixedOffset>) -> impl Fn(i64) -> String + use<> {
+        let orte = Orte::aus_bestand(&state.inhalt.bestand());
+        let (kennung, jetzt) = (state.blickort(), *jetzt);
+        move |d| orte.tag_von_zeitpunkt(kennung.as_deref(), &verlauf::zeit_text(&(jetzt - Duration::days(d)))).unwrap().format("%Y-%m-%d").to_string()
+    }
+
     /// Ein Zustand mit Daten in jeder Quelle: zwei Starts (vor 2 und vor 100
     /// Tagen, der zweite im Archiv), eine Systemmeldung, eine Meldung eines
     /// Projekts, ein Vorgang, eine Sicherung; dazu die drei Einträge von Hand
@@ -619,6 +627,7 @@ mod tests {
         let res = router(state.clone()).oneshot(req).await.unwrap();
         assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
         assert_eq!(res.headers().get("www-authenticate").and_then(|v| v.to_str().ok()), Some("Negotiate"));
+        let tag = tag_am_blickort(&state, &jetzt);
         let app = router_angemeldet(state);
         let (status, v) = hole(&app, "/api/pc/verlauf/voll").await;
         assert_eq!(status, StatusCode::OK, "{v}");
@@ -628,7 +637,6 @@ mod tests {
         assert!(k.iter().any(|k| k.starts_with("meldung:")) && k.iter().any(|k| k.starts_with("vorgang:")), "{k:?}");
         let (_, kurz) = hole(&app, "/api/pc/verlauf").await;
         assert_eq!(kennungen(&kurz), k, "beide Wege zeigen dasselbe");
-        let tag = |d: i64| (jetzt - Duration::days(d)).format("%Y-%m-%d").to_string();
         let (_, v) = hole(&app, &format!("/api/pc/verlauf/voll?seit={}&bis={}", tag(120), tag(50))).await;
         assert!(!kennungen(&v).contains(&start), "{v}");
         let (status, _) = hole(&app, "/api/pc/verlauf/voll?seit=gestern").await;
@@ -640,10 +648,10 @@ mod tests {
     #[tokio::test]
     async fn verlauf_zeitraum_archiv_und_falsche_angaben() {
         let (state, jetzt) = zustand_mit_daten();
+        let tag = tag_am_blickort(&state, &jetzt);
         let app = router_angemeldet(state);
         let alt = format!("start:{}", verlauf::zeit_text(&(jetzt - Duration::days(100))));
         let neu = format!("start:{}", verlauf::zeit_text(&(jetzt - Duration::days(2))));
-        let tag = |d: i64| (jetzt - Duration::days(d)).format("%Y-%m-%d").to_string();
         let (_, v) = hole(&app, &format!("/api/pc/verlauf?seit={}", tag(120))).await;
         let k = kennungen(&v);
         assert!(k.contains(&alt) && k.contains(&neu), "{k:?}");
