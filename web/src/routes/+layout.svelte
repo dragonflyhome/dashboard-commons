@@ -33,6 +33,7 @@
 		type Vorlage
 	} from '#lib/vorlage.ts';
 	import { zustandBeobachten } from '#lib/zustand.svelte.ts';
+	import { sonneBeobachten } from '#lib/sonne.svelte.ts';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -110,6 +111,8 @@
 		window.addEventListener(GESTALTUNG_EREIGNIS, gestaltung);
 		// Mondphase und Tag/Nacht am <html> (data-mondphase …) für Vorlagen, aus dem Himmel am Blickort.
 		const offZustand = zustandBeobachten();
+		// Thema „Nach der Sonne“: hell zwischen Auf- und Untergang am Blickort.
+		const offSonne = sonneBeobachten();
 		// Kopfleiste, Fassung 2: genau ein Kanal je Seite. Angemeldet der geschützte
 		// (live.svelte.ts), sonst der freie; freikanal.svelte.ts wählt und wechselt.
 		freierKanal.start();
@@ -169,6 +172,7 @@
 		return () => {
 			window.removeEventListener(GESTALTUNG_EREIGNIS, gestaltung);
 			offZustand();
+			offSonne();
 			off();
 			offAbgemeldet();
 			freierKanal.stop();

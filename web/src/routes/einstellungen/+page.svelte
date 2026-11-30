@@ -25,7 +25,15 @@
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { Abschnitt, Absatz, Wahl, type KartenIds, type Option } from '$katalog';
-	import { THEMEN, istThema, themaLesen, themaSetzen, type Thema } from '#lib/thema.ts';
+	import {
+		THEMEN,
+		istThema,
+		sonneGemerkt,
+		themaLesen,
+		themaSetzen,
+		type Seite,
+		type Thema
+	} from '#lib/thema.ts';
 	import {
 		BEWEGUNGEN,
 		bewegungLesen,
@@ -54,6 +62,9 @@
 
 	/** Erklärung auf der Karte „Wie mein PC“. */
 	const WIE_MEIN_PC = 'Folgt deinem PC: hell oder dunkel, wie er gerade eingestellt ist.';
+	/** Erklärung auf der Karte „Nach der Sonne“. */
+	const NACH_DER_SONNE =
+		'Hell von Sonnenaufgang bis Sonnenuntergang an deinem Blickort, sonst dunkel. Ohne Anmeldung wie dein PC.';
 
 	let thema = $state<Thema>('system');
 	/** Was zuletzt angewendet wurde; daraus wird beim Wechsel die vorige Wahl. */
@@ -69,14 +80,19 @@
 	let stimmeDa = $state<boolean | null>(null);
 
 	/** Das Thema, das der Rechner ohne eigene Wahl gerade vorgibt. */
-	const geltend = $derived<Exclude<Thema, 'system'>>(systemDunkel ? 'dunkel' : 'hell');
+	const geltend = $derived<Seite>(systemDunkel ? 'dunkel' : 'hell');
+	/** Was „Nach der Sonne“ gerade zeigt; ohne Himmel wie der PC. */
+	let sonne = $state<Seite | null>(null);
+	const nachSonne = $derived<Seite>(sonne ?? geltend);
 
 	function name(t: Thema): string {
 		return THEMEN.find((x) => x.wert === t)?.text ?? t;
 	}
 
 	/** Hell oder dunkel, wie es gerade gilt: gewählt oder vom PC. Für die Vorschau der Vorlagen und Farbsets. */
-	const jetzt = $derived<Exclude<Thema, 'system'>>(thema === 'system' ? geltend : thema);
+	const jetzt = $derived<Seite>(
+		thema === 'hell' || thema === 'dunkel' ? thema : thema === 'sonne' ? nachSonne : geltend
+	);
 
 	function farbsetName(f: string): string {
 		return FARBSETS.find((x) => x.wert === f)?.text ?? f;
@@ -84,6 +100,7 @@
 
 	onMount(() => {
 		thema = themaLesen();
+		sonne = sonneGemerkt();
 		stand = thema;
 		bewegung = bewegungLesen();
 		vorlage = vorlageLesen();
@@ -219,7 +236,7 @@
 		}}
 	>
 		{#snippet karte(o: Option, ids: KartenIds)}
-			{@const zeigt = o.wert === 'system' ? geltend : o.wert}
+			{@const zeigt = o.wert === 'system' ? geltend : o.wert === 'sonne' ? nachSonne : o.wert}
 			<span class="vorschau" data-thema-vorschau={zeigt}>
 				<span id={ids.name} class="v-name">{o.text}</span>
 				<span class="v-muster" aria-hidden="true">
@@ -236,6 +253,9 @@
 				{#if o.wert === 'system'}
 					<span>{WIE_MEIN_PC}</span>
 					<span class="v-gerade">Gerade: {name(geltend)}</span>
+				{:else if o.wert === 'sonne'}
+					<span>{NACH_DER_SONNE}</span>
+					<span class="v-gerade">Gerade: {name(nachSonne)}</span>
 				{/if}
 			</span>
 		{/snippet}
