@@ -448,6 +448,8 @@ export const BILD_BAUSTEINE: Readonly<Record<string, BildBaustein>> = {
 
 /** Dateien, die zwar etwas zeichnen, aber kein Bild aus Daten sind (mit Grund). */
 export const KEINE_BILDER: Readonly<Record<string, string>> = {
+	'lib/components/Mondbild.svelte':
+		'Mond als Schmuck hinter der Seite (Vorlage Mondnacht), aria-hidden; die Phase nennt der Himmel in der Kopfleiste',
 	'lib/components/StatusDot.svelte': 'Punkt in der Farbe einer Bedeutung, mit Wort als Name',
 	'lib/components/pc/BackupCard.svelte': 'Lampe mit Satz daneben, drei Kopien als Text',
 	'lib/components/Confetti.svelte': 'Schmuck beim Erledigen, ohne Inhalt',

@@ -179,7 +179,6 @@ zeilen = [
   ['lib/katalog/Tabelle.svelte', 'svelte/no-navigation-without-resolve', '1', 'Adresse aus den Daten: https (geprüft mit sichererLink, neuer Tab) oder ein fertiger Pfad dieser App'],
   ['lib/katalog/grund/Menue.svelte', 'svelte/no-navigation-without-resolve', '1', 'href kommt fertig mit resolve()'],
   ['lib/katalog/widgets/Zuletzt.svelte', 'svelte/no-navigation-without-resolve', '1', 'zielHref baut mit resolve()'],
-  ['lib/katalog/zeit/Dichtestreifen.svelte', 'a11y_no_static_element_interactions', '1', 'Zeigen mit Maus oder Finger; die Tastatur bedient den Schieberegler darum herum'],
   ['lib/katalog/zeit/Gantt.svelte', 'svelte/prefer-svelte-reactivity', '1', 'Nur ein Gedächtnis, das Zeichnen hängt nicht daran'],
   ['lib/katalog/zeit/Gantt.svelte', 'a11y_no_noninteractive_tabindex', '1', 'Die Fläche ist als role=application bewusst bedienbar'],
   ['lib/katalog/zeit/Gantt.svelte', 'a11y_no_noninteractive_element_interactions', '1', 'Die Fläche ist als role=application bewusst bedienbar'],

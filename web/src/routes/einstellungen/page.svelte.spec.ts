@@ -128,8 +128,10 @@ describe('Seite Einstellungen: Farben', () => {
 		for (const t of THEMEN) {
 			const feld = within(farben()).getByRole('radio', { name: t.text });
 			expect(feld).toHaveAccessibleName(t.text);
-			// Im Knopf nur span-Elemente, nichts Bedienbares, keine Überschrift.
-			expect(feld.querySelectorAll('*:not(span)')).toHaveLength(0);
+			// Im Knopf nur span-Elemente und der Haken als Symbol (svg, verborgen), nichts Bedienbares, keine Überschrift.
+			expect(feld.querySelectorAll('*:not(span, svg, svg *)')).toHaveLength(0);
+			for (const s of feld.querySelectorAll('svg'))
+				expect(s).toHaveAttribute('aria-hidden', 'true');
 			expect(feld.querySelectorAll('a, button, input, [tabindex]')).toHaveLength(0);
 			expect(feld.querySelector('.v-muster')).toHaveAttribute('aria-hidden', 'true');
 		}
