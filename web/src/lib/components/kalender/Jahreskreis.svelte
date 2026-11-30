@@ -113,11 +113,42 @@
 		if (n < p.h) return 180 + (90 * (n - p.s)) / (p.h - p.s);
 		return 270 + (90 * (n - p.h)) / p.rest;
 	}
+	/** Winkel der Sonnentage nach ihrer Rolle (oben der kürzeste Tag). */
+	const ROLLE: Record<string, number> = {
+		'wende-winter': 0,
+		'gleiche-fruehling': 90,
+		'wende-sommer': 180,
+		'gleiche-herbst': 270
+	};
 	/**
-	 * Fortlaufender Winkel über mehrere Festjahre: im Festjahr des Tags, je Festjahr nach
-	 * `jahr` 360° mehr, je Festjahr davor 360° weniger. Gezeichnet wird modulo 360.
+	 * Mit Regler: die Sonnentage aller Festjahre als Stützpunkte (Tageszahl, fortlaufender
+	 * Winkel), nach der Zeit. Zwischen zwei Stützpunkten liegt ein Tag anteilig, auch über die
+	 * Grenze zweier Festjahre: So gibt es dort weder Lücke noch Überlappung.
+	 */
+	const anker = $derived(
+		nachbarn.length === 0
+			? []
+			: alle.flatMap((j, i) =>
+					stuetzen.get(j) === null
+						? []
+						: j.sonnentage.flatMap((s) => {
+								const w = ROLLE[s.kennung];
+								return w === undefined
+									? []
+									: [{ n: tagZahl(s.datum), w: w + 360 * (i - alle.indexOf(jahr)) }];
+							})
+				)
+	);
+	/**
+	 * Fortlaufender Winkel über mehrere Festjahre: zwischen zwei Sonnentagen anteilig;
+	 * außerhalb im Festjahr des Tags, je Festjahr nach `jahr` 360° mehr, je Festjahr davor
+	 * 360° weniger. Gezeichnet wird modulo 360.
 	 */
 	function g(t: string): number {
+		const n = tagZahl(t);
+		const i = anker.findIndex((a, k) => a.n <= n && n < (anker[k + 1]?.n ?? -Infinity));
+		const [a, b] = [anker[i], anker[i + 1]];
+		if (a !== undefined && b !== undefined) return a.w + ((b.w - a.w) * (n - a.n)) / (b.n - a.n);
 		const j =
 			alle.find((x) => x.zeitraum.anfang <= t && t < x.zeitraum.ende) ??
 			(t < (alle[0]?.zeitraum.anfang ?? '') ? alle[0] : alle.at(-1)) ??
@@ -250,7 +281,10 @@
 		alle.flatMap((j, ji) =>
 			j.monate.flatMap((m) => {
 				const s = stueck(m.zeitraum.anfang, m.zeitraum.ende);
-				return s === null ? [] : [{ m, j, ji, w1: s[0] + 1.2, w2: s[1] - 1.2 }];
+				// Ein Splitter am Rand des Ausschnitts bekommt keinen Bogen (abzüglich der Fugen bliebe er verkehrt).
+				return s === null || s[1] - s[0] <= 2.4
+					? []
+					: [{ m, j, ji, w1: s[0] + 1.2, w2: s[1] - 1.2 }];
 			})
 		)
 	);

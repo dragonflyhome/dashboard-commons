@@ -29,10 +29,27 @@ describe('sonneSeite', () => {
 		expect(sonneSeite(tokio, um('12:00'))).toBe('dunkel');
 	});
 
-	it('ohne Auf- oder Untergang entscheidet die Sonnenhöhe; ohne alles null', () => {
-		expect(sonneSeite(kopf({ aufgang: null, hoehe: 5 }), um('03:00'))).toBe('hell');
-		expect(sonneSeite(kopf({ untergang: null, hoehe: -3 }), um('12:00'))).toBe('dunkel');
-		expect(sonneSeite(kopf({ aufgang: null }), um('12:00'))).toBeNull();
+	it('Untergang nach Mitternacht (hoher Norden): hell vom Aufgang bis über Mitternacht', () => {
+		const nord = kopf({ aufgang: '01:50', untergang: '00:35 (am 22.6.)' });
+		expect(sonneSeite(nord, um('12:00'))).toBe('hell');
+		expect(sonneSeite(nord, um('00:20'))).toBe('hell');
+		expect(sonneSeite(nord, um('01:00'))).toBe('dunkel');
+		// Ein Zonenkürzel hinter der Zeit stört nicht.
+		expect(sonneSeite(kopf({ aufgang: '07:45 CET' }), um('08:00'))).toBe('hell');
+	});
+
+	it('nur Auf- oder nur Untergang: die eine Zeit entscheidet; keiner: die Sonnenhöhe; ohne alles null', () => {
+		expect(sonneSeite(kopf({ untergang: null, aufgang: '02:10' }), um('01:00'))).toBe('dunkel');
+		expect(sonneSeite(kopf({ untergang: null, aufgang: '02:10' }), um('12:00'))).toBe('hell');
+		expect(sonneSeite(kopf({ aufgang: null, untergang: '23:10' }), um('23:30'))).toBe('dunkel');
+		expect(sonneSeite(kopf({ aufgang: null, untergang: null, hoehe: 5 }), um('03:00'))).toBe(
+			'hell'
+		);
+		expect(sonneSeite(kopf({ aufgang: null, untergang: null }), um('12:00'))).toBeNull();
 		expect(sonneSeite(null, um('12:00'))).toBeNull();
+	});
+
+	it('unbekannte Zone: die Uhr des Geräts statt eines Fehlers', () => {
+		expect(() => sonneSeite(kopf({ zone: 'Nirgendwo/Gibtsnicht' }), um('12:00'))).not.toThrow();
 	});
 });

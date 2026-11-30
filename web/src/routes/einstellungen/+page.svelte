@@ -25,15 +25,7 @@
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { Abschnitt, Absatz, Wahl, type KartenIds, type Option } from '$katalog';
-	import {
-		THEMEN,
-		istThema,
-		sonneGemerkt,
-		themaLesen,
-		themaSetzen,
-		type Seite,
-		type Thema
-	} from '#lib/thema.ts';
+	import { THEMEN, istThema, themaLesen, themaSetzen, type Seite, type Thema } from '#lib/thema.ts';
 	import {
 		BEWEGUNGEN,
 		bewegungLesen,
@@ -58,6 +50,7 @@
 		vorlageSetzen,
 		type Vorlage
 	} from '#lib/vorlage.ts';
+	import { sonneJetzt } from '#lib/sonne.svelte.ts';
 	import { seitenTitel } from '#lib/titel.svelte.ts';
 
 	/** Erklärung auf der Karte „Wie mein PC“. */
@@ -81,9 +74,8 @@
 
 	/** Das Thema, das der Rechner ohne eigene Wahl gerade vorgibt. */
 	const geltend = $derived<Seite>(systemDunkel ? 'dunkel' : 'hell');
-	/** Was „Nach der Sonne“ gerade zeigt; ohne Himmel wie der PC. */
-	let sonne = $state<Seite | null>(null);
-	const nachSonne = $derived<Seite>(sonne ?? geltend);
+	/** Was „Nach der Sonne“ gerade zeigt (folgt dem Himmel); ohne Himmel wie der PC. */
+	const nachSonne = $derived<Seite>(sonneJetzt.seite ?? geltend);
 
 	function name(t: Thema): string {
 		return THEMEN.find((x) => x.wert === t)?.text ?? t;
@@ -100,7 +92,6 @@
 
 	onMount(() => {
 		thema = themaLesen();
-		sonne = sonneGemerkt();
 		stand = thema;
 		bewegung = bewegungLesen();
 		vorlage = vorlageLesen();

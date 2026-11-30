@@ -226,9 +226,17 @@
 	// („soweit möglich“); ein Fehler dabei bleibt still, das Festjahr mit dem Tag steht ja.
 	let nachbarn = $state<KalenderJahr[]>([]);
 	let jahrNr = 0;
+	/** Festjahr und Ort, für die die Nachbarn gelten; ein neues Laden desselben Jahrs lädt sie nicht neu. */
+	let nachbarnFuer = '';
 	$effect(() => {
 		const basis = jahr;
 		const [o, f] = [ort, frei];
+		const fuer =
+			basis === null
+				? ''
+				: `${basis.zeitraum.anfang}|${o}|${f === null ? '' : `${String(f.breite)},${String(f.laenge)}`}`;
+		if (fuer === nachbarnFuer) return;
+		nachbarnFuer = fuer;
 		const nr = ++jahrNr;
 		nachbarn = [];
 		if (basis === null) return;
