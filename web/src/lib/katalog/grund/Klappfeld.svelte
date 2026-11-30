@@ -7,7 +7,7 @@
 	 * durch Links und Knöpfe.
 	 *
 	 *   <Klappfeld name="Meldungen" titel="Meldungen">
-	 *     {#snippet knopf()}🔔{/snippet}
+	 *     {#snippet knopf()}<Symbol name="glocke" />{/snippet}
 	 *     {#snippet children(schliessen)}<a href="…" onclick={schliessen}>…</a>{/snippet}
 	 *   </Klappfeld>
 	 *

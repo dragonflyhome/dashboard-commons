@@ -60,6 +60,9 @@ export { default as Menue } from './grund/Menue.svelte';
 export { default as Schublade } from './grund/Schublade.svelte';
 export { default as Klappfeld } from './grund/Klappfeld.svelte';
 export { default as Minilinie } from './Minilinie.svelte';
+// Symbole aus Linien statt Unicode-Zeichen (Glocke, Schloss, Menü, Haken …)
+export { default as Symbol } from './grund/Symbol.svelte';
+export { SYMBOL_NAMEN, type SymbolName } from './grund/symbole.ts';
 export type { KartenIds, MenuePunkt, Option, Spalte, Zeile } from './grund/typen.ts';
 
 // Bilder aus assets/ des eigenen Projekts

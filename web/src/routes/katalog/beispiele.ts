@@ -782,9 +782,11 @@ export const SCHNIPSEL = {
   <Seitenleiste … ongewaehlt={() => (offen = false)} />
 </Schublade>`,
 	klappfeld: `<Klappfeld name="Meldungen: 2 ungelesen" titel="Meldungen">
-  {#snippet knopf()}🔔{/snippet}
+  {#snippet knopf()}<Symbol name="glocke" />{/snippet}
   {#snippet children(schliessen)}<a href={ziel} onclick={schliessen}>Bau rot</a>{/snippet}
 </Klappfeld>`,
+	symbol: `<Symbol name="glocke" />
+<Symbol name="schloss" beschriftung="Gesperrt" />`,
 	minilinie: `<Minilinie werte={cpuLetzteMinute} plaetze={12} bedeutung="ok" />`,
 	reiter: `<Reiter titel={['Plan', 'Stand']}>
   {#snippet children(gewaehlt)}
