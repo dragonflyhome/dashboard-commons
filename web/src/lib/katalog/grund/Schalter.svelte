@@ -62,8 +62,8 @@
 		width: 2.75rem;
 		height: 1.5rem;
 		padding: 0;
-		border: 1px solid var(--muted);
-		border-radius: 999px;
+		border: var(--knopf-rand) solid var(--muted);
+		border-radius: var(--pille-rundung);
 		background: var(--card);
 		cursor: pointer;
 		transition: background 120ms ease;
@@ -82,7 +82,7 @@
 		left: 0.15rem;
 		width: 1.1rem;
 		height: 1.1rem;
-		border-radius: 50%;
+		border-radius: min(50%, var(--pille-rundung));
 		background: var(--muted);
 		transform: translateY(-50%);
 		transition: transform 120ms ease;

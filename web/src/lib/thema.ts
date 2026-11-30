@@ -4,9 +4,9 @@
  * (localStorage, Entscheidung plan-3b.toml, Antwort 2); ohne Wahl folgt das
  * Thema dem System.
  *
- * `data-theme` am <html> trägt die Wahl (ein Wert aus THEMEN), bei System
- * fehlt es. app.css hat dafür je Wert einen Block (hell und dunkel mit den Werten des
- * System-Themas). Beim Laden setzt das kleine Skript in app.html das Attribut,
+ * `data-theme` am <html> trägt die Wahl: `hell` oder `dunkel`, bei System
+ * fehlt es. app.css hat dafür eigene Blöcke mit denselben Werten wie das
+ * System-Thema. Beim Laden setzt das kleine Skript in app.html das Attribut,
  * bevor die Seite zum ersten Mal gezeichnet wird; Schlüssel und Werte müssen
  * dort gleich sein (thema.spec.ts führt das Skript aus und vergleicht).
  *
@@ -23,53 +23,11 @@ export const THEMA_SCHLUESSEL = 'dashboard-thema';
  * andere Wert braucht in app.css seinen Block `:root[data-theme='<wert>'],
  * [data-thema-vorschau='<wert>']` (kontrast.spec.ts verlangt ihn) und muss dem
  * Skript in app.html bekannt sein (thema.svelte.spec.ts führt es je Wert aus).
- *
- * Gestaltungsvorlagen: `schema` sagt, ob ein Wert hell oder dunkel zeichnet
- * (Bedienelemente des Browsers, Farbe der Titelleiste, Vorschau). `ruhig`
- * schaltet für die Vorlage jede Bewegung ab wie „weniger Bewegung“ des
- * Systems (app.css und #lib/bewegung.ts). `hinweis` steht auf der Karte in
- * den Einstellungen. Hintergrund und Bewegung einer Vorlage stehen in app.css
- * unter „Gestaltungsvorlagen“; kontrast.spec.ts misst Text auch auf dem Bild.
  */
 export const THEMEN = [
-	{ wert: 'system', text: 'Wie mein PC', schema: 'system', ruhig: false, hinweis: '' },
-	{ wert: 'hell', text: 'Hell', schema: 'hell', ruhig: false, hinweis: '' },
-	{ wert: 'dunkel', text: 'Dunkel', schema: 'dunkel', ruhig: false, hinweis: '' },
-	{
-		wert: 'warm',
-		text: 'Warm',
-		schema: 'hell',
-		ruhig: false,
-		hinweis: 'Papier und Bernstein, ein Schein, der langsam atmet.'
-	},
-	{
-		wert: 'wiese',
-		text: 'Wiese',
-		schema: 'hell',
-		ruhig: false,
-		hinweis: 'Frisches Grün, unten wiegt sich das Gras.'
-	},
-	{
-		wert: 'daemmerung',
-		text: 'Dämmerung',
-		schema: 'dunkel',
-		ruhig: false,
-		hinweis: 'Abendhimmel in Violett, darüber funkeln Sterne.'
-	},
-	{
-		wert: 'nordlicht',
-		text: 'Nordlicht',
-		schema: 'dunkel',
-		ruhig: false,
-		hinweis: 'Nachtblau, darüber ziehen Lichtbänder.'
-	},
-	{
-		wert: 'kontrast-dunkel',
-		text: 'Klarer Kontrast',
-		schema: 'dunkel',
-		ruhig: true,
-		hinweis: 'Sehr kräftige Farben, Links unterstrichen, ohne Bild und ohne Bewegung.'
-	}
+	{ wert: 'system', text: 'Wie mein PC' },
+	{ wert: 'hell', text: 'Hell' },
+	{ wert: 'dunkel', text: 'Dunkel' }
 ] as const;
 
 export type Thema = (typeof THEMEN)[number]['wert'];
@@ -90,7 +48,7 @@ export function themaLesen(): Thema {
 
 /**
  * Setzt `data-theme` und die Farbe der Titelleiste (theme-color, für die
- * angeheftete Edge-App): bei einer Wahl gilt nur das meta ihres Schemas, bei System
+ * angeheftete Edge-App): bei einer Wahl gilt nur das passende meta, bei System
  * wieder beide nach dem System.
  */
 export function themaAnwenden(t: Thema, doc: Document = document): void {
@@ -105,8 +63,7 @@ export function themaAnwenden(t: Thema, doc: Document = document): void {
 		meta.setAttribute('data-thema', fuer);
 		const system =
 			fuer === 'dunkel' ? '(prefers-color-scheme: dark)' : '(prefers-color-scheme: light)';
-		const schema = THEMEN.find((x) => x.wert === t)?.schema ?? 'system';
-		meta.setAttribute('media', schema === 'system' ? system : schema === fuer ? 'all' : 'not all');
+		meta.setAttribute('media', t === 'system' ? system : t === fuer ? 'all' : 'not all');
 	}
 }
 

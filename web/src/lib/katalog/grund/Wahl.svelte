@@ -110,8 +110,8 @@
 		display: inline-flex;
 		padding: 0.125rem;
 		gap: 0.125rem;
-		border: 1px solid var(--line);
-		border-radius: 999px;
+		border: var(--knopf-rand) solid var(--line);
+		border-radius: var(--pille-rundung);
 		background: var(--card);
 	}
 	.segment {
@@ -119,11 +119,12 @@
 		min-width: 2.75rem;
 		padding: 0 0.9rem;
 		border: 0;
-		border-radius: 999px;
+		border-radius: var(--pille-rundung);
 		background: transparent;
 		color: var(--text);
 		font: inherit;
 		font-size: var(--text-sm);
+		font-weight: var(--knopf-gewicht);
 		cursor: pointer;
 	}
 	.segment:hover {

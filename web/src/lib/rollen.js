@@ -101,7 +101,11 @@ export const UEBRIGE_NAMEN = /** @type {const} */ ([
 	'--regler-griff-rundung',
 	'--symbol-strich',
 	'--symbol-groesse',
-	'--kopf-hoehe'
+	'--kopf-hoehe',
+	'--kopf-flaeche',
+	'--knopf-flaeche',
+	'--knopf-schatten',
+	'--pille-rundung'
 ]);
 
 /**

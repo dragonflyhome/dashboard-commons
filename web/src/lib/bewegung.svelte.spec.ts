@@ -10,7 +10,7 @@ import {
 	istBewegung,
 	wenigBewegung
 } from './bewegung.ts';
-import { THEMEN } from './thema.ts';
+import { VORLAGEN } from './vorlage.ts';
 
 function systemRuhig(ruhig: boolean): void {
 	vi.stubGlobal('matchMedia', (q: string) => ({ matches: ruhig && q.includes('reduce') }));
@@ -19,7 +19,7 @@ function systemRuhig(ruhig: boolean): void {
 afterEach(() => {
 	localStorage.clear();
 	document.documentElement.removeAttribute('data-bewegung');
-	document.documentElement.removeAttribute('data-theme');
+	document.documentElement.removeAttribute('data-vorlage');
 	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
 });
@@ -62,11 +62,9 @@ describe('bewegung.ts', () => {
 		bewegungSetzen('aus');
 		expect(wenigBewegung()).toBe(true);
 		bewegungSetzen('system');
-		const ruhig = THEMEN.filter((t) => t.ruhig).map((t) => t.wert);
-		expect(ruhig).toEqual(['kontrast-dunkel']);
-		for (const t of THEMEN) {
-			document.documentElement.setAttribute('data-theme', t.wert);
-			expect(wenigBewegung()).toBe(t.ruhig);
+		for (const v of VORLAGEN) {
+			document.documentElement.setAttribute('data-vorlage', v.wert);
+			expect(wenigBewegung()).toBe((v.faehigkeiten as readonly string[]).includes('ruhig'));
 		}
 	});
 

@@ -9,7 +9,7 @@
  * Bausteine, die Bewegung im Skript machen (Konfetti, Zähler, Rollen zum
  * Ziel), fragen `wenigBewegung()` statt selbst nach dem System.
  */
-import { THEMEN } from './thema.ts';
+import { VORLAGEN } from './vorlage.ts';
 
 /** Schlüssel im localStorage, derselbe wie im Skript in app.html. */
 export const BEWEGUNG_SCHLUESSEL = 'dashboard-bewegung';
@@ -52,13 +52,14 @@ export function bewegungSetzen(b: Bewegung, doc: Document = document): void {
 
 /**
  * Soll gerade nichts animiert werden? Ja bei „weniger Bewegung“ im System,
- * bei der Wahl „Aus“ und bei einer ruhigen Vorlage (THEMEN, `ruhig`).
+ * bei der Wahl „Aus“ und bei einer ruhigen Vorlage (Fähigkeit `ruhig`).
  */
 export function wenigBewegung(doc: Document = document): boolean {
 	const wurzel = doc.documentElement;
 	if (wurzel.getAttribute('data-bewegung') === 'aus') return true;
-	const thema = wurzel.getAttribute('data-theme');
-	if (THEMEN.some((t) => t.wert === thema && t.ruhig)) return true;
+	const vorlage = wurzel.getAttribute('data-vorlage');
+	const ruhig: readonly string[] = VORLAGEN.find((v) => v.wert === vorlage)?.faehigkeiten ?? [];
+	if (ruhig.includes('ruhig')) return true;
 	// jsdom kennt matchMedia nicht.
 	return (
 		typeof window.matchMedia === 'function' &&

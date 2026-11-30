@@ -7,6 +7,7 @@ import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BEWEGUNG_SCHLUESSEL } from '#lib/bewegung.ts';
 import { THEMA_SCHLUESSEL, THEMEN } from '#lib/thema.ts';
+import { VORLAGEN } from '#lib/vorlage.ts';
 
 vi.mock('$app/paths', () => ({ resolve: (p: string) => p }));
 const { default: Page } = await import('./+page.svelte');
@@ -36,6 +37,9 @@ afterEach(() => {
 	localStorage.clear();
 	document.documentElement.removeAttribute('data-theme');
 	document.documentElement.removeAttribute('data-bewegung');
+	document.documentElement.removeAttribute('data-vorlage');
+	document.documentElement.removeAttribute('data-farbset');
+	document.documentElement.removeAttribute('data-kopf-lage');
 	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
 });
@@ -45,7 +49,7 @@ describe('Seite Einstellungen: Farben', () => {
 		system(false);
 		localStorage.setItem(THEMA_SCHLUESSEL, 'dunkel');
 		render(Page);
-		const gruppe = await screen.findByRole('radiogroup', { name: 'Farben' });
+		const gruppe = await screen.findByRole('radiogroup', { name: 'Hell oder dunkel' });
 		expect(gruppe).toBeInTheDocument();
 		const felder = within(farben()).getAllByRole('radio');
 		expect(felder.map((f) => f.getAttribute('aria-labelledby'))).not.toContain(null);
@@ -167,7 +171,7 @@ describe('Seite Einstellungen: Farben', () => {
 		await within(farben()).findByRole('radio', { name: 'Hell', checked: true });
 
 		await fireEvent.click(within(farben()).getByRole('radio', { name: 'Dunkel' }));
-		expect(zeile).toHaveTextContent('Farben: Dunkel.');
+		expect(zeile).toHaveTextContent('Hell oder dunkel: Dunkel.');
 		const zurueck = screen.getByRole('button', { name: 'Rückgängig' });
 		// Der Knopf steht neben dem Bereich, nicht darin.
 		expect(zeile).not.toContainElement(zurueck);
@@ -176,7 +180,7 @@ describe('Seite Einstellungen: Farben', () => {
 		await fireEvent.click(zurueck);
 		expect(document.documentElement.getAttribute('data-theme')).toBe('hell');
 		expect(localStorage.getItem(THEMA_SCHLUESSEL)).toBe('hell');
-		expect(zeile).toHaveTextContent('Farben: Hell.');
+		expect(zeile).toHaveTextContent('Hell oder dunkel: Hell.');
 		expect(within(farben()).getByRole('radio', { name: 'Hell' })).toHaveAttribute(
 			'aria-checked',
 			'true'
@@ -191,7 +195,7 @@ describe('Seite Einstellungen: Farben', () => {
 		expect(wieder).toHaveFocus();
 		await fireEvent.click(wieder);
 		expect(document.documentElement.getAttribute('data-theme')).toBe('dunkel');
-		expect(zeile).toHaveTextContent('Farben: Dunkel.');
+		expect(zeile).toHaveTextContent('Hell oder dunkel: Dunkel.');
 		expect(screen.getByRole('button', { name: 'Rückgängig' })).toHaveFocus();
 	});
 
@@ -202,7 +206,7 @@ describe('Seite Einstellungen: Farben', () => {
 		await within(farben()).findByRole('radio', { name: 'Dunkel', checked: true });
 		await fireEvent.click(within(farben()).getByRole('radio', { name: 'Wie mein PC' }));
 		expect(localStorage.getItem(THEMA_SCHLUESSEL)).toBeNull();
-		expect(screen.getByRole('status')).toHaveTextContent('Farben: Wie mein PC.');
+		expect(screen.getByRole('status')).toHaveTextContent('Hell oder dunkel: Wie mein PC.');
 		await fireEvent.click(screen.getByRole('button', { name: 'Rückgängig' }));
 		expect(localStorage.getItem(THEMA_SCHLUESSEL)).toBe('dunkel');
 		expect(document.documentElement.getAttribute('data-theme')).toBe('dunkel');
@@ -210,14 +214,22 @@ describe('Seite Einstellungen: Farben', () => {
 });
 
 describe('Seite Einstellungen: Gestaltungsvorlagen und Bewegung', () => {
-	it('jede Vorlage nennt ihren Hinweis als Beschreibung ihrer Karte', () => {
+	it('Vorlage wählen: setzt data-vorlage und ihr Farbset; das Farbset bleibt getrennt wählbar', async () => {
 		system(false);
 		render(Page);
-		for (const t of THEMEN.filter((x) => x.hinweis !== '')) {
-			expect(within(farben()).getByRole('radio', { name: t.text })).toHaveAccessibleDescription(
-				t.hinweis
+		const vorlagen = screen.getByRole('radiogroup', { name: 'Vorlage' });
+		for (const v of VORLAGEN) {
+			expect(within(vorlagen).getByRole('radio', { name: v.text })).toHaveAccessibleDescription(
+				expect.stringContaining(v.hinweis) as string
 			);
 		}
+		await fireEvent.click(within(vorlagen).getByRole('radio', { name: 'Papier' }));
+		expect(document.documentElement.getAttribute('data-vorlage')).toBe('papier');
+		expect(document.documentElement.getAttribute('data-farbset')).toBe('bernstein');
+		const sets = screen.getByRole('radiogroup', { name: 'Farbset' });
+		await fireEvent.click(within(sets).getByRole('radio', { name: 'Polar' }));
+		expect(document.documentElement.getAttribute('data-vorlage')).toBe('papier');
+		expect(document.documentElement.getAttribute('data-farbset')).toBe('polar');
 	});
 
 	it('„Bewegung“: Aus merkt die Wahl und setzt data-bewegung; Wie mein PC löscht beides', async () => {
@@ -259,7 +271,7 @@ describe('Seite Einstellungen: Texte', () => {
 		expect(screen.getByRole('heading', { name: 'Dieses Dashboard' })).toBeInTheDocument();
 		for (const satz of [
 			'Wähle, wie dein Dashboard aussieht. Die Wahl gilt sofort und nur in diesem Browser.',
-			'Bewegung „Aus“ hält Hintergründe und Animationen still, auch wenn dein PC sie erlaubt. „Klarer Kontrast“ ist immer still. Die Schriftgröße kommt von deinem System.',
+			'Bewegung „Aus“ hält Hintergründe und Animationen still, auch wenn dein PC sie erlaubt. Die Vorlage „Klar“ ist immer still. Die Schriftgröße kommt von deinem System.',
 			'Dein Dashboard läuft nur hier auf diesem PC.',
 			'Deine Wahl hier bleibt in diesem Browser und geht nirgendwohin.'
 		]) {
@@ -272,7 +284,7 @@ describe('Seite Einstellungen: Texte', () => {
 
 /** Die Gruppe der Farbwahl (daneben steht die Gruppe „Bewegung“). */
 function farben(): HTMLElement {
-	return screen.getByRole('radiogroup', { name: 'Farben' });
+	return screen.getByRole('radiogroup', { name: 'Hell oder dunkel' });
 }
 
 /** Der Name eines Optionsfelds, wie ihn `aria-labelledby` vorgibt. */

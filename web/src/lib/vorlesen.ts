@@ -1,8 +1,8 @@
 /**
  * Vorlesen (Gestaltungsvorlagen, erster Schritt zur Barrierefreiheit): Ein
  * Knopf liest den markierten Text vor, sonst den Hauptbereich der Seite.
- * Gewählt wird er auf der Seite Einstellungen; die Wahl gilt je Browser
- * (localStorage) wie das Thema.
+ * Gewählt wird er auf der Seite Einstellungen, oder eine Vorlage bringt ihn
+ * mit (Fähigkeit `vorlesen`); die Wahl gilt je Browser (localStorage).
  *
  * Nur Stimmen auf diesem Gerät (`localService`): Stimmen aus dem Netz
  * schicken den Text der Seite an einen fremden Dienst. Gibt es keine deutsche
@@ -14,8 +14,10 @@
 /** Schlüssel im localStorage. */
 export const VORLESEN_SCHLUESSEL = 'dashboard-vorlesen';
 
-/** Ereignis am window, wenn sich die Wahl im selben Tab ändert. */
-export const VORLESEN_EREIGNIS = 'dashboard-vorlesen';
+import { GESTALTUNG_EREIGNIS, vorlageKann } from './vorlage.ts';
+
+/** Ereignis am window, wenn sich die Wahl oder die Vorlage im selben Tab ändert. */
+export const VORLESEN_EREIGNIS = GESTALTUNG_EREIGNIS;
 
 export const VORLESEN = [
 	{ wert: 'aus', text: 'Aus' },
@@ -35,6 +37,11 @@ export function vorlesenLesen(): Vorlesen {
 	} catch {
 		return 'aus';
 	}
+}
+
+/** Soll es den Knopf geben: Wahl „An“ oder eine Vorlage mit Vorlesen. */
+export function vorlesenGilt(): boolean {
+	return vorlesenLesen() === 'an' || vorlageKann('vorlesen');
 }
 
 /** Merkt die Wahl (Aus löscht sie) und sagt es dem Knopf im selben Tab. */

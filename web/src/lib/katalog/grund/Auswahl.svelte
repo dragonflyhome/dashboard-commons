@@ -96,8 +96,8 @@
 		max-width: 100%;
 		min-height: 2.5rem;
 		padding: 0.4rem 0.75rem;
-		border: 1px solid var(--muted);
-		border-radius: 10px;
+		border: var(--knopf-rand) solid var(--muted);
+		border-radius: var(--feld-rundung);
 		background: var(--card);
 		color: var(--text);
 		font: inherit;
@@ -120,7 +120,7 @@
 		overflow-y: auto;
 		padding: 0.25rem;
 		border: 1px solid var(--line);
-		border-radius: 10px;
+		border-radius: var(--feld-rundung);
 		background: var(--card);
 		color: var(--text);
 		box-shadow: var(--shadow-gross);

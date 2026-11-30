@@ -19,7 +19,9 @@ import { describe, expect, it } from 'vitest';
 import type { Bedeutung } from '$vertrag';
 import { BEDEUTUNGEN, klasse } from '#lib/bedeutung.ts';
 import { FARBROLLEN, FARBROLLEN_JE_SCHEMA } from '#lib/rollen.js';
+import { FARBSETS } from '#lib/farbset.ts';
 import { THEMEN as THEMEN_DER_WAHL } from '#lib/thema.ts';
+import { VORLAGEN } from '#lib/vorlage.ts';
 
 type Rgba = [number, number, number, number];
 type Token = Record<string, string>;
@@ -109,6 +111,12 @@ function farbe(wert: string, t: Token): Rgba {
 		const ziel = t[name];
 		if (ziel === undefined) throw new Error(`Token ${name} fehlt`);
 		return farbe(ziel, t);
+	}
+	// Farbsets: light-dark(hell, dunkel), gelesen nach dem Schema des Falls (Schlüssel __schema).
+	const ld = /^light-dark\((.*)\)$/.exec(w);
+	if (ld !== null) {
+		const [hell = '', dunkel = ''] = teile(ld[1] ?? '');
+		return farbe(t.__schema === 'dunkel' ? dunkel : hell, t);
 	}
 	const mix = /^color-mix\(in srgb,(.*)\)$/.exec(w);
 	if (mix !== null) {
@@ -706,95 +714,68 @@ describe('Kontrast: Bedeutungen in Gebrauch', () => {
 });
 
 /**
- * Gestaltungsvorlagen (#lib/thema.ts): Jede Vorlage außer hell und dunkel
- * besteht dieselben Paare wie das Grundthema ihres Schemas, auch die
- * Bedeutungen in Gebrauch, die Reihen (ab 3:1) und das Mondsymbol.
- * Vorlagen „kontrast-…“ verlangen für Text 7:1 statt 4,5:1 (WCAG AAA).
- *
- * Hintergrund: Was app.css einer Vorlage hinter die Seite legt (Regeln
- * `:root[data-theme='<wert>'] body::before/::after`), liegt über
- * --hintergrund. Gemessen wird der Text der Seite gegen jede Farbe darin
- * einzeln und gegen alle übereinander (die hellste bzw. dunkelste Stelle, wo
- * sich Verläufe überlagern); die Vorschaukarte zeigt dasselbe über --flaeche.
+ * Farbsets (#lib/farbset.ts): Jedes Set schreibt seine Werte als
+ * light-dark(hell, dunkel) und wird darum zweimal gemessen, über dem hellen
+ * und über dem dunklen Grundthema (gewählt oder vom System, dieselben Werte).
+ * Es setzt jede Rolle je Schema, jeden Grundton samt Textton und
+ * --schatten-farbe. Für „kontrast“ gilt Text ab 7:1 (WCAG AAA).
  */
-const VORLAGEN = THEMEN_DER_WAHL.filter((t) => !['system', 'hell', 'dunkel'].includes(t.wert));
-const vorlageToken = (wert: string): Token => ({ ...HELL, ...blockVon(wert) });
-const textMindest = (wert: string): number => (wert.startsWith('kontrast-') ? 7 : 4.5);
+const FARBSET_LISTE = FARBSETS.filter((f) => f.wert !== 'standard');
+const farbsetBlock = (wert: string): Token =>
+	token(
+		block(
+			CSS,
+			new RegExp(
+				`^:root\\[data-farbset='${wert}'\\],\\s*\\[data-farbset-vorschau='${wert}'\\]\\s*\\{`,
+				'm'
+			)
+		)
+	);
+const FARBSET_FAELLE: [string, 'hell' | 'dunkel', Token][] = FARBSET_LISTE.flatMap((f) =>
+	(
+		[
+			['hell', HELL],
+			['dunkel', DUNKEL]
+		] as const
+	).map(([schema, grund]): [string, 'hell' | 'dunkel', Token] => [
+		f.wert,
+		schema,
+		{ ...grund, ...farbsetBlock(f.wert), __schema: schema }
+	])
+);
 
-/** Inhalt aller Regeln, die einer Vorlage ein Bild hinter die Seite legen. */
-function grundRegeln(wert: string): string[] {
-	const kopf = new RegExp(`^[^{}]*\\[data-theme='${wert}'\\] body::(?:before|after)[^{]*\\{`, 'gm');
-	return [...CSS.matchAll(kopf)].map((m) => block(CSS.slice(m.index), /^[^{]*\{/));
-}
+describe('Farbsets', () => {
+	const pflicht = [
+		...FARBROLLEN_JE_SCHEMA,
+		...BEDEUTUNGEN.map((b) => `--b-${b}`),
+		'--b-ok-text',
+		'--b-laeuft-text',
+		'--b-wartet-text',
+		'--b-problem-text',
+		'--schatten-farbe'
+	];
 
-/** Farben auf oberster Ebene eines Werts: jedes color-mix(…) und var(--…). */
-function farbenIn(text: string): string[] {
-	const out: string[] = [];
-	const start = /color-mix\(|var\(/g;
-	let m: RegExpExecArray | null;
-	while ((m = start.exec(text)) !== null) {
-		let tiefe = 0;
-		let i = m.index;
-		for (; i < text.length; i++) {
-			if (text[i] === '(') tiefe++;
-			if (text[i] === ')' && --tiefe === 0) break;
-		}
-		out.push(text.slice(m.index, i + 1));
-		start.lastIndex = i + 1;
-	}
-	return out;
-}
-
-function kontrastAuf(t: Token, vorne: string, flaeche: Rgba): number {
-	const oben = ueber(farbe(wert(vorne), t), flaeche);
-	const lo = leuchtdichte(oben);
-	const lu = leuchtdichte(flaeche);
-	return (Math.max(lo, lu) + 0.05) / (Math.min(lo, lu) + 0.05);
-}
-
-describe('Gestaltungsvorlagen', () => {
-	it('es gibt fünf Vorlagen, jede mit Text und Hinweis für die Karte', () => {
-		expect(VORLAGEN.map((v) => v.wert)).toEqual([
-			'warm',
-			'wiese',
-			'daemmerung',
-			'nordlicht',
-			'kontrast-dunkel'
-		]);
-		for (const v of VORLAGEN) expect(v.hinweis.length).toBeGreaterThan(10);
+	it.each(FARBSET_LISTE)('„$wert“: jede Rolle, jeder Grundton, jeder Wert hell und dunkel', (f) => {
+		const t = farbsetBlock(f.wert);
+		expect(pflicht.filter((r) => !(r in t))).toEqual([]);
+		expect(Object.entries(t).filter(([, w]) => !w.startsWith('light-dark('))).toEqual([]);
 	});
 
-	it.each(VORLAGEN)('„$wert“: color-scheme passt zum Schema', (v) => {
-		const kopf = new RegExp(
-			`^:root\\[data-theme='${v.wert}'\\],\\s*\\[data-thema-vorschau='${v.wert}'\\]\\s*\\{\\s*color-scheme: ${v.schema === 'hell' ? 'light' : 'dark'};`,
-			'm'
-		);
-		expect(CSS).toMatch(kopf);
-	});
-
-	it.each(VORLAGEN)('„$wert“: Text erreicht den Mindestwert der Vorlage', (v) => {
-		const t = vorlageToken(v.wert);
-		const zu = PAARE.filter(([, , m]) => m === 4.5)
-			.map(([vorne, flaeche]) => ({
-				paar: `${vorne} auf ${flaeche}`,
-				k: Number(kontrast(t, vorne, flaeche).toFixed(2))
-			}))
-			.filter((z) => z.k < textMindest(v.wert));
+	it.each(FARBSET_FAELLE)('„%s“ %s: alle Paare erreichen ihren Mindestwert', (wert, _s, t) => {
+		const zu = PAARE.map(([vorne, flaeche, mindest]) => ({
+			paar: `${vorne} auf ${flaeche}`,
+			k: Number(kontrast(t, vorne, flaeche).toFixed(2)),
+			// Der Zähler auf Gelb bleibt bei 4,5:1: ein Ton, der auf Weiß 3:1 hat, trägt keinen dunklen Text mit 7:1.
+			mindest: wert === 'kontrast' && mindest === 4.5 && vorne !== '--on-warn' ? 7 : mindest
+		})).filter((z) => z.k < z.mindest);
 		expect(zu).toEqual([]);
 	});
 
-	it.each(VORLAGEN)('„$wert“: Bedeutungen in Gebrauch', (v) => {
-		const zeilen = inGebrauch(vorlageToken(v.wert));
-		if (process.env.KONTRAST_ZEIGEN) {
-			console.log(`${v.wert} (in Gebrauch)`);
-			console.table(zeilen);
-		}
-		expect(zeilen.length).toBeGreaterThanOrEqual(80);
-		expect(zeilen.filter((z) => z.kontrast < z.mindest)).toEqual([]);
+	it.each(FARBSET_FAELLE)('„%s“ %s: Bedeutungen in Gebrauch', (_w, _s, t) => {
+		expect(inGebrauch(t).filter((z) => z.kontrast < z.mindest)).toEqual([]);
 	});
 
-	it.each(VORLAGEN)('„$wert“: Reihen und wartet auf Seite und Karte', (v) => {
-		const t = vorlageToken(v.wert);
+	it.each(FARBSET_FAELLE)('„%s“ %s: Reihen und wartet ab Mindestwert', (_w, _s, t) => {
 		const zu = OFFEN.map(([vorne, flaeche, mindest]) => ({
 			paar: `${vorne} auf ${flaeche}`,
 			k: Number(kontrast(t, vorne, flaeche).toFixed(2)),
@@ -803,64 +784,13 @@ describe('Gestaltungsvorlagen', () => {
 		expect(zu).toEqual([]);
 	});
 
-	it.each(VORLAGEN)('„$wert“: Mondsymbol, Licht heller als Schatten, über 3:1', (v) => {
-		const t = vorlageToken(v.wert);
-		const mond = quelle('lib', 'components', 'kalender', 'Mond.svelte');
-		const fuellung = (klasse: string): string => {
-			const m = new RegExp(
-				`\\.${klasse}\\s*\\{[^}]*fill:\\s*light-dark\\(var\\((--[\\w-]+)\\),\\s*var\\((--[\\w-]+)\\)\\)`
-			).exec(mond);
-			const name = m?.[v.schema === 'hell' ? 1 : 2];
-			if (name === undefined) throw new Error(`.${klasse} ohne fill: light-dark(var(…), var(…))`);
-			return name;
-		};
-		const licht = fuellung('hell');
-		const schatten = fuellung('dunkel');
-		expect(leuchtdichte(farbe(wert(licht), t))).toBeGreaterThan(
-			leuchtdichte(farbe(wert(schatten), t))
-		);
-		expect(kontrast(t, licht, schatten)).toBeGreaterThanOrEqual(3);
+	it('light-dark wird je Schema gelesen', () => {
+		const t: Token = { '--x': 'light-dark(#ffffff, #000000)' };
+		expect(farbe('var(--x)', { ...t, __schema: 'hell' })).toEqual([1, 1, 1, 1]);
+		expect(farbe('var(--x)', { ...t, __schema: 'dunkel' })).toEqual([0, 0, 0, 1]);
 	});
 
-	it.each(VORLAGEN.filter((v) => !v.ruhig))('„$wert“: hat ein Bild hinter der Seite', (v) => {
-		expect(farbenIn(grundRegeln(v.wert).join(' ')).length).toBeGreaterThan(0);
-	});
-
-	it.each(VORLAGEN.filter((v) => v.ruhig))('„$wert“: ruhig, also ohne Bild', (v) => {
-		expect(grundRegeln(v.wert)).toEqual([]);
-	});
-
-	it.each(VORLAGEN)('„$wert“: Text auf jeder Stelle des Bildes', (v) => {
-		const t = vorlageToken(v.wert);
-		const lagen = farbenIn(grundRegeln(v.wert).join(' ')).map((f) => farbe(f, t));
-		const zu: string[] = [];
-		for (const [wo, grund] of [
-			['Seite', '--hintergrund'],
-			['Vorschau', '--flaeche']
-		] as const) {
-			const unten = farbe(wert(grund), t);
-			const alle = lagen.reduce((u, l) => ueber(l, u), unten);
-			const stellen = [unten, alle, ...lagen.map((l) => ueber(l, unten))];
-			for (const [vorne, mindest] of [
-				['--vordergrund', textMindest(v.wert)],
-				['--vordergrund-leise', textMindest(v.wert)],
-				['--grundfarbe', 4.5],
-				['--fokus', 3]
-			] as const) {
-				const k = Math.min(...stellen.map((s) => kontrastAuf(t, vorne, s)));
-				if (k < mindest) zu.push(`${wo}: ${vorne} ${k.toFixed(2)} < ${String(mindest)}`);
-			}
-		}
-		expect(zu).toEqual([]);
-	});
-
-	it('farbenIn findet verschachtelte Mischungen als eine Farbe', () => {
-		expect(
-			farbenIn('linear-gradient(color-mix(in srgb, var(--a) 10%, transparent), transparent 40%)')
-		).toEqual(['color-mix(in srgb, var(--a) 10%, transparent)']);
-	});
-
-	it('Bewegung aus und ruhige Vorlagen lösen dieselbe Regel aus wie das System', () => {
+	it('Bewegung aus und die ruhige Vorlage lösen dieselbe Regel aus wie das System', () => {
 		const regel = block(CSS, /^:root\[data-bewegung='aus'\] \*,[^{]*\{/m);
 		const imSystem = block(
 			block(CSS, /@media \(prefers-reduced-motion: reduce\)\s*\{/),
@@ -868,9 +798,11 @@ describe('Gestaltungsvorlagen', () => {
 		);
 		expect(regel.replace(/\s+/g, ' ')).toBe(imSystem.replace(/\s+/g, ' '));
 		const kopf = /^(:root\[data-bewegung='aus'\] \*,[^{]*)\{/m.exec(CSS)?.[1] ?? '';
-		for (const v of VORLAGEN.filter((x) => x.ruhig)) {
+		const ruhige = VORLAGEN.filter((v) => (v.faehigkeiten as readonly string[]).includes('ruhig'));
+		expect(ruhige.length).toBeGreaterThan(0);
+		for (const v of ruhige) {
 			for (const teil of ['*', '*::before', '*::after']) {
-				expect(kopf).toContain(`:root[data-theme='${v.wert}'] ${teil}`);
+				expect(kopf).toContain(`:root[data-vorlage='${v.wert}'] ${teil}`);
 			}
 		}
 	});

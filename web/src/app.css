@@ -180,6 +180,24 @@
 	--text-grafik-klein: 12px;
 
 	--radius: 14px;
+	/* Gestaltungsvorlagen: Form der Bedienelemente (#lib/vorlage.ts). Das ist
+	   der Standard; ein Block [data-vorlage] setzt sie neu, nie eine Farbe. */
+	--schatten-farbe: #101828;
+	--knopf-rundung: 10px;
+	--knopf-rand: 1px;
+	--knopf-hoehe: auto;
+	--knopf-gewicht: 400;
+	--knopf-flaeche: var(--flaeche);
+	--knopf-schatten: none;
+	--feld-rundung: 10px;
+	--pille-rundung: 999px;
+	--regler-spur-hoehe: 0.375rem;
+	--regler-griff-groesse: 1.25rem;
+	--regler-griff-rundung: 999px;
+	--symbol-strich: 2;
+	--symbol-groesse: 1.25em;
+	--kopf-hoehe: 4rem;
+	--kopf-flaeche: color-mix(in srgb, var(--flaeche) 85%, transparent);
 }
 
 /* Etappe 3b, Wahl „Farben“ (Wie mein PC, Hell, Dunkel; #lib/thema.ts, seit S2
@@ -251,135 +269,131 @@
 	--shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 10px 30px -18px rgb(0 0 0 / 0.8);
 }
 
-/* Gestaltungsvorlagen (#lib/thema.ts, THEMEN): je Vorlage alle Rollen je
-   Schema, wie der dunkle Block; kontrast.spec.ts misst jede Vorlage, „Klarer
-   Kontrast“ für Text ab 7:1. Hintergrund und Bewegung der Vorlagen stehen
-   weiter unten unter „Gestaltungsvorlagen“, nur mit var() und color-mix. */
-/* Warm: Papier und Bernstein. */
-:root[data-theme='warm'],
-[data-thema-vorschau='warm'] {
-	color-scheme: light;
-	--hintergrund: #faf6ee;
-	--flaeche: #fffcf7;
-	--vordergrund: #2b2118;
-	--vordergrund-leise: #66553f;
-	--linie: #e6d9c4;
-	--grundfarbe: #873f0f;
-	--grundfarbe-soft: #fbefe3;
-	--auf-grundfarbe: #ffffff;
-	--grundfarbe-text: #7a370a;
-	--b-ok: #2f7d3a;
-	--b-laeuft: #1f7a8c;
-	--b-wartet: #c27410;
-	--b-problem: #c0392b;
-	--b-info: #2f5fb3;
-	--b-neutral: #7f6f5c;
-	--b-ok-text: #22612b;
-	--b-laeuft-text: #165f6d;
-	--b-wartet-text: #8f4f00;
-	--b-problem-text: #a12d21;
-	--shadow: 0 1px 2px rgb(60 40 20 / 0.08), 0 8px 24px -16px rgb(60 40 20 / 0.3);
+/* Farbsets (#lib/farbset.ts): nur Farbe, von jeder Vorlage nutzbar. Je Wert
+   light-dark(hell, dunkel); welche Seite gilt, sagt das color-scheme, das die
+   Wahl Hell/Dunkel oder das System setzt. Die abgeleiteten Werte (--…-soft,
+   Verweise) rechnet :root bzw. die Vorschau ([data-thema-vorschau]) mit diesen
+   Grundfarben. kontrast.spec.ts misst jedes Set hell und dunkel; „Kontrast“
+   für Text ab 7:1. Die Blöcke stehen nach den Themen, damit sie gewinnen. */
+/* Bernstein: Papier und Bernstein, dunkel wie Holz am Abend. */
+:root[data-farbset='bernstein'],
+[data-farbset-vorschau='bernstein'] {
+	--hintergrund: light-dark(#faf6ee, #1c1510);
+	--flaeche: light-dark(#fffcf7, #261d16);
+	--vordergrund: light-dark(#2b2118, #f5ebdf);
+	--vordergrund-leise: light-dark(#66553f, #c9b49c);
+	--linie: light-dark(#e6d9c4, #3d3026);
+	--grundfarbe: light-dark(#873f0f, #f0a35e);
+	--grundfarbe-soft: light-dark(#fbefe3, #3a2618);
+	--auf-grundfarbe: light-dark(#ffffff, #1c1510);
+	--grundfarbe-text: light-dark(#7a370a, #f0a35e);
+	--b-ok: light-dark(#2f7d3a, #6fcf86);
+	--b-laeuft: light-dark(#1f7a8c, #5ec8d8);
+	--b-wartet: light-dark(#c27410, #f5c04a);
+	--b-problem: light-dark(#c0392b, #ff8a7a);
+	--b-info: light-dark(#2f5fb3, #8fb0ff);
+	--b-neutral: light-dark(#7f6f5c, #8c7c6a);
+	--b-ok-text: light-dark(#22612b, #6fcf86);
+	--b-laeuft-text: light-dark(#165f6d, #5ec8d8);
+	--b-wartet-text: light-dark(#8f4f00, #f5c04a);
+	--b-problem-text: light-dark(#a12d21, #ff9a8c);
+	--schatten-farbe: light-dark(#3c2814, #000000);
 }
-/* Wiese: frisches Grün, Himmel oben, Gras unten. */
-:root[data-theme='wiese'],
-[data-thema-vorschau='wiese'] {
-	color-scheme: light;
-	--hintergrund: #f3f8ef;
-	--flaeche: #fbfdf9;
-	--vordergrund: #1d2a1c;
-	--vordergrund-leise: #44543f;
-	--linie: #d3e2cc;
-	--grundfarbe: #24603a;
-	--grundfarbe-soft: #e6f2e4;
-	--auf-grundfarbe: #ffffff;
-	--grundfarbe-text: #1f5532;
-	--b-ok: #2c8346;
-	--b-laeuft: #1b7c8e;
-	--b-wartet: #be7a0a;
-	--b-problem: #c23a2c;
-	--b-info: #3a62b8;
-	--b-neutral: #6f7c6b;
-	--b-ok-text: #1f6a33;
-	--b-laeuft-text: #146574;
-	--b-wartet-text: #8c5300;
-	--b-problem-text: #a5301f;
-	--shadow: 0 1px 2px rgb(20 50 20 / 0.08), 0 8px 24px -16px rgb(20 50 20 / 0.3);
+/* Wald: frisches Grün, dunkel wie Moos. */
+:root[data-farbset='wald'],
+[data-farbset-vorschau='wald'] {
+	--hintergrund: light-dark(#f3f8ef, #0f1a12);
+	--flaeche: light-dark(#fbfdf9, #16241a);
+	--vordergrund: light-dark(#1d2a1c, #e3f1e3);
+	--vordergrund-leise: light-dark(#44543f, #a8c3a8);
+	--linie: light-dark(#d3e2cc, #26392b);
+	--grundfarbe: light-dark(#24603a, #7fd69a);
+	--grundfarbe-soft: light-dark(#e6f2e4, #1d3a26);
+	--auf-grundfarbe: light-dark(#ffffff, #0f1a12);
+	--grundfarbe-text: light-dark(#1f5532, #7fd69a);
+	--b-ok: light-dark(#2c8346, #5ee08a);
+	--b-laeuft: light-dark(#1b7c8e, #5cc8e0);
+	--b-wartet: light-dark(#be7a0a, #f2c94c);
+	--b-problem: light-dark(#c23a2c, #ff8a80);
+	--b-info: light-dark(#3a62b8, #93b4ff);
+	--b-neutral: light-dark(#6f7c6b, #7f9483);
+	--b-ok-text: light-dark(#1f6a33, #5ee08a);
+	--b-laeuft-text: light-dark(#146574, #5cc8e0);
+	--b-wartet-text: light-dark(#8c5300, #f2c94c);
+	--b-problem-text: light-dark(#a5301f, #ff9a90);
+	--schatten-farbe: light-dark(#14321a, #000000);
 }
-/* Dämmerung: Abendhimmel in Violett, Pfirsich am Horizont. */
-:root[data-theme='daemmerung'],
-[data-thema-vorschau='daemmerung'] {
-	color-scheme: dark;
-	--hintergrund: #1b1530;
-	--flaeche: #1f1834;
-	--vordergrund: #f3ecff;
-	--vordergrund-leise: #c8bce4;
-	--linie: #3a2f5c;
-	--grundfarbe: #ffb38a;
-	--grundfarbe-soft: #3d2a45;
-	--auf-grundfarbe: #1b1530;
-	--grundfarbe-text: #ffb38a;
-	--b-ok: #5ee0a0;
-	--b-laeuft: #6ad7f0;
-	--b-wartet: #ffd166;
-	--b-problem: #ff7a8a;
-	--b-info: #b39cff;
-	--b-neutral: #8a7fa8;
-	--b-ok-text: #5ee0a0;
-	--b-laeuft-text: #6ad7f0;
-	--b-wartet-text: #ffd166;
-	--b-problem-text: #ff8a98;
-	--shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 10px 30px -18px rgb(0 0 0 / 0.8);
+/* Abendrot: Violett und Pfirsich, hell wie Morgendunst. */
+:root[data-farbset='abendrot'],
+[data-farbset-vorschau='abendrot'] {
+	--hintergrund: light-dark(#f6f2fb, #1b1530);
+	--flaeche: light-dark(#ffffff, #1f1834);
+	--vordergrund: light-dark(#251a3a, #f3ecff);
+	--vordergrund-leise: light-dark(#5f5277, #c8bce4);
+	--linie: light-dark(#e3dcef, #3a2f5c);
+	--grundfarbe: light-dark(#a0432a, #ffb38a);
+	--grundfarbe-soft: light-dark(#fbefea, #3d2a45);
+	--auf-grundfarbe: light-dark(#ffffff, #1b1530);
+	--grundfarbe-text: light-dark(#8e3a24, #ffb38a);
+	--b-ok: light-dark(#2c7d4a, #5ee0a0);
+	--b-laeuft: light-dark(#19788c, #6ad7f0);
+	--b-wartet: light-dark(#c27410, #ffd166);
+	--b-problem: light-dark(#c0392b, #ff7a8a);
+	--b-info: light-dark(#5a4bb5, #b39cff);
+	--b-neutral: light-dark(#7a7090, #8a7fa8);
+	--b-ok-text: light-dark(#1f6a3a, #5ee0a0);
+	--b-laeuft-text: light-dark(#13606f, #6ad7f0);
+	--b-wartet-text: light-dark(#8c5300, #ffd166);
+	--b-problem-text: light-dark(#a12d21, #ff8a98);
+	--schatten-farbe: light-dark(#251a3a, #000000);
 }
-/* Nordlicht: Nachtblau mit Lichtbändern in Türkis, Grün und Violett. */
-:root[data-theme='nordlicht'],
-[data-thema-vorschau='nordlicht'] {
-	color-scheme: dark;
-	--hintergrund: #07131c;
-	--flaeche: #0e1f2b;
-	--vordergrund: #e4f4f1;
-	--vordergrund-leise: #bad4ce;
-	--linie: #1d3542;
-	--grundfarbe: #5eead4;
-	--grundfarbe-soft: #123a3a;
-	--auf-grundfarbe: #07131c;
-	--grundfarbe-text: #5eead4;
-	--b-ok: #4ade80;
-	--b-laeuft: #38bdf8;
-	--b-wartet: #facc15;
-	--b-problem: #fb7185;
-	--b-info: #a78bfa;
-	--b-neutral: #6f8c94;
-	--b-ok-text: #4ade80;
-	--b-laeuft-text: #38bdf8;
-	--b-wartet-text: #facc15;
-	--b-problem-text: #fd8a9c;
-	--shadow: 0 1px 2px rgb(0 0 0 / 0.5), 0 10px 30px -18px rgb(0 0 0 / 0.9);
+/* Polar: Eisblau und Türkis, dunkel wie die Polarnacht. */
+:root[data-farbset='polar'],
+[data-farbset-vorschau='polar'] {
+	--hintergrund: light-dark(#eef6f7, #07131c);
+	--flaeche: light-dark(#fbfefe, #0e1f2b);
+	--vordergrund: light-dark(#0f2a30, #e4f4f1);
+	--vordergrund-leise: light-dark(#46636a, #bad4ce);
+	--linie: light-dark(#d2e3e6, #1d3542);
+	--grundfarbe: light-dark(#0f766e, #5eead4);
+	--grundfarbe-soft: light-dark(#e3f5f3, #123a3a);
+	--auf-grundfarbe: light-dark(#ffffff, #07131c);
+	--grundfarbe-text: light-dark(#0d6660, #5eead4);
+	--b-ok: light-dark(#1f7a45, #4ade80);
+	--b-laeuft: light-dark(#0e6f8f, #38bdf8);
+	--b-wartet: light-dark(#be7a0a, #facc15);
+	--b-problem: light-dark(#c03548, #fb7185);
+	--b-info: light-dark(#6247b8, #a78bfa);
+	--b-neutral: light-dark(#6b8188, #6f8c94);
+	--b-ok-text: light-dark(#18653a, #4ade80);
+	--b-laeuft-text: light-dark(#0b5c77, #38bdf8);
+	--b-wartet-text: light-dark(#8c5300, #facc15);
+	--b-problem-text: light-dark(#a52a3c, #fd8a9c);
+	--schatten-farbe: light-dark(#0f2a30, #000000);
 }
-/* Klarer Kontrast: Schwarz, Weiß und kräftiges Gelb; Text ab 7:1, Ränder
-   sichtbar, kein Bild, keine Bewegung (THEMEN: ruhig). */
-:root[data-theme='kontrast-dunkel'],
-[data-thema-vorschau='kontrast-dunkel'] {
-	color-scheme: dark;
-	--hintergrund: #000000;
-	--flaeche: #0a0a0a;
-	--vordergrund: #ffffff;
-	--vordergrund-leise: #e0e0e0;
-	--linie: #808080;
-	--grundfarbe: #ffe14d;
-	--grundfarbe-soft: #2e2a00;
-	--auf-grundfarbe: #000000;
-	--grundfarbe-text: #ffe14d;
-	--b-ok: #4dff88;
-	--b-laeuft: #4de1ff;
-	--b-wartet: #ffb84d;
-	--b-problem: #ff6b6b;
-	--b-info: #9db8ff;
-	--b-neutral: #b0b0b0;
-	--b-ok-text: #6dffa0;
-	--b-laeuft-text: #6de8ff;
-	--b-wartet-text: #ffc56b;
-	--b-problem-text: #ff8c8c;
-	--shadow: 0 0 0 1px #808080;
+/* Kontrast: Schwarz auf Weiß oder Weiß und Gelb auf Schwarz; Text ab 7:1. */
+:root[data-farbset='kontrast'],
+[data-farbset-vorschau='kontrast'] {
+	--hintergrund: light-dark(#ffffff, #000000);
+	--flaeche: light-dark(#ffffff, #0a0a0a);
+	--vordergrund: light-dark(#000000, #ffffff);
+	--vordergrund-leise: light-dark(#262626, #e0e0e0);
+	--linie: light-dark(#6b6b6b, #808080);
+	--grundfarbe: light-dark(#0033cc, #ffe14d);
+	--grundfarbe-soft: light-dark(#e6ecff, #2e2a00);
+	--auf-grundfarbe: light-dark(#ffffff, #000000);
+	--grundfarbe-text: light-dark(#0033cc, #ffe14d);
+	--b-ok: light-dark(#00702f, #4dff88);
+	--b-laeuft: light-dark(#006478, #4de1ff);
+	--b-wartet: light-dark(#c46b06, #ffb84d);
+	--b-problem: light-dark(#b00020, #ff6b6b);
+	--b-info: light-dark(#3d2db3, #9db8ff);
+	--b-neutral: light-dark(#595959, #b0b0b0);
+	--b-ok-text: light-dark(#00561f, #6dffa0);
+	--b-laeuft-text: light-dark(#004c5c, #6de8ff);
+	--b-wartet-text: light-dark(#6b3a00, #ffc56b);
+	--b-problem-text: light-dark(#8a0018, #ff8c8c);
+	--schatten-farbe: light-dark(#000000, #000000);
 }
 /* stylelint-enable dashboard/feste-farbe */
 
@@ -718,12 +732,15 @@ html:has(.haftend) {
 	display: inline-flex;
 	align-items: center;
 	gap: 8px;
-	border: 1px solid var(--line);
-	background: var(--card);
+	min-height: var(--knopf-hoehe);
+	border: var(--knopf-rand) solid var(--line);
+	background: var(--knopf-flaeche);
 	color: var(--text);
 	font: inherit;
+	font-weight: var(--knopf-gewicht);
 	padding: 7px 14px;
-	border-radius: 10px;
+	border-radius: var(--knopf-rundung);
+	box-shadow: var(--knopf-schatten);
 	cursor: pointer;
 	transition:
 		transform 120ms ease,
@@ -776,9 +793,14 @@ select {
 	font: inherit;
 	color: var(--text);
 	background: var(--card);
-	border: 1px solid var(--line);
-	border-radius: 10px;
+	border: var(--knopf-rand) solid var(--line);
+	border-radius: var(--feld-rundung);
 	padding: 7px 12px;
+}
+
+/* Bedienelemente des Browsers (Häkchen, Optionsfelder, Regler) in der Grundfarbe. */
+:root {
+	accent-color: var(--grundfarbe);
 }
 
 .block-error {
@@ -802,29 +824,100 @@ select {
 	background: var(--accent-soft);
 }
 
-/* Gestaltungsvorlagen (#lib/thema.ts, THEMEN): Hintergrund und Bewegung.
-   Eine Ebene hinter allem (body::before, body::after), Farben nur mit var()
-   und color-mix aus den Rollen der Vorlage. kontrast.spec.ts misst den Text
-   der Seite gegen jede Farbe darin und gegen alle übereinander, also gegen die
-   hellste und die dunkelste Stelle. Die Bilder sind selbst gezeichnet
-   (Verläufe, SVG als Maske); die CSP erlaubt nur eigene und data:-Bilder.
-   Die Vorschaukarte in den Einstellungen zeigt den Verlauf ohne Bewegung. */
-:root[data-theme='warm'] body::before,
-:root[data-theme='wiese'] body::before,
-:root[data-theme='wiese'] body::after,
-:root[data-theme='daemmerung'] body::before,
-:root[data-theme='daemmerung'] body::after,
-:root[data-theme='nordlicht'] body::before {
+/* Gestaltungsvorlagen (#lib/vorlage.ts): Form der Bedienelemente, Muster und
+   Bewegung hinter der Seite. Nur Form-Namen und Farben über var() aus dem
+   Farbset; eine Vorlage färbt nie selbst. Die Vorschaukarte in den
+   Einstellungen trägt [data-vorlage-vorschau] und zeigt dieselbe Form. */
+:root[data-vorlage='papier'],
+[data-vorlage-vorschau='papier'] {
+	--radius: 6px;
+	--knopf-rundung: 4px;
+	--knopf-gewicht: 600;
+	--knopf-schatten: 0 2px 0 color-mix(in srgb, var(--schatten-farbe) 18%, transparent);
+	--feld-rundung: 3px;
+	--pille-rundung: 6px;
+	--regler-spur-hoehe: 0.2rem;
+	--regler-griff-groesse: 1.1rem;
+	--symbol-strich: 1.5;
+	--shadow:
+		0 1px 0 color-mix(in srgb, var(--schatten-farbe) 12%, transparent),
+		0 10px 24px -18px color-mix(in srgb, var(--schatten-farbe) 45%, transparent);
+}
+:root[data-vorlage='garten'],
+[data-vorlage-vorschau='garten'] {
+	--radius: 22px;
+	--knopf-rundung: 999px;
+	--knopf-rand: 2px;
+	--knopf-hoehe: 2.75rem;
+	--knopf-gewicht: 600;
+	--knopf-flaeche: var(--grundfarbe-soft);
+	--feld-rundung: 999px;
+	--regler-spur-hoehe: 0.75rem;
+	--regler-griff-groesse: 1.75rem;
+	--symbol-strich: 2.5;
+	--symbol-groesse: 1.35em;
+	--shadow: 0 6px 20px -12px color-mix(in srgb, var(--schatten-farbe) 40%, transparent);
+}
+:root[data-vorlage='polarlicht'],
+[data-vorlage-vorschau='polarlicht'] {
+	--radius: 4px;
+	--knopf-rundung: 2px;
+	--knopf-gewicht: 500;
+	--knopf-flaeche: transparent;
+	--knopf-schatten:
+		0 0 0 1px color-mix(in srgb, var(--grundfarbe) 35%, transparent),
+		0 0 14px -4px color-mix(in srgb, var(--grundfarbe) 60%, transparent);
+	--feld-rundung: 2px;
+	--pille-rundung: 2px;
+	--regler-spur-hoehe: 2px;
+	--regler-griff-groesse: 1rem;
+	--regler-griff-rundung: 2px;
+	--symbol-strich: 1.25;
+	--shadow: 0 0 0 1px color-mix(in srgb, var(--grundfarbe) 18%, transparent);
+}
+:root[data-vorlage='mondnacht'],
+[data-vorlage-vorschau='mondnacht'] {
+	--radius: 12px;
+	--knopf-rundung: 0.6rem;
+	--knopf-gewicht: 600;
+	--pille-rundung: 0.6rem;
+	--symbol-strich: 1.75;
+	/* Die Leiste unten wie dunkle Erde: Hintergrund mit dem dunklen Braun der Rolle --b-wartet-auf. */
+	--kopf-flaeche: color-mix(in srgb, var(--hintergrund) 70%, var(--b-wartet-auf));
+}
+:root[data-vorlage='klar'],
+[data-vorlage-vorschau='klar'] {
+	--radius: 0;
+	--knopf-rundung: 0;
+	--knopf-rand: 3px;
+	--knopf-hoehe: 3rem;
+	--knopf-gewicht: 700;
+	--feld-rundung: 0;
+	--pille-rundung: 0;
+	--regler-spur-hoehe: 0.5rem;
+	--regler-griff-groesse: 2rem;
+	--regler-griff-rundung: 0;
+	--symbol-strich: 2.75;
+	--symbol-groesse: 1.5em;
+	--shadow: 0 0 0 2px var(--linie);
+}
+
+/* Muster hinter der Seite: eine Ebene hinter allem (body::before, ::after),
+   leicht, Farbe nur aus Rollen; Masken als selbst gezeichnetes SVG (die CSP
+   erlaubt data:). Bei erzwungenen Farben, mehr Kontrast und im Druck aus. */
+:root[data-vorlage='papier'] body::before,
+:root[data-vorlage='garten'] body::before,
+:root[data-vorlage='garten'] body::after,
+:root[data-vorlage='polarlicht'] body::before,
+:root[data-vorlage='mondnacht'] body::before,
+:root[data-vorlage='mondnacht'] body::after {
 	content: '';
 	position: fixed;
 	inset: 0;
 	z-index: -1;
 	pointer-events: none;
 }
-
-/* Warm: ein Schein in Bernstein oben rechts, der langsam atmet. */
-:root[data-theme='warm'] body::before,
-[data-thema-vorschau='warm'] {
+:root[data-vorlage='papier'] body::before {
 	background-image:
 		radial-gradient(
 			60rem 40rem at 85% -10%,
@@ -836,21 +929,16 @@ select {
 			color-mix(in srgb, var(--b-wartet) 7%, transparent),
 			transparent 70%
 		);
-}
-:root[data-theme='warm'] body::before {
 	animation: vorlage-atmen 14s ease-in-out infinite alternate;
 }
-
-/* Wiese: Himmel oben, unten Gras, das sich im Wind wiegt. */
-:root[data-theme='wiese'] body::before,
-[data-thema-vorschau='wiese'] {
+:root[data-vorlage='garten'] body::before {
 	background-image: linear-gradient(
 		to bottom,
 		color-mix(in srgb, var(--b-laeuft) 9%, transparent),
 		transparent 45%
 	);
 }
-:root[data-theme='wiese'] body::after {
+:root[data-vorlage='garten'] body::after {
 	top: auto;
 	height: 6rem;
 	background-color: color-mix(in srgb, var(--grundfarbe) 12%, transparent);
@@ -859,29 +947,7 @@ select {
 	transform-origin: bottom;
 	animation: vorlage-wiegen 7s ease-in-out infinite alternate;
 }
-
-/* Dämmerung: Abendhimmel mit Glühen am Horizont, oben funkeln Sterne. */
-:root[data-theme='daemmerung'] body::before,
-[data-thema-vorschau='daemmerung'] {
-	background-image: linear-gradient(
-		to bottom,
-		transparent 25%,
-		color-mix(in srgb, var(--b-info) 8%, transparent) 70%,
-		color-mix(in srgb, var(--grundfarbe) 10%, transparent)
-	);
-}
-:root[data-theme='daemmerung'] body::after {
-	bottom: auto;
-	height: 60vh;
-	background-color: color-mix(in srgb, var(--vordergrund) 10%, transparent);
-	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Ccircle cx='14' cy='22' r='1.2'/%3E%3Ccircle cx='58' cy='64' r='0.8'/%3E%3Ccircle cx='96' cy='18' r='1.5'/%3E%3Ccircle cx='132' cy='92' r='1'/%3E%3Ccircle cx='176' cy='40' r='1.3'/%3E%3Ccircle cx='30' cy='128' r='1'/%3E%3Ccircle cx='84' cy='150' r='1.4'/%3E%3Ccircle cx='150' cy='170' r='0.9'/%3E%3Ccircle cx='188' cy='124' r='1.1'/%3E%3Ccircle cx='112' cy='112' r='0.7'/%3E%3C/svg%3E")
-		repeat top left / 18rem 18rem;
-	animation: vorlage-funkeln 5s ease-in-out infinite alternate;
-}
-
-/* Nordlicht: Lichtbänder in Türkis, Violett und Grün, die langsam ziehen. */
-:root[data-theme='nordlicht'] body::before,
-[data-thema-vorschau='nordlicht'] {
+:root[data-vorlage='polarlicht'] body::before {
 	background-image:
 		radial-gradient(
 			50% 30% at 20% 15%,
@@ -895,13 +961,33 @@ select {
 		),
 		radial-gradient(
 			60% 26% at 50% 38%,
-			color-mix(in srgb, var(--b-ok) 10%, transparent),
+			color-mix(in srgb, var(--b-ok) 8%, transparent),
 			transparent
 		);
-}
-:root[data-theme='nordlicht'] body::before {
 	background-size: 200% 200%;
 	animation: vorlage-ziehen 40s ease-in-out infinite alternate;
+}
+:root[data-vorlage='mondnacht'] body::before {
+	background-image: linear-gradient(
+		to bottom,
+		transparent 25%,
+		color-mix(in srgb, var(--b-info) 8%, transparent) 70%,
+		color-mix(in srgb, var(--grundfarbe) 10%, transparent)
+	);
+}
+:root[data-vorlage='mondnacht'] body::after {
+	bottom: auto;
+	height: 60vh;
+	background-color: color-mix(in srgb, var(--vordergrund) 10%, transparent);
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Ccircle cx='14' cy='22' r='1.2'/%3E%3Ccircle cx='58' cy='64' r='0.8'/%3E%3Ccircle cx='96' cy='18' r='1.5'/%3E%3Ccircle cx='132' cy='92' r='1'/%3E%3Ccircle cx='176' cy='40' r='1.3'/%3E%3Ccircle cx='30' cy='128' r='1'/%3E%3Ccircle cx='84' cy='150' r='1.4'/%3E%3Ccircle cx='150' cy='170' r='0.9'/%3E%3Ccircle cx='188' cy='124' r='1.1'/%3E%3Ccircle cx='112' cy='112' r='0.7'/%3E%3C/svg%3E")
+		repeat top left / 18rem 18rem;
+	animation: vorlage-funkeln 5s ease-in-out infinite alternate;
+}
+@media (forced-colors: active), (prefers-contrast: more), print {
+	body::before,
+	body::after {
+		display: none;
+	}
 }
 
 @keyframes vorlage-atmen {
@@ -937,17 +1023,27 @@ select {
 	}
 }
 
-/* Klarer Kontrast: Links immer unterstrichen, Fokusrahmen breiter. */
-:root[data-theme='kontrast-dunkel'] a {
+/* Klar: Links immer unterstrichen, Fokusrahmen breiter. */
+:root[data-vorlage='klar'] a {
 	text-decoration: underline;
 }
-:root[data-theme='kontrast-dunkel'] :focus-visible {
+:root[data-vorlage='klar'] :focus-visible {
 	outline-width: 4px;
+}
+
+/* Hülle: Kopfleiste unten (Vorlage mit kopf: 'unten', data-kopf-lage). Nur
+   die Anordnung wechselt (flex order), die Reihenfolge im Dokument bleibt;
+   die Teile selbst richtet +layout.svelte aus. */
+:root[data-kopf-lage='unten'] body {
+	display: flex;
+	flex-direction: column;
+	min-height: 100vh;
+	scroll-padding-bottom: var(--kopf-hoehe);
 }
 
 /* Freundliche Bewegung, aber nur wenn erwünscht: aus bei „weniger Bewegung“
    im System, bei der Wahl „Bewegung: Aus“ (data-bewegung, #lib/bewegung.ts)
-   und in einer ruhigen Vorlage (THEMEN, ruhig). */
+   und in einer ruhigen Vorlage (Fähigkeit ruhig). */
 /* stylelint-disable declaration-no-important -- Bewegung abschalten muss jede Animation überstimmen, auch die in Bausteinen */
 @media (prefers-reduced-motion: reduce) {
 	*,
@@ -961,9 +1057,9 @@ select {
 :root[data-bewegung='aus'] *,
 :root[data-bewegung='aus'] *::before,
 :root[data-bewegung='aus'] *::after,
-:root[data-theme='kontrast-dunkel'] *,
-:root[data-theme='kontrast-dunkel'] *::before,
-:root[data-theme='kontrast-dunkel'] *::after {
+:root[data-vorlage='klar'] *,
+:root[data-vorlage='klar'] *::before,
+:root[data-vorlage='klar'] *::after {
 	animation-duration: 0.01ms !important;
 	animation-iteration-count: 1 !important;
 	transition-duration: 0.01ms !important;

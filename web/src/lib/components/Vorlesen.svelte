@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
 	 * Knopf „Vorlesen“ unten rechts (#lib/vorlesen.ts): nur, wenn er auf der
-	 * Seite Einstellungen angeschaltet ist und es eine deutsche Stimme auf
+	 * Seite Einstellungen angeschaltet ist oder die Vorlage ihn mitbringt, und es eine deutsche Stimme auf
 	 * diesem Gerät gibt. Liest die Markierung im Hauptbereich, sonst den
 	 * Hauptbereich; ein zweiter Klick hält an. Beim Wechsel der Seite hört er
 	 * auf zu sprechen.
@@ -10,11 +10,10 @@
 	import { afterNavigate } from '$app/navigation';
 	import {
 		VORLESEN_EREIGNIS,
-		istVorlesen,
 		sprachausgabe,
 		stimmeBeobachten,
 		vorleseText,
-		vorlesenLesen
+		vorlesenGilt
 	} from '#lib/vorlesen.ts';
 
 	let an = $state(false);
@@ -27,10 +26,9 @@
 	}
 
 	onMount(() => {
-		an = vorlesenLesen() === 'an';
-		const wahl = (e: Event): void => {
-			const v = (e as CustomEvent<unknown>).detail;
-			an = istVorlesen(v) && v === 'an';
+		an = vorlesenGilt();
+		const wahl = (): void => {
+			an = vorlesenGilt();
 			if (!an) anhalten();
 		};
 		window.addEventListener(VORLESEN_EREIGNIS, wahl);
