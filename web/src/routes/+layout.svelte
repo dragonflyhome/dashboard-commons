@@ -23,9 +23,29 @@
 	import FassungFuss from '#lib/components/FassungFuss.svelte';
 	import NeuIn from '#lib/components/NeuIn.svelte';
 	import Vorlesen from '#lib/components/Vorlesen.svelte';
+	import Mondbild from '#lib/components/Mondbild.svelte';
+	import { titelleisteFaerben } from '#lib/farbset.ts';
+	import {
+		GESTALTUNG_EREIGNIS,
+		vorlageAnwenden,
+		vorlageDaten,
+		vorlageLesen,
+		type Vorlage
+	} from '#lib/vorlage.ts';
+	import { zustandBeobachten } from '#lib/zustand.svelte.ts';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
+
+	/**
+	 * Gestaltungsvorlagen: Die Vorlage wählt nur aus Lagen, die diese Hülle
+	 * anbietet (Kopfleiste oben oder unten), und schaltet Fähigkeiten ein
+	 * (Mondbild). Die Reihenfolge im Dokument bleibt immer gleich.
+	 */
+	let vorlage = $state<Vorlage>('standard');
+	const gestalt = $derived(vorlageDaten(vorlage));
+	const kopfUnten = $derived(gestalt.kopf === 'unten');
+	const mondbild = $derived((gestalt.faehigkeiten as readonly string[]).includes('mondbild'));
 
 	/**
 	 * Was ein `load` aus geschützten Wegen holt (`depends`); nach dem Abmelden neu.
@@ -79,6 +99,18 @@
 		// Titelleiste (theme-color, angeheftete App). Das tat bis S2 der Schalter im Fuß;
 		// gewählt wird jetzt auf der Seite Einstellungen.
 		themaAnwenden(themaLesen());
+		// Gestaltungsvorlagen: Lage der Kopfleiste und Fähigkeiten aus der Vorlage,
+		// Titelleiste in der Farbe des Farbsets; Wechsel kommen aus den Einstellungen.
+		vorlage = vorlageLesen();
+		vorlageAnwenden(vorlage);
+		titelleisteFaerben();
+		const gestaltung = (): void => {
+			vorlage = vorlageLesen();
+			titelleisteFaerben();
+		};
+		window.addEventListener(GESTALTUNG_EREIGNIS, gestaltung);
+		// Mondphase und Tag/Nacht am <html> (data-mondphase …) für Vorlagen, aus dem Himmel am Blickort.
+		const offZustand = zustandBeobachten();
 		// Kopfleiste, Fassung 2: genau ein Kanal je Seite. Angemeldet der geschützte
 		// (live.svelte.ts), sonst der freie; freikanal.svelte.ts wählt und wechselt.
 		freierKanal.start();
@@ -136,6 +168,8 @@
 		};
 		breit.addEventListener('change', beiBreite);
 		return () => {
+			window.removeEventListener(GESTALTUNG_EREIGNIS, gestaltung);
+			offZustand();
 			off();
 			offAbgemeldet();
 			freierKanal.stop();
@@ -169,7 +203,7 @@
 	/>
 {/snippet}
 
-<header class="top">
+<header class="top" class:unten={kopfUnten}>
 	<!-- Unter 1024 px: die Seitenleiste als Schublade hinter einem Knopf (44 px). -->
 	<div class="schublade">
 		<Schublade
@@ -200,7 +234,7 @@
 
 <div class="rahmen">
 	<!-- Ab 1024 px steht die Leiste fest links. -->
-	<div class="leiste-fest">
+	<div class="leiste-fest" class:unten={kopfUnten}>
 		{@render leiste()}
 	</div>
 	<!-- tabindex -1: Fokusziel (etwa nach „gelesen“, wenn nichts mehr dasteht). -->
@@ -211,7 +245,7 @@
 	</main>
 </div>
 
-<footer class="muted small">
+<footer class="muted small" class:unten={kopfUnten}>
 	<!-- Etappe S2: Farbwahl und der Satz zum Ort stehen auf der Seite Einstellungen. -->
 	<!-- Die laufende Fassung, Link auf den Änderungsverlauf. -->
 	<FassungFuss />
@@ -219,6 +253,11 @@
 
 <!-- Neue Fassung nach einem Bau: Hinweis am Live-Punkt, lädt nach 30 s von selbst (Etappe 4b, Wunsch). -->
 <FassungWache />
+
+{#if mondbild}
+	<!-- Fähigkeit der Vorlage: der Mond in seiner heutigen Phase, nur Schmuck. -->
+	<Mondbild />
+{/if}
 
 <!-- Vorlesen unten rechts, nur wenn in den Einstellungen an und eine Stimme auf dem Gerät da ist. -->
 <Vorlesen />
@@ -233,9 +272,23 @@
 		gap: 0.5rem;
 		min-height: 4rem;
 		padding: 0.625rem clamp(0.875rem, 3vw, 2rem);
-		background: color-mix(in srgb, var(--card) 85%, transparent);
+		background: var(--kopf-flaeche);
 		backdrop-filter: blur(10px);
 		border-bottom: 1px solid var(--line);
+	}
+	/* Kopfleiste unten (Vorlage): nur die Anordnung wechselt (order in der
+	   Spalte, die app.css für data-kopf-lage am body setzt), die Reihenfolge im
+	   Dokument bleibt. Unter 37.5rem steht sie wie oben nicht klebend da, dann
+	   am Ende der Seite vor dem Fuß. */
+	.top.unten {
+		top: auto;
+		bottom: 0;
+		order: 1;
+		border-top: 1px solid var(--line);
+		border-bottom: 0;
+	}
+	footer.unten {
+		order: 2;
 	}
 	.schublade {
 		display: flex;
@@ -251,7 +304,7 @@
 		flex: none;
 		align-items: center;
 		gap: 0.25rem;
-		margin-left: auto;
+		margin-inline-start: auto;
 	}
 	.rahmen {
 		display: block;
@@ -286,6 +339,10 @@
 			overflow-y: auto;
 			overscroll-behavior: contain;
 			border-right: 1px solid var(--line);
+		}
+		/* Kopfleiste unten: die Leiste klebt oben am Fenster. */
+		.leiste-fest.unten {
+			top: 0;
 		}
 		main {
 			width: 100%;
