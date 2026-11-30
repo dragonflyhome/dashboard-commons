@@ -823,7 +823,7 @@ describe('Seite /kalender', () => {
 		if (abschnitt === null) throw new Error('Abschnitt fehlt');
 		const bild = within(abschnitt).getByRole('img');
 		expect(bild.getAttribute('aria-label')).toMatch(/^Jahreskreis 2026\/27, 12 Mondmonate, am /);
-		expect(bild.getAttribute('viewBox')).toBe('0 0 400 400');
+		expect(bild.getAttribute('viewBox')).toBe('-24 -24 448 448');
 		expect(bild.querySelectorAll('path.monat')).toHaveLength(12);
 		expect(bild.querySelectorAll('circle.voll')).toHaveLength(12);
 		expect(bild.querySelectorAll('path.marke')).toHaveLength(4);

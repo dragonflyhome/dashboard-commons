@@ -6,6 +6,12 @@
 	 * Punkte (die nächsten drei mit Ring), die Sonnentage als Marken und ein
 	 * Zeiger für den Tag. Daneben dieselben Angaben als Liste; die Tabelle für
 	 * Vorlese-Programme baut `jahreskreisText`. Ohne Bewegung, Farben nur aus Tokens.
+	 *
+	 * Vergangen und kommend sind nicht nur über Farbe zu unterscheiden: Der
+	 * vergangene Teil der Jahreszeiten ist schraffiert, vergangene Monate sind im
+	 * Ring gestreift, der Zeiger trägt „heute“, die Liste nennt „vorbei“, und die
+	 * Beschreibung für Vorlese-Programme sagt, wie viele Monate vorbei sind. Ein
+	 * Festjahr ganz in der Vergangenheit ist ganz schraffiert, eines in der Zukunft gar nicht.
 	 */
 	import type { KalenderJahr } from '$vertrag';
 	import { fmtDate } from '#lib/format.ts';
@@ -115,6 +121,26 @@
 
 	/** Zeiger und „am …“ nur, wenn das gezeigte Festjahr den Tag enthält (die Auswahl kann ein anderes zeigen). */
 	const drin = $derived(jahr.zeitraum.anfang <= tag && tag < jahr.zeitraum.ende);
+	/** Bis wohin das Festjahr vorbei ist (Winkel), `null` für ein Festjahr ganz in der Zukunft. */
+	const vorbeiBis = $derived(
+		tag <= jahr.zeitraum.anfang ? null : drin ? winkel(tag) : winkel(jahr.zeitraum.ende)
+	);
+	const anfangW = $derived(winkel(jahr.zeitraum.anfang));
+	/** Der vergangene Teil der Jahreszeiten; ein ganzes Jahr als zwei Hälften (ein Bogen kann keinen vollen Kreis). */
+	const vorbeiFlaeche = $derived.by(() => {
+		if (vorbeiBis === null || vorbeiBis - anfangW < 0.5) return [];
+		if (vorbeiBis - anfangW >= 359.5) {
+			return [
+				sektor(anfangW, anfangW + 180, R.mitte, R.zeiten),
+				sektor(anfangW + 180, anfangW + 360, R.mitte, R.zeiten)
+			];
+		}
+		return [sektor(anfangW, vorbeiBis, R.mitte, R.zeiten)];
+	});
+	// Ein Festjahr ganz in der Zukunft hat nichts Vergangenes, auch wenn Daten anders lauten.
+	const vorbei = (m: { zeitraum: { ende: string } }): boolean =>
+		vorbeiBis !== null && m.zeitraum.ende <= tag;
+	const vorbeiZahl = $derived(jahr.monate.filter(vorbei).length);
 	const laufend = $derived(drin ? laufenderMonat(jahr, tag) : null);
 	const naechste = $derived(jahr.naechste_vollmonde);
 	const ringe = $derived(vollmondeImKreis(jahr));
@@ -159,13 +185,28 @@
 	const beschreibung = $derived(
 		`Jahreskreis ${festjahrName(jahr)}, ${
 			jahr.monate.length > 0 ? `${String(jahr.monate.length)} Mondmonate` : 'ohne Mondmonate'
-		}${drin ? `, am ${fmtDate(tag)}` : ''}${laufend ? ` im ${String(laufend.nummer)}. Monat (${laufend.name})` : ''}`
+		}${drin ? `, am ${fmtDate(tag)}` : ''}${laufend ? ` im ${String(laufend.nummer)}. Monat (${laufend.name})` : ''}${
+			vorbeiZahl > 0
+				? `, ${String(vorbeiZahl)} von ${String(jahr.monate.length)} Monaten vorbei`
+				: ''
+		}`
 	);
 </script>
 
 <div class="jahreskreis">
 	<div class="bild">
-		<svg viewBox="0 0 400 400" role="img" aria-label={beschreibung}>
+		<svg viewBox="-24 -24 448 448" role="img" aria-label={beschreibung}>
+			<defs>
+				<pattern
+					id="{id}-vorbei"
+					width="7"
+					height="7"
+					patternUnits="userSpaceOnUse"
+					patternTransform="rotate(45)"
+				>
+					<line class="schraffur" x1="0" y1="0" x2="0" y2="7" />
+				</pattern>
+			</defs>
 			{#each zeiten as z (z.klasse + String(z.von))}
 				<path
 					class="zeit {z.klasse}"
@@ -173,6 +214,11 @@
 					data-bis={z.bisTag}
 					d={sektor(z.von, z.bis, R.mitte, R.zeiten)}
 				/>
+			{/each}
+			{#each vorbeiFlaeche as d (d)}
+				<path class="vorbei" data-vorbei {d} fill="url(#{id}-vorbei)" />
+			{/each}
+			{#each zeiten as z (z.klasse + String(z.von))}
 				<text class="wort" {...lage((z.von + z.bis) / 2, (R.mitte + R.zeiten) / 2)}>{z.wort}</text>
 			{/each}
 			{#each jahr.monate as m (m.nummer)}
@@ -180,7 +226,12 @@
 				{@const w2 = winkel(m.zeitraum.ende) - 1.2}
 				{@const mitte = (w1 + w2) / 2}
 				{@const unten = ((mitte % 360) + 360) % 360 > 90 && ((mitte % 360) + 360) % 360 < 270}
-				<path class="monat" class:laufend={m === laufend} d={bogen(w1, w2, R.band)} />
+				<path
+					class="monat"
+					class:laufend={m === laufend}
+					class:vorbei={vorbei(m)}
+					d={bogen(w1, w2, R.band)}
+				/>
 				<text class="nummer" class:laufend={m === laufend} {...lage(mitte, R.band)}>{m.nummer}</text
 				>
 				<path id="{id}-{m.nummer}" class="leer" d={bogen(w1, w2, R.name, unten)} />
@@ -203,6 +254,8 @@
 					class="zeiger"
 					d="M {punkt(winkel(tag), R.mitte)} L {punkt(winkel(tag), R.name - 12)}"
 				/>
+				<circle class="heute-punkt" {...kreis(winkel(tag), R.band)} r="5" />
+				<text class="heute" {...lage(winkel(tag), R.name + 20)}>heute</text>
 			{/if}
 			<circle class="mitte" cx={M} cy={M} r={R.mitte} />
 			<text class="jahr" x={M} y={M}>{festjahrName(jahr)}</text>
@@ -210,7 +263,8 @@
 		<!-- Beide Ringe folgen den Mondmonaten: innen die Jahreszeiten, außen die Monate; ein Festmonat wie „Imbolc“ gehört noch zur Jahreszeit davor. Zwischen den Wendekreisen gibt es beides nicht, also keine Legende. -->
 		{#if jahr.monate.length > 0}
 			<p class="muted small" data-legende>
-				Innen die Jahreszeiten, außen die Mondmonate.
+				Innen die Jahreszeiten, außen die Mondmonate. Das Jahr läuft im Uhrzeigersinn; schraffiert
+				und gestreift ist, was schon vorbei ist, der Zeiger zeigt heute.
 				{#if stuetzen}
 					Die Sonnentage stehen auf dem Kreuz; die Monde im Viertel vor der Wintersonnenwende sind
 					gedehnt oder gestaucht, je nachdem, ob das Jahr 12 oder 13 Monde hat.
@@ -227,6 +281,9 @@
 					<li class:laufend={m === laufend} aria-current={m === laufend ? 'date' : undefined}>
 						<b>{m.nummer}.</b>
 						{m.name}
+						{#if m === laufend}<span class="small">(jetzt)</span>{:else if vorbei(m)}<span
+								class="muted small">(vorbei)</span
+							>{/if}
 						<span class="muted small"
 							>{fmtDate(m.zeitraum.anfang)} bis {fmtDate(m.zeitraum.ende)}, Vollmond {fmtDate(
 								m.zeitraum.vollmond
@@ -298,6 +355,27 @@
 	}
 	.monat.laufend {
 		stroke: var(--accent);
+	}
+	/* Vorbei: der Ring gestreift statt voll, nicht nur eine andere Farbe. */
+	.monat.vorbei {
+		stroke-dasharray: 2 3;
+	}
+	.schraffur {
+		stroke: var(--muted);
+		stroke-width: 1.5;
+	}
+	.vorbei {
+		stroke: var(--muted);
+		stroke-width: 1;
+	}
+	.heute-punkt {
+		fill: var(--accent-text);
+		stroke: var(--card);
+		stroke-width: 2;
+	}
+	.heute {
+		fill: var(--accent-text);
+		font-weight: 700;
 	}
 	.nummer.laufend {
 		fill: var(--on-accent);

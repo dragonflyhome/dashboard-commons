@@ -19,6 +19,11 @@ Hinzugefügt
   Sonnenaufgang und Sonnenuntergang am Blickort, sonst dunkel; die Zeiten
   kommen aus dem Himmel, den das Dashboard schon hat. Beim Laden gilt die
   zuletzt berechnete Seite, ohne Anmeldung wie der PC.
+- Rad „Das Jahr“: Vergangenes ist auf einen Blick zu erkennen, nicht nur an der
+  Farbe. Der vergangene Teil der Jahreszeiten ist schraffiert, vergangene
+  Monate im Ring gestreift, der Zeiger trägt „heute“, die Liste nennt
+  „vorbei“ und „jetzt“, und die Beschreibung für Vorlese-Programme sagt, wie
+  viele Monate vorbei sind.
 
 0.40.0 - 2026-11-30
 -------------------
