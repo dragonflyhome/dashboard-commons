@@ -288,11 +288,27 @@ export function festjahrName(jahr: KalenderJahr): string {
 	return von === bis ? von : `${von}/${bis.slice(2)}`;
 }
 
+/** Der Ausschnitt, den das Rad mit Regler zeigt: `von` bis vor `bis`, aus diesen Festjahren. */
+export interface JahresAusschnitt {
+	von: string;
+	bis: string;
+	jahre: readonly KalenderJahr[];
+}
+
 /**
  * Jahreskreis (Kalender, Stufe 6): je Mondmonat Nummer, Name, Zeitraum, Vollmond und
  * Jahreszeit, dazu die vier Sonnentage mit Zeit und die nächsten drei Vollmonde.
+ *
+ * Mit `ausschnitt` (Rad mit Regler) beschreibt die Tabelle genau das, was das Bild zeigt:
+ * zuerst der Ausschnitt selbst, dann die Monate und Sonnentage darin über die Grenzen der
+ * Festjahre hinweg, je Monat „laufend“ oder „vorbei“ und das Festjahr, zu dem er gehört.
  */
-export function jahreskreisText(jahr: KalenderJahr, tag: string): Textfassung {
+export function jahreskreisText(
+	jahr: KalenderJahr,
+	tag: string,
+	ausschnitt?: JahresAusschnitt
+): Textfassung {
+	if (ausschnitt !== undefined) return ausschnittText(jahr, tag, ausschnitt);
 	const laufend = laufenderMonat(jahr, tag);
 	const monate: Zeile[] = jahr.monate.map((m) => ({
 		was: `Monat ${String(m.nummer)}: ${m.name}${m === laufend ? ' (laufend)' : ''}`,
@@ -323,6 +339,63 @@ export function jahreskreisText(jahr: KalenderJahr, tag: string): Textfassung {
 		],
 		zeilen: [...monate, ...sonne, ...voll],
 		leer: jahr.hinweis ?? 'Für dieses Jahr gibt es keine Übersicht.'
+	};
+}
+
+/** Die Textfassung des Ausschnitts (siehe jahreskreisText). */
+function ausschnittText(jahr: KalenderJahr, tag: string, a: JahresAusschnitt): Textfassung {
+	const imAusschnitt = (d: string): boolean => a.von <= d && d < a.bis;
+	const lage =
+		tag < a.von
+			? 'heute liegt davor, alles ist Zukunft'
+			: tag >= a.bis
+				? 'heute liegt danach, alles ist vorbei'
+				: 'mit heute';
+	const kopf: Zeile = {
+		was: 'Ausschnitt',
+		wann: `vom ${fmtDate(a.von)} bis vor den ${fmtDate(a.bis)}`,
+		dazu: `ein Jahr, ${lage}; oben der kürzeste Tag am Ort`
+	};
+	const monate: Zeile[] = a.jahre.flatMap((j) =>
+		j.monate
+			.filter((m) => m.zeitraum.anfang < a.bis && m.zeitraum.ende > a.von)
+			.map((m) => {
+				const stand =
+					m.zeitraum.anfang <= tag && tag < m.zeitraum.ende
+						? ' (laufend)'
+						: m.zeitraum.ende <= tag
+							? ' (vorbei)'
+							: '';
+				return {
+					was: `Monat ${String(m.nummer)}: ${m.name}${stand}`,
+					wann: `${fmtDate(m.zeitraum.anfang)} bis ${fmtDate(m.zeitraum.ende)}`,
+					dazu: `Festjahr ${festjahrName(j)}, Vollmond ${fmtDate(m.zeitraum.vollmond)}${m.jahreszeit ? `, ${m.jahreszeit}` : ''}`
+				};
+			})
+	);
+	const sonne: Zeile[] = a.jahre.flatMap((j) =>
+		j.sonnentage
+			.filter((s) => imAusschnitt(s.datum))
+			.map((s) => ({
+				was: s.name,
+				wann: `${fmtDate(s.datum)}, ${s.zeit} Uhr`,
+				dazu: s.datum < tag ? 'Sonnentag, vorbei' : 'Sonnentag'
+			}))
+	);
+	const voll: Zeile[] = jahr.naechste_vollmonde.map((v) => ({
+		was: 'Nächster Vollmond',
+		wann: `${fmtDate(v.datum)}, ${v.zeit} Uhr`,
+		dazu: imAusschnitt(v.datum) ? 'Ring im Bild' : 'außerhalb des Ausschnitts'
+	}));
+	return {
+		titel: `Jahreskreis, Ausschnitt vom ${fmtDate(a.von)} bis vor den ${fmtDate(a.bis)} als Text`,
+		spalten: [
+			{ schluessel: 'was', titel: 'Was' },
+			{ schluessel: 'wann', titel: 'Wann' },
+			{ schluessel: 'dazu', titel: 'Dazu' }
+		],
+		zeilen: [kopf, ...monate, ...sonne, ...voll],
+		leer: jahr.hinweis ?? 'Für diesen Ausschnitt gibt es keine Übersicht.'
 	};
 }
 

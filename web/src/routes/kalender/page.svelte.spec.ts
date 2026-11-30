@@ -873,9 +873,16 @@ describe('Seite /kalender', () => {
 		expect(bild.querySelector('path.zeiger')).not.toBeNull();
 		const mitte = within(abschnitt).getByRole('button', { name: 'Heute in die Mitte' });
 		expect(mitte).toBeDisabled();
+		// Die Textfassung für Vorlese-Programme beschreibt genau den gezeigten Ausschnitt.
+		const titel = (): string =>
+			abschnitt.querySelector('[data-textfassung] caption')?.textContent ?? '';
+		expect(titel()).toMatch(/^Jahreskreis, Ausschnitt vom .+ als Text$/);
 		const vorher = regler.getAttribute('aria-valuetext');
+		const titelVorher = titel();
 		await fireEvent.input(regler, { target: { value: '-300' } });
 		expect(regler.getAttribute('aria-valuetext')).not.toBe(vorher);
+		expect(titel()).not.toBe(titelVorher);
+		expect(titel()).toContain(String(regler.getAttribute('aria-valuetext')));
 		expect(mitte).toBeEnabled();
 		await fireEvent.click(mitte);
 		expect(regler.getAttribute('aria-valuetext')).toBe(vorher);

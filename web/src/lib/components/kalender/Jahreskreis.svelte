@@ -6,7 +6,8 @@
 	 * außen die Mondmonate als Bögen mit Nummer und Namen, der laufende
 	 * hervorgehoben, Vollmonde als Punkte (die nächsten drei mit Ring), die
 	 * Sonnentage als Marken und ein Zeiger für den Tag. Daneben dieselben Angaben
-	 * als Liste; die Tabelle für Vorlese-Programme baut `jahreskreisText`. Ohne
+	 * als Liste; die Tabelle für Vorlese-Programme baut `jahreskreisText`, mit Regler
+	 * genau für den gezeigten Ausschnitt. Ohne
 	 * Bewegung, Farben nur aus Tokens.
 	 *
 	 * Ausschnitt: Mit den Nachbarjahren (`nachbarn`) zeigt der Kreis ein
@@ -475,7 +476,9 @@
 		{/if}
 	</div>
 	<Textfassung
-		fassung={jahreskreisText(mitTag ?? jahr, tag)}
+		fassung={regler
+			? jahreskreisText(jahr, tag, { von: fa, bis: fe, jahre: alle })
+			: jahreskreisText(mitTag ?? jahr, tag)}
 		umschalter={false}
 		offen={textOffen}
 	/>
