@@ -21,6 +21,9 @@
 					if (werte.indexOf(wert) >= 0) wurzel.setAttribute(attribut, wert);
 				};
 				wahl('dashboard-thema', ['hell', 'dunkel'], 'data-theme');
+				if (localStorage.getItem('dashboard-thema') === 'sonne') {
+					wahl('dashboard-sonne-seite', ['hell', 'dunkel'], 'data-theme');
+				}
 				wahl(
 					'dashboard-farbset',
 					['bernstein', 'wald', 'abendrot', 'polar', 'kontrast'],

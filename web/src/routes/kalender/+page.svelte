@@ -25,7 +25,8 @@
 	 * er geht nie an den Server und wird nicht gespeichert.
 	 *
 	 * Stufe 6: Der gewählte Ort wird auf Knopfdruck Heimatort (`POST /api/kalender/heimat`);
-	 * „Das Jahr“ zeigt das Festjahr des Jahreskreises am Ort als Kreis und Liste.
+	 * „Das Jahr“ zeigt das Festjahr des Jahreskreises am Ort als Kreis und Liste; mit den
+	 * Festjahren davor und danach verschiebt ein Regler den gezeigten Ausschnitt von einem Jahr.
 	 *
 	 * Stufe 7b: Startort ist der Blickort (Kopf aus dem gemeinsamen Laden `himmel`); der Tag und
 	 * die Spanne der Feste beginnen beim Tag am Blickort, solange der Kopf fehlt beim Gerätetag.
@@ -37,7 +38,6 @@
 	import { API, fehlerText, getJson, senden } from '#lib/api/client.ts';
 	import { himmel } from '#lib/himmel.svelte.ts';
 	import { fmtDate } from '#lib/format.ts';
-	import { festjahrName } from '#lib/textfassung.ts';
 	import { nameKurz } from '#lib/fristen.ts';
 	import { lokalerTag } from '#lib/tageswechsel.ts';
 	import { tagPlus } from '#lib/zeit/tage.ts';
@@ -221,73 +221,54 @@
 		void laden(datum, ort, frei, [...freiGebete]);
 	});
 
-	// „Das Jahr“: welches Festjahr der Kreis zeigt, gezählt ab dem mit dem gewählten Tag.
-	let versatz = $state('0');
-	let anderesJahr = $state<{ versatz: string; jahr: KalenderJahr } | null>(null);
+	// „Das Jahr“: Der Kreis zeigt ein gleitendes Fenster von einem Jahr; dafür lädt die Seite
+	// die Festjahre davor und danach. Fehlt eines, zeigt der Kreis, soweit Daten da sind
+	// („soweit möglich“); ein Fehler dabei bleibt still, das Festjahr mit dem Tag steht ja.
+	let nachbarn = $state<KalenderJahr[]>([]);
 	let jahrNr = 0;
-	const gezeigt = $derived(
-		versatz !== '0' && anderesJahr?.versatz === versatz ? anderesJahr.jahr : jahr
-	);
-	/** „2025/26“ um `v` Jahre versetzt; jede Zahl behält ihre Stellen („2099/00“). */
-	function versetzt(name: string, v: number): string {
-		return name.replace(/\d+/g, (z) => {
-			const n = 10 ** z.length;
-			return String((((Number(z) + v) % n) + n) % n).padStart(z.length, '0');
-		});
-	}
-	const jahrOptionen = $derived.by(() => {
-		if (jahr === null) return [];
-		const name = festjahrName(jahr);
-		return [-1, 0, 1].map((v) => ({
-			wert: String(v),
-			text: `${versetzt(name, v)}${v === 0 ? ' (mit dem gewählten Tag)' : ''}`
-		}));
-	});
-
+	/** Festjahr und Ort, für die die Nachbarn gelten; ein neues Laden desselben Jahrs lädt sie nicht neu. */
+	let nachbarnFuer = '';
 	$effect(() => {
 		const basis = jahr;
-		const v = Number(versatz);
 		const [o, f] = [ort, frei];
-		// Auch bei v = 0 hochzählen: eine noch laufende Antwort für ±1 zählt dann nicht mehr.
+		const fuer =
+			basis === null
+				? ''
+				: `${basis.zeitraum.anfang}|${o}|${f === null ? '' : `${String(f.breite)},${String(f.laenge)}`}`;
+		if (fuer === nachbarnFuer) return;
+		nachbarnFuer = fuer;
 		const nr = ++jahrNr;
-		if (basis === null || v === 0) return;
-		// Die Mitte des Festjahrs um `v` Jahre weiter liegt sicher im gesuchten: Festjahre
+		nachbarn = [];
+		if (basis === null) return;
+		// Die Mitte des Festjahrs um ein Jahr davor oder danach liegt sicher im gesuchten: Festjahre
 		// beginnen höchstens einen Monat früher oder später und dauern mindestens 354 Tage.
-		const d = tagPlus(basis.zeitraum.anfang, 182 + 365 * v);
-		void (async () => {
+		const laden = async (v: number): Promise<KalenderJahr | null> => {
+			const d = tagPlus(basis.zeitraum.anfang, 182 + 365 * v);
 			try {
-				const j =
-					f === null
-						? await getJson<KalenderJahr>(
-								`${API}/kalender/jahr?datum=${d}${o === '' ? '' : `&ort=${encodeURIComponent(o)}`}`
-							)
-						: (
-								await senden<KalenderAbfrageAntwort>(`${API}/kalender/abfrage`, {
-									datum: d,
-									von: heute,
-									bis: festeBis,
-									breite: f.breite,
-									laenge: f.laenge,
-									zeitzone: f.zeitzone,
-									gebete: null,
-									jahr: true
-								} satisfies KalenderAbfrage)
-							).jahr;
-				// Die nächsten Vollmonde zählen ab dem gewählten Tag, nicht ab der Mitte des anderen Jahrs.
-				if (nr !== jahrNr) return;
-				if (j === null) throw new Error('Für dieses Festjahr lässt sich nichts rechnen.');
-				anderesJahr = {
-					versatz: String(v),
-					jahr: { ...j, naechste_vollmonde: basis.naechste_vollmonde }
-				};
-				fehler = null;
-			} catch (e) {
-				// Auswahl und Kreis sollen dasselbe Jahr nennen: zurück zum Jahr mit dem Tag.
-				if (nr !== jahrNr) return;
-				fehler = fehlerText(e);
-				versatz = '0';
+				return f === null
+					? await getJson<KalenderJahr>(
+							`${API}/kalender/jahr?datum=${d}${o === '' ? '' : `&ort=${encodeURIComponent(o)}`}`
+						)
+					: (
+							await senden<KalenderAbfrageAntwort>(`${API}/kalender/abfrage`, {
+								datum: d,
+								von: heute,
+								bis: festeBis,
+								breite: f.breite,
+								laenge: f.laenge,
+								zeitzone: f.zeitzone,
+								gebete: null,
+								jahr: true
+							} satisfies KalenderAbfrage)
+						).jahr;
+			} catch {
+				return null;
 			}
-		})();
+		};
+		void Promise.all([laden(-1), laden(1)]).then((js) => {
+			if (nr !== jahrNr) return;
+			nachbarn = js.filter((j): j is KalenderJahr => j !== null);
+		});
 	});
 
 	/** Ein Schalter einer Variante: beim anderen Ort nur für die Abfrage, sonst gespeichert. */
@@ -627,17 +608,14 @@
 		</Abschnitt>
 	{/if}
 
-	{#if gezeigt !== null}
+	{#if jahr !== null}
 		<Abschnitt
 			titel="Das Jahr"
 			unterzeile="Festjahr des Jahreskreises vom {fmtDate(
-				gezeigt.zeitraum.anfang
-			)} bis vor den {fmtDate(gezeigt.zeitraum.ende)}"
+				jahr.zeitraum.anfang
+			)} bis vor den {fmtDate(jahr.zeitraum.ende)}; der Kreis zeigt ein Jahr als Ausschnitt"
 		>
-			<div class="jahrwahl">
-				<Auswahl beschriftung="Festjahr" optionen={jahrOptionen} bind:wert={versatz} />
-			</div>
-			<Jahreskreis jahr={gezeigt} tag={tag.datum} />
+			<Jahreskreis {jahr} {nachbarn} tag={tag.datum} />
 		</Abschnitt>
 	{/if}
 {/if}
@@ -691,9 +669,6 @@
 {/if}
 
 <style>
-	.jahrwahl {
-		margin-bottom: 0.75rem;
-	}
 	.feld {
 		display: grid;
 		gap: 0.25rem;

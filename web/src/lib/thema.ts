@@ -27,8 +27,29 @@ export const THEMA_SCHLUESSEL = 'dashboard-thema';
 export const THEMEN = [
 	{ wert: 'system', text: 'Wie mein PC' },
 	{ wert: 'hell', text: 'Hell' },
-	{ wert: 'dunkel', text: 'Dunkel' }
+	{ wert: 'dunkel', text: 'Dunkel' },
+	// Kein eigener Block in app.css: gilt als hell oder dunkel (#lib/sonne.svelte.ts).
+	{ wert: 'sonne', text: 'Nach der Sonne' }
 ] as const;
+
+/** Was am Ende gezeichnet wird: die zwei Blöcke in app.css. */
+export type Seite = 'hell' | 'dunkel';
+
+/**
+ * Bei „Nach der Sonne“ die zuletzt geltende Seite, damit das Skript in app.html
+ * sie vor dem ersten Bild setzt.
+ */
+export const SONNE_SCHLUESSEL = 'dashboard-sonne-seite';
+
+/** Die gemerkte Seite nach der Sonne, sonst `null`. */
+export function sonneGemerkt(): Seite | null {
+	try {
+		const s = localStorage.getItem(SONNE_SCHLUESSEL);
+		return s === 'hell' || s === 'dunkel' ? s : null;
+	} catch {
+		return null;
+	}
+}
 
 export type Thema = (typeof THEMEN)[number]['wert'];
 
@@ -49,12 +70,18 @@ export function themaLesen(): Thema {
 /**
  * Setzt `data-theme` und die Farbe der Titelleiste (theme-color, für die
  * angeheftete Edge-App): bei einer Wahl gilt nur das passende meta, bei System
- * wieder beide nach dem System.
+ * wieder beide nach dem System. „Nach der Sonne“ zeichnet als `seite` (ohne
+ * Angabe die gemerkte; ohne beides wie System).
  */
-export function themaAnwenden(t: Thema, doc: Document = document): void {
+export function themaAnwenden(
+	t: Thema,
+	doc: Document = document,
+	seite: Seite | null = t === 'sonne' ? sonneGemerkt() : null
+): void {
 	const wurzel = doc.documentElement;
-	if (t === 'system') wurzel.removeAttribute('data-theme');
-	else wurzel.setAttribute('data-theme', t);
+	const gilt: Seite | null = t === 'hell' || t === 'dunkel' ? t : t === 'sonne' ? seite : null;
+	if (gilt === null) wurzel.removeAttribute('data-theme');
+	else wurzel.setAttribute('data-theme', gilt);
 	for (const meta of doc.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
 		// Welches Thema das meta meint, steht beim ersten Mal in seiner media-Angabe.
 		const fuer =
@@ -63,7 +90,7 @@ export function themaAnwenden(t: Thema, doc: Document = document): void {
 		meta.setAttribute('data-thema', fuer);
 		const system =
 			fuer === 'dunkel' ? '(prefers-color-scheme: dark)' : '(prefers-color-scheme: light)';
-		meta.setAttribute('media', t === 'system' ? system : t === fuer ? 'all' : 'not all');
+		meta.setAttribute('media', gilt === null ? system : gilt === fuer ? 'all' : 'not all');
 	}
 }
 

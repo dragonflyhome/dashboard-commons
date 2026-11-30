@@ -153,11 +153,19 @@ describe('Seite Einstellungen: Farben', () => {
 				?.getAttribute('data-thema-vorschau') ?? null;
 		expect(vorschau('Hell')).toBe('hell');
 		expect(vorschau('Dunkel')).toBe('dunkel');
-		expect(await screen.findByText('Gerade: Dunkel')).toBeInTheDocument();
+		expect(
+			await within(within(farben()).getByRole('radio', { name: 'Wie mein PC' })).findByText(
+				'Gerade: Dunkel'
+			)
+		).toBeInTheDocument();
 		expect(vorschau('Wie mein PC')).toBe('dunkel');
 		// Der Rechner wechselt auf hell: Die Karte folgt.
 		s.wechseln(false);
-		expect(await screen.findByText('Gerade: Hell')).toBeInTheDocument();
+		expect(
+			await within(within(farben()).getByRole('radio', { name: 'Wie mein PC' })).findByText(
+				'Gerade: Hell'
+			)
+		).toBeInTheDocument();
 		expect(vorschau('Wie mein PC')).toBe('hell');
 		expect(vorschau('Dunkel')).toBe('dunkel');
 	});

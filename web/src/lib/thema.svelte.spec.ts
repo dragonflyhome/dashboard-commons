@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+	SONNE_SCHLUESSEL,
 	THEMA_SCHLUESSEL,
 	THEMEN,
 	istThema,
@@ -85,7 +86,17 @@ describe('Skript in app.html (kein Aufblitzen)', () => {
 	 * hält dieser Test es an der Liste fest: Jeder Wert aus THEMEN außer
 	 * `system` muss dort ankommen.
 	 */
-	it.each(THEMEN.map((t) => t.wert).filter((w) => w !== 'system'))(
+	it('„Nach der Sonne“: das Skript setzt die gemerkte Seite, ohne sie nichts', () => {
+		localStorage.setItem(THEMA_SCHLUESSEL, 'sonne');
+		vorlageAusfuehren();
+		expect(document.documentElement.hasAttribute('data-theme')).toBe(false);
+		localStorage.setItem(SONNE_SCHLUESSEL, 'dunkel');
+		vorlageAusfuehren();
+		expect(document.documentElement.getAttribute('data-theme')).toBe('dunkel');
+		expect(themaLesen()).toBe('sonne');
+	});
+
+	it.each(THEMEN.map((t) => t.wert).filter((w) => w !== 'system' && w !== 'sonne'))(
 		'Wert „%s“ aus THEMEN: das Skript setzt data-theme',
 		(wert) => {
 			localStorage.setItem(THEMA_SCHLUESSEL, wert);

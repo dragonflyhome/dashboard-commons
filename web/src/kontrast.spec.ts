@@ -237,7 +237,7 @@ describe('Wahl Hell/Dunkel (Etappe 3b): gewählte Themen haben dieselben Werte',
 });
 
 /** Die Themen der Liste, die jemand wählen kann: alle außer `system`. */
-const gewaehlt = THEMEN_DER_WAHL.map((t) => t.wert).filter((w) => w !== 'system');
+const gewaehlt = THEMEN_DER_WAHL.map((t) => t.wert).filter((w) => w !== 'system' && w !== 'sonne');
 /** Der Block eines gewählten Themas in app.css; fehlt er, fällt das auf. */
 const blockVon = (wert: string): Token =>
 	token(

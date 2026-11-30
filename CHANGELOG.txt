@@ -15,11 +15,26 @@ Unreleased
 ----------
 
 Hinzugefügt
+- Vierte Wahl bei „Hell oder dunkel“: „Nach der Sonne“. Hell zwischen
+  Sonnenaufgang und Sonnenuntergang am Blickort, sonst dunkel; die Zeiten
+  kommen aus dem Himmel, den das Dashboard schon hat. Beim Laden gilt die
+  zuletzt berechnete Seite, ohne Anmeldung wie der PC.
+- Rad „Das Jahr“: Vergangenes ist auf einen Blick zu erkennen, nicht nur an der
+  Farbe. Der vergangene Teil der Jahreszeiten ist schraffiert, vergangene
+  Monate im Ring gestreift, der Zeiger trägt „heute“, die Liste nennt
+  „vorbei“ und „jetzt“, und die Beschreibung für Vorlese-Programme sagt, wie
+  viele Monate vorbei sind.
+- Rad „Das Jahr“ mit Regler: Der Kreis zeigt ein gleitendes Jahr als
+  Ausschnitt über die Grenzen der Festjahre hinweg, von nur Vergangenheit bis
+  nur Zukunft; zu Beginn liegt heute in der Mitte, „Heute in die Mitte“ führt
+  dorthin zurück. Oben steht immer der kürzeste Tag am Ort, eine gestrichelte
+  Naht zeigt, wo der Anfang des Ausschnitts an sein Ende stößt.
 - Meldung in der Glocke, wenn auf dem Laufwerk der Anwendungsdaten weniger als
   50 GB frei sind (Bauordner, Daten und Windows brauchen Platz); sie geht von
   selbst, sobald wieder mehr als 60 GB frei sind.
 
 Geändert
+- Die Auswahl „Festjahr“ unter „Das Jahr“ entfällt; der Regler übernimmt.
 - Freigaben bauen ohne inkrementelle Daten; der Bauordner der Freigabe wuchs
   sonst um Dutzende GB.
 

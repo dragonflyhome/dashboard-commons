@@ -7,9 +7,11 @@ import Jahreskreis from './Jahreskreis.svelte';
 /** Die Flächen der Jahreszeiten als (Klasse, Wort, von, bis). */
 function flaechen(jahr: KalenderJahr): [string, string, string, string][] {
 	const { container } = render(Jahreskreis, { jahr, tag: '2027-06-21' });
-	return [...container.querySelectorAll('path.zeit')].map((p) => [
+	// Die Wörter stehen nach den Flächen (dazwischen die Schraffur des Vergangenen), in derselben Reihenfolge.
+	const woerter = [...container.querySelectorAll('text.wort')];
+	return [...container.querySelectorAll('path.zeit')].map((p, i) => [
 		[...p.classList].filter((k) => !k.startsWith('svelte-')).join(' '),
-		p.nextElementSibling?.textContent ?? '',
+		woerter[i]?.textContent ?? '',
 		p.getAttribute('data-von') ?? '',
 		p.getAttribute('data-bis') ?? ''
 	]);
