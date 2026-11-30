@@ -704,3 +704,174 @@ describe('Kontrast: Bedeutungen in Gebrauch', () => {
 		expect(funde).toEqual([]);
 	});
 });
+
+/**
+ * Gestaltungsvorlagen (#lib/thema.ts): Jede Vorlage außer hell und dunkel
+ * besteht dieselben Paare wie das Grundthema ihres Schemas, auch die
+ * Bedeutungen in Gebrauch, die Reihen (ab 3:1) und das Mondsymbol.
+ * Vorlagen „kontrast-…“ verlangen für Text 7:1 statt 4,5:1 (WCAG AAA).
+ *
+ * Hintergrund: Was app.css einer Vorlage hinter die Seite legt (Regeln
+ * `:root[data-theme='<wert>'] body::before/::after`), liegt über
+ * --hintergrund. Gemessen wird der Text der Seite gegen jede Farbe darin
+ * einzeln und gegen alle übereinander (die hellste bzw. dunkelste Stelle, wo
+ * sich Verläufe überlagern); die Vorschaukarte zeigt dasselbe über --flaeche.
+ */
+const VORLAGEN = THEMEN_DER_WAHL.filter((t) => !['system', 'hell', 'dunkel'].includes(t.wert));
+const vorlageToken = (wert: string): Token => ({ ...HELL, ...blockVon(wert) });
+const textMindest = (wert: string): number => (wert.startsWith('kontrast-') ? 7 : 4.5);
+
+/** Inhalt aller Regeln, die einer Vorlage ein Bild hinter die Seite legen. */
+function grundRegeln(wert: string): string[] {
+	const kopf = new RegExp(`^[^{}]*\\[data-theme='${wert}'\\] body::(?:before|after)[^{]*\\{`, 'gm');
+	return [...CSS.matchAll(kopf)].map((m) => block(CSS.slice(m.index), /^[^{]*\{/));
+}
+
+/** Farben auf oberster Ebene eines Werts: jedes color-mix(…) und var(--…). */
+function farbenIn(text: string): string[] {
+	const out: string[] = [];
+	const start = /color-mix\(|var\(/g;
+	let m: RegExpExecArray | null;
+	while ((m = start.exec(text)) !== null) {
+		let tiefe = 0;
+		let i = m.index;
+		for (; i < text.length; i++) {
+			if (text[i] === '(') tiefe++;
+			if (text[i] === ')' && --tiefe === 0) break;
+		}
+		out.push(text.slice(m.index, i + 1));
+		start.lastIndex = i + 1;
+	}
+	return out;
+}
+
+function kontrastAuf(t: Token, vorne: string, flaeche: Rgba): number {
+	const oben = ueber(farbe(wert(vorne), t), flaeche);
+	const lo = leuchtdichte(oben);
+	const lu = leuchtdichte(flaeche);
+	return (Math.max(lo, lu) + 0.05) / (Math.min(lo, lu) + 0.05);
+}
+
+describe('Gestaltungsvorlagen', () => {
+	it('es gibt fünf Vorlagen, jede mit Text und Hinweis für die Karte', () => {
+		expect(VORLAGEN.map((v) => v.wert)).toEqual([
+			'warm',
+			'wiese',
+			'daemmerung',
+			'nordlicht',
+			'kontrast-dunkel'
+		]);
+		for (const v of VORLAGEN) expect(v.hinweis.length).toBeGreaterThan(10);
+	});
+
+	it.each(VORLAGEN)('„$wert“: color-scheme passt zum Schema', (v) => {
+		const kopf = new RegExp(
+			`^:root\\[data-theme='${v.wert}'\\],\\s*\\[data-thema-vorschau='${v.wert}'\\]\\s*\\{\\s*color-scheme: ${v.schema === 'hell' ? 'light' : 'dark'};`,
+			'm'
+		);
+		expect(CSS).toMatch(kopf);
+	});
+
+	it.each(VORLAGEN)('„$wert“: Text erreicht den Mindestwert der Vorlage', (v) => {
+		const t = vorlageToken(v.wert);
+		const zu = PAARE.filter(([, , m]) => m === 4.5)
+			.map(([vorne, flaeche]) => ({
+				paar: `${vorne} auf ${flaeche}`,
+				k: Number(kontrast(t, vorne, flaeche).toFixed(2))
+			}))
+			.filter((z) => z.k < textMindest(v.wert));
+		expect(zu).toEqual([]);
+	});
+
+	it.each(VORLAGEN)('„$wert“: Bedeutungen in Gebrauch', (v) => {
+		const zeilen = inGebrauch(vorlageToken(v.wert));
+		if (process.env.KONTRAST_ZEIGEN) {
+			console.log(`${v.wert} (in Gebrauch)`);
+			console.table(zeilen);
+		}
+		expect(zeilen.length).toBeGreaterThanOrEqual(80);
+		expect(zeilen.filter((z) => z.kontrast < z.mindest)).toEqual([]);
+	});
+
+	it.each(VORLAGEN)('„$wert“: Reihen und wartet auf Seite und Karte', (v) => {
+		const t = vorlageToken(v.wert);
+		const zu = OFFEN.map(([vorne, flaeche, mindest]) => ({
+			paar: `${vorne} auf ${flaeche}`,
+			k: Number(kontrast(t, vorne, flaeche).toFixed(2)),
+			mindest
+		})).filter((z) => z.k < z.mindest);
+		expect(zu).toEqual([]);
+	});
+
+	it.each(VORLAGEN)('„$wert“: Mondsymbol, Licht heller als Schatten, über 3:1', (v) => {
+		const t = vorlageToken(v.wert);
+		const mond = quelle('lib', 'components', 'kalender', 'Mond.svelte');
+		const fuellung = (klasse: string): string => {
+			const m = new RegExp(
+				`\\.${klasse}\\s*\\{[^}]*fill:\\s*light-dark\\(var\\((--[\\w-]+)\\),\\s*var\\((--[\\w-]+)\\)\\)`
+			).exec(mond);
+			const name = m?.[v.schema === 'hell' ? 1 : 2];
+			if (name === undefined) throw new Error(`.${klasse} ohne fill: light-dark(var(…), var(…))`);
+			return name;
+		};
+		const licht = fuellung('hell');
+		const schatten = fuellung('dunkel');
+		expect(leuchtdichte(farbe(wert(licht), t))).toBeGreaterThan(
+			leuchtdichte(farbe(wert(schatten), t))
+		);
+		expect(kontrast(t, licht, schatten)).toBeGreaterThanOrEqual(3);
+	});
+
+	it.each(VORLAGEN.filter((v) => !v.ruhig))('„$wert“: hat ein Bild hinter der Seite', (v) => {
+		expect(farbenIn(grundRegeln(v.wert).join(' ')).length).toBeGreaterThan(0);
+	});
+
+	it.each(VORLAGEN.filter((v) => v.ruhig))('„$wert“: ruhig, also ohne Bild', (v) => {
+		expect(grundRegeln(v.wert)).toEqual([]);
+	});
+
+	it.each(VORLAGEN)('„$wert“: Text auf jeder Stelle des Bildes', (v) => {
+		const t = vorlageToken(v.wert);
+		const lagen = farbenIn(grundRegeln(v.wert).join(' ')).map((f) => farbe(f, t));
+		const zu: string[] = [];
+		for (const [wo, grund] of [
+			['Seite', '--hintergrund'],
+			['Vorschau', '--flaeche']
+		] as const) {
+			const unten = farbe(wert(grund), t);
+			const alle = lagen.reduce((u, l) => ueber(l, u), unten);
+			const stellen = [unten, alle, ...lagen.map((l) => ueber(l, unten))];
+			for (const [vorne, mindest] of [
+				['--vordergrund', textMindest(v.wert)],
+				['--vordergrund-leise', textMindest(v.wert)],
+				['--grundfarbe', 4.5],
+				['--fokus', 3]
+			] as const) {
+				const k = Math.min(...stellen.map((s) => kontrastAuf(t, vorne, s)));
+				if (k < mindest) zu.push(`${wo}: ${vorne} ${k.toFixed(2)} < ${String(mindest)}`);
+			}
+		}
+		expect(zu).toEqual([]);
+	});
+
+	it('farbenIn findet verschachtelte Mischungen als eine Farbe', () => {
+		expect(
+			farbenIn('linear-gradient(color-mix(in srgb, var(--a) 10%, transparent), transparent 40%)')
+		).toEqual(['color-mix(in srgb, var(--a) 10%, transparent)']);
+	});
+
+	it('Bewegung aus und ruhige Vorlagen lösen dieselbe Regel aus wie das System', () => {
+		const regel = block(CSS, /^:root\[data-bewegung='aus'\] \*,[^{]*\{/m);
+		const imSystem = block(
+			block(CSS, /@media \(prefers-reduced-motion: reduce\)\s*\{/),
+			/^\s*\*,[^{]*\{/m
+		);
+		expect(regel.replace(/\s+/g, ' ')).toBe(imSystem.replace(/\s+/g, ' '));
+		const kopf = /^(:root\[data-bewegung='aus'\] \*,[^{]*)\{/m.exec(CSS)?.[1] ?? '';
+		for (const v of VORLAGEN.filter((x) => x.ruhig)) {
+			for (const teil of ['*', '*::before', '*::after']) {
+				expect(kopf).toContain(`:root[data-theme='${v.wert}'] ${teil}`);
+			}
+		}
+	});
+});

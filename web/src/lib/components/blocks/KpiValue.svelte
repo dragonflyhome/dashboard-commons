@@ -5,7 +5,7 @@
 	 * zählt sie bei Änderung weich hoch oder runter; sonst steht der Text
 	 * unverändert da.
 	 *
-	 * Ohne Animation, sofort mit dem Endwert: bei reduced-motion und wenn der
+	 * Ohne Animation, sofort mit dem Endwert: bei weniger Bewegung und wenn der
 	 * Tab verborgen ist (dann steht requestAnimationFrame still, und beim
 	 * Zurückwechseln stünde sonst „0 von 8“). Wird der Tab während des Zählens
 	 * verborgen oder wieder sichtbar, springt der Wert ebenfalls ans Ende.
@@ -18,6 +18,7 @@
 	import { untrack } from 'svelte';
 	import { Tween } from 'svelte/motion';
 	import { cubicOut } from 'svelte/easing';
+	import { wenigBewegung } from '#lib/bewegung.ts';
 	import { formatNumber, splitNumber } from '#lib/kpi.ts';
 
 	interface Props {
@@ -43,10 +44,7 @@
 	/** Ohne Animation, weil der Nutzer es so will oder niemand zusieht. */
 	function sofort(): boolean {
 		if (typeof document === 'undefined') return true;
-		const reduce =
-			typeof window.matchMedia === 'function' &&
-			window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-		return reduce || document.hidden;
+		return wenigBewegung() || document.hidden;
 	}
 
 	/** Bricht ein laufendes Zählen ab und zeigt den Endwert. */

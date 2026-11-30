@@ -16,6 +16,7 @@
 	 */
 	import { asset, resolve } from '$app/paths';
 	import { ABGLEICH_SATZ, type Abgleich } from '#lib/aktualitaet.svelte.ts';
+	import { wenigBewegung } from '#lib/bewegung.ts';
 	import { PROJEKTE_ANKER, type Glied, type Kopf } from '#lib/kopfleiste.ts';
 
 	interface Props {
@@ -49,7 +50,7 @@
 	const satz = $derived(ergebnis === null ? '' : ABGLEICH_SATZ[ergebnis]);
 
 	async function blatt(): Promise<void> {
-		const reduziert = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		const reduziert = wenigBewegung();
 		// Gleich nach oben; das Nachziehen läuft, während die Seite rollt.
 		window.scrollTo({ top: 0, behavior: reduziert ? 'auto' : 'smooth' });
 		await onblatt();

@@ -15,6 +15,7 @@ import {
 	themaLesen,
 	themaSetzen
 } from './thema.ts';
+import { BEWEGUNG_SCHLUESSEL } from './bewegung.ts';
 
 const APP_HTML = readFileSync(join(import.meta.dirname, '..', 'app.html'), 'utf8');
 
@@ -43,6 +44,7 @@ function metas(): HTMLMetaElement[] {
 afterEach(() => {
 	localStorage.clear();
 	document.documentElement.removeAttribute('data-theme');
+	document.documentElement.removeAttribute('data-bewegung');
 	vi.restoreAllMocks();
 });
 
@@ -87,6 +89,18 @@ describe('Skript in app.html (kein Aufblitzen)', () => {
 			expect(themaLesen()).toBe(wert);
 		}
 	);
+
+	it('Bewegung „Aus“ gemerkt: das Skript setzt data-bewegung, sonst nicht', () => {
+		expect(skripte(APP_HTML)[0]).toContain(`'${BEWEGUNG_SCHLUESSEL}'`);
+		vorlageAusfuehren();
+		expect(document.documentElement.hasAttribute('data-bewegung')).toBe(false);
+		localStorage.setItem(BEWEGUNG_SCHLUESSEL, 'ja');
+		vorlageAusfuehren();
+		expect(document.documentElement.hasAttribute('data-bewegung')).toBe(false);
+		localStorage.setItem(BEWEGUNG_SCHLUESSEL, 'aus');
+		vorlageAusfuehren();
+		expect(document.documentElement.getAttribute('data-bewegung')).toBe('aus');
+	});
 
 	it('ein Wert, der nicht in THEMEN steht: das Skript setzt kein data-theme', () => {
 		const fremd = 'kein-thema-der-liste';

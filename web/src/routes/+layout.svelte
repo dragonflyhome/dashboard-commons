@@ -22,6 +22,7 @@
 	import FassungWache from '#lib/components/FassungWache.svelte';
 	import FassungFuss from '#lib/components/FassungFuss.svelte';
 	import NeuIn from '#lib/components/NeuIn.svelte';
+	import Vorlesen from '#lib/components/Vorlesen.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -218,6 +219,9 @@
 
 <!-- Neue Fassung nach einem Bau: Hinweis am Live-Punkt, lädt nach 30 s von selbst (Etappe 4b, Wunsch). -->
 <FassungWache />
+
+<!-- Vorlesen unten rechts, nur wenn in den Einstellungen an und eine Stimme auf dem Gerät da ist. -->
+<Vorlesen />
 
 <style>
 	.top {

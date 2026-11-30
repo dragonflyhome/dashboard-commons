@@ -11,11 +11,32 @@
 	 * `data-thema-vorschau`. „Wie mein PC“ hat kein eigenes Thema: Die Karte
 	 * zeigt das, was der Rechner gerade vorgibt, nennt es und folgt einem
 	 * Wechsel.
+	 *
+	 * Gestaltungsvorlagen: Jede Karte nennt den Hinweis ihrer Vorlage (THEMEN).
+	 * Darunter „Bewegung“: Wie mein PC oder Aus (#lib/bewegung.ts), gilt wie
+	 * die Farben sofort und nur in diesem Browser. „Vorlesen“ (#lib/vorlesen.ts)
+	 * schaltet den Knopf unten rechts an; ohne deutsche Stimme auf diesem Gerät
+	 * sagt die Seite das, statt ihn zu versprechen.
 	 */
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { Abschnitt, Absatz, Wahl, type KartenIds, type Option } from '$katalog';
 	import { THEMEN, istThema, themaLesen, themaSetzen, type Thema } from '#lib/thema.ts';
+	import {
+		BEWEGUNGEN,
+		bewegungLesen,
+		bewegungSetzen,
+		istBewegung,
+		type Bewegung
+	} from '#lib/bewegung.ts';
+	import {
+		VORLESEN,
+		istVorlesen,
+		stimmeBeobachten,
+		vorlesenLesen,
+		vorlesenSetzen,
+		type Vorlesen
+	} from '#lib/vorlesen.ts';
 	import { seitenTitel } from '#lib/titel.svelte.ts';
 
 	/** Erklärung auf der Karte „Wie mein PC“. */
@@ -27,6 +48,10 @@
 	let vorige = $state<Thema | null>(null);
 	let meldung = $state('');
 	let systemDunkel = $state(false);
+	let bewegung = $state<Bewegung>('system');
+	let vorlesen = $state<Vorlesen>('aus');
+	/** null: noch nicht gefragt; sonst, ob eine deutsche Stimme auf dem Gerät da ist. */
+	let stimmeDa = $state<boolean | null>(null);
 
 	/** Das Thema, das der Rechner ohne eigene Wahl gerade vorgibt. */
 	const geltend = $derived<Exclude<Thema, 'system'>>(systemDunkel ? 'dunkel' : 'hell');
@@ -35,9 +60,18 @@
 		return THEMEN.find((x) => x.wert === t)?.text ?? t;
 	}
 
+	function hinweis(wert: string): string {
+		return THEMEN.find((x) => x.wert === wert)?.hinweis ?? '';
+	}
+
 	onMount(() => {
 		thema = themaLesen();
 		stand = thema;
+		bewegung = bewegungLesen();
+		vorlesen = vorlesenLesen();
+		const stimmeAb = stimmeBeobachten((s) => {
+			stimmeDa = s !== null;
+		});
 		const abfrage = window.matchMedia('(prefers-color-scheme: dark)');
 		systemDunkel = abfrage.matches;
 		const hoeren = (e: MediaQueryListEvent): void => {
@@ -46,6 +80,7 @@
 		abfrage.addEventListener('change', hoeren);
 		return () => {
 			abfrage.removeEventListener('change', hoeren);
+			stimmeAb();
 		};
 	});
 
@@ -56,6 +91,18 @@
 		thema = neu;
 		themaSetzen(neu);
 		meldung = `Farben: ${name(neu)}.`;
+	}
+
+	function bewegungWaehlen(neu: Bewegung): void {
+		bewegung = neu;
+		bewegungSetzen(neu);
+		meldung = neu === 'aus' ? 'Bewegung: aus.' : 'Bewegung: wie dein PC.';
+	}
+
+	function vorlesenWaehlen(neu: Vorlesen): void {
+		vorlesen = neu;
+		vorlesenSetzen(neu);
+		meldung = neu === 'an' ? 'Vorlesen: an.' : 'Vorlesen: aus.';
 	}
 
 	function zurueck(): void {
@@ -100,6 +147,8 @@
 				{#if o.wert === 'system'}
 					<span>{WIE_MEIN_PC}</span>
 					<span class="v-gerade">Gerade: {name(geltend)}</span>
+				{:else if hinweis(o.wert) !== ''}
+					<span>{hinweis(o.wert)}</span>
 				{/if}
 			</span>
 		{/snippet}
@@ -110,7 +159,38 @@
 			<button type="button" class="zurueck" onclick={zurueck}>Rückgängig</button>
 		{/if}
 	</p>
-	<Absatz>Schriftgröße und weniger Bewegung kommen von deinem System.</Absatz>
+	<Wahl
+		bind:wert={bewegung}
+		beschriftung="Bewegung"
+		optionen={BEWEGUNGEN}
+		onwechsel={(w) => {
+			if (istBewegung(w)) bewegungWaehlen(w);
+		}}
+	/>
+	<Absatz
+		>Bewegung „Aus“ hält Hintergründe und Animationen still, auch wenn dein PC sie erlaubt. „Klarer
+		Kontrast“ ist immer still. Die Schriftgröße kommt von deinem System.</Absatz
+	>
+</Abschnitt>
+
+<Abschnitt titel="Vorlesen">
+	<Wahl
+		bind:wert={vorlesen}
+		beschriftung="Knopf „Vorlesen“"
+		optionen={VORLESEN}
+		onwechsel={(w) => {
+			if (istVorlesen(w)) vorlesenWaehlen(w);
+		}}
+	/>
+	<Absatz
+		>Der Knopf steht unten rechts. Er liest vor, was du markiert hast, sonst die ganze Seite. Er
+		nimmt nur Stimmen, die auf diesem PC eingerichtet sind; der Text geht nirgendwohin.</Absatz
+	>
+	{#if stimmeDa === false}
+		<Absatz
+			>Auf diesem PC ist gerade keine deutsche Stimme eingerichtet. Dann erscheint der Knopf nicht.</Absatz
+		>
+	{/if}
 </Abschnitt>
 
 <Abschnitt titel="Dieses Dashboard">
@@ -127,7 +207,8 @@
 		padding: 0.6rem 0.7rem;
 		border: 1px solid var(--line);
 		border-radius: calc(var(--radius) - 4px);
-		background: var(--card);
+		/* Nur die Farbe: das Bild einer Vorlage setzt app.css ([data-thema-vorschau]). */
+		background-color: var(--card);
 		color: var(--text);
 	}
 	.v-name {

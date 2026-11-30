@@ -3,8 +3,9 @@
  * (Baustein `Wahl` in der Karten-Form) statt im Fuß jeder Seite; die Tests des
  * früheren Schalters sind hierher gewandert und prüfen dasselbe an der Seite.
  */
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BEWEGUNG_SCHLUESSEL } from '#lib/bewegung.ts';
 import { THEMA_SCHLUESSEL, THEMEN } from '#lib/thema.ts';
 
 vi.mock('$app/paths', () => ({ resolve: (p: string) => p }));
@@ -34,6 +35,7 @@ function system(dunkel: boolean): { wechseln: (dunkel: boolean) => void } {
 afterEach(() => {
 	localStorage.clear();
 	document.documentElement.removeAttribute('data-theme');
+	document.documentElement.removeAttribute('data-bewegung');
 	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
 });
@@ -45,11 +47,13 @@ describe('Seite Einstellungen: Farben', () => {
 		render(Page);
 		const gruppe = await screen.findByRole('radiogroup', { name: 'Farben' });
 		expect(gruppe).toBeInTheDocument();
-		const felder = screen.getAllByRole('radio');
+		const felder = within(farben()).getAllByRole('radio');
 		expect(felder.map((f) => f.getAttribute('aria-labelledby'))).not.toContain(null);
-		expect(felder.map((f) => screen.getByRole('radio', { name: namen(f) }))).toEqual(felder);
-		expect(felder.map(namen)).toEqual(['Wie mein PC', 'Hell', 'Dunkel']);
-		expect(await screen.findByRole('radio', { name: 'Dunkel' })).toHaveAttribute(
+		expect(felder.map((f) => within(farben()).getByRole('radio', { name: namen(f) }))).toEqual(
+			felder
+		);
+		expect(felder.map(namen)).toEqual(THEMEN.map((t) => t.text));
+		expect(await within(farben()).findByRole('radio', { name: 'Dunkel' })).toHaveAttribute(
 			'aria-checked',
 			'true'
 		);
@@ -58,15 +62,18 @@ describe('Seite Einstellungen: Farben', () => {
 	it('Klick und Pfeiltaste wählen, merken und setzen data-theme; „Wie mein PC“ löscht die Wahl', async () => {
 		system(false);
 		render(Page);
-		const hell = screen.getByRole('radio', { name: 'Hell' });
+		const hell = within(farben()).getByRole('radio', { name: 'Hell' });
 		await fireEvent.click(hell);
 		expect(document.documentElement.getAttribute('data-theme')).toBe('hell');
 		expect(localStorage.getItem(THEMA_SCHLUESSEL)).toBe('hell');
 		hell.focus();
 		await fireEvent.keyDown(hell, { key: 'ArrowRight' });
-		expect(screen.getByRole('radio', { name: 'Dunkel' })).toHaveAttribute('aria-checked', 'true');
+		expect(within(farben()).getByRole('radio', { name: 'Dunkel' })).toHaveAttribute(
+			'aria-checked',
+			'true'
+		);
 		expect(document.documentElement.getAttribute('data-theme')).toBe('dunkel');
-		await fireEvent.click(screen.getByRole('radio', { name: 'Wie mein PC' }));
+		await fireEvent.click(within(farben()).getByRole('radio', { name: 'Wie mein PC' }));
 		expect(document.documentElement.hasAttribute('data-theme')).toBe(false);
 		expect(localStorage.getItem(THEMA_SCHLUESSEL)).toBeNull();
 	});
@@ -74,17 +81,19 @@ describe('Seite Einstellungen: Farben', () => {
 	it('alle vier Pfeile wechseln und wenden sofort an', async () => {
 		system(false);
 		render(Page);
-		const pc = screen.getByRole('radio', { name: 'Wie mein PC' });
+		const pc = within(farben()).getByRole('radio', { name: 'Wie mein PC' });
 		pc.focus();
 		await fireEvent.keyDown(pc, { key: 'ArrowDown' });
 		expect(document.documentElement.getAttribute('data-theme')).toBe('hell');
-		const hell = screen.getByRole('radio', { name: 'Hell' });
+		const hell = within(farben()).getByRole('radio', { name: 'Hell' });
 		await fireEvent.keyDown(hell, { key: 'ArrowRight' });
 		expect(document.documentElement.getAttribute('data-theme')).toBe('dunkel');
-		const dunkel = screen.getByRole('radio', { name: 'Dunkel' });
+		const dunkel = within(farben()).getByRole('radio', { name: 'Dunkel' });
 		await fireEvent.keyDown(dunkel, { key: 'ArrowUp' });
 		expect(document.documentElement.getAttribute('data-theme')).toBe('hell');
-		await fireEvent.keyDown(screen.getByRole('radio', { name: 'Hell' }), { key: 'ArrowLeft' });
+		await fireEvent.keyDown(within(farben()).getByRole('radio', { name: 'Hell' }), {
+			key: 'ArrowLeft'
+		});
 		expect(document.documentElement.hasAttribute('data-theme')).toBe(false);
 	});
 
@@ -92,41 +101,47 @@ describe('Seite Einstellungen: Farben', () => {
 		system(false);
 		localStorage.setItem(THEMA_SCHLUESSEL, 'hell');
 		render(Page);
-		await screen.findByRole('radio', { name: 'Hell', checked: true });
-		const reihenfolge = (): number[] => screen.getAllByRole('radio').map((f) => f.tabIndex);
-		expect(reihenfolge()).toEqual([-1, 0, -1]);
-		await fireEvent.click(screen.getByRole('radio', { name: 'Dunkel' }));
-		expect(reihenfolge()).toEqual([-1, -1, 0]);
+		await within(farben()).findByRole('radio', { name: 'Hell', checked: true });
+		const reihenfolge = (): number[] =>
+			within(farben())
+				.getAllByRole('radio')
+				.map((f) => f.tabIndex);
+		const nur = (wert: string): number[] => THEMEN.map((t) => (t.wert === wert ? 0 : -1));
+		expect(reihenfolge()).toEqual(nur('hell'));
+		await fireEvent.click(within(farben()).getByRole('radio', { name: 'Dunkel' }));
+		expect(reihenfolge()).toEqual(nur('dunkel'));
 	});
 
 	it('S1: die Seite zeigt genau eine Karte je Eintrag der Liste, in ihrer Reihenfolge', () => {
 		system(false);
 		render(Page);
-		expect(screen.getAllByRole('radio').map(namen)).toEqual(THEMEN.map((t) => t.text));
+		expect(within(farben()).getAllByRole('radio').map(namen)).toEqual(THEMEN.map((t) => t.text));
 	});
 
 	it('der Name jedes Optionsfelds ist nur der Name der Karte; die Erklärung ist die Beschreibung', () => {
 		system(false);
 		render(Page);
 		for (const t of THEMEN) {
-			const feld = screen.getByRole('radio', { name: t.text });
+			const feld = within(farben()).getByRole('radio', { name: t.text });
 			expect(feld).toHaveAccessibleName(t.text);
 			// Im Knopf nur span-Elemente, nichts Bedienbares, keine Überschrift.
 			expect(feld.querySelectorAll('*:not(span)')).toHaveLength(0);
 			expect(feld.querySelectorAll('a, button, input, [tabindex]')).toHaveLength(0);
 			expect(feld.querySelector('.v-muster')).toHaveAttribute('aria-hidden', 'true');
 		}
-		expect(screen.getByRole('radio', { name: 'Wie mein PC' })).toHaveAccessibleDescription(
+		expect(
+			within(farben()).getByRole('radio', { name: 'Wie mein PC' })
+		).toHaveAccessibleDescription(
 			'Folgt deinem PC: hell oder dunkel, wie er gerade eingestellt ist. Gerade: Hell'
 		);
-		expect(screen.getByRole('radio', { name: 'Hell' })).toHaveAccessibleDescription('');
+		expect(within(farben()).getByRole('radio', { name: 'Hell' })).toHaveAccessibleDescription('');
 	});
 
 	it('jede Karte trägt data-thema-vorschau mit ihrem Wert, „Wie mein PC“ den geltenden', async () => {
 		const s = system(true);
 		render(Page);
 		const vorschau = (name: string): string | null =>
-			screen
+			within(farben())
 				.getByRole('radio', { name })
 				.querySelector('[data-thema-vorschau]')
 				?.getAttribute('data-thema-vorschau') ?? null;
@@ -149,9 +164,9 @@ describe('Seite Einstellungen: Farben', () => {
 		// Der Bereich steht von Anfang an leer da; den Knopf gibt es erst nach einer Wahl.
 		expect(zeile.textContent).toBe('');
 		expect(screen.queryByRole('button', { name: 'Rückgängig' })).toBeNull();
-		await screen.findByRole('radio', { name: 'Hell', checked: true });
+		await within(farben()).findByRole('radio', { name: 'Hell', checked: true });
 
-		await fireEvent.click(screen.getByRole('radio', { name: 'Dunkel' }));
+		await fireEvent.click(within(farben()).getByRole('radio', { name: 'Dunkel' }));
 		expect(zeile).toHaveTextContent('Farben: Dunkel.');
 		const zurueck = screen.getByRole('button', { name: 'Rückgängig' });
 		// Der Knopf steht neben dem Bereich, nicht darin.
@@ -162,7 +177,10 @@ describe('Seite Einstellungen: Farben', () => {
 		expect(document.documentElement.getAttribute('data-theme')).toBe('hell');
 		expect(localStorage.getItem(THEMA_SCHLUESSEL)).toBe('hell');
 		expect(zeile).toHaveTextContent('Farben: Hell.');
-		expect(screen.getByRole('radio', { name: 'Hell' })).toHaveAttribute('aria-checked', 'true');
+		expect(within(farben()).getByRole('radio', { name: 'Hell' })).toHaveAttribute(
+			'aria-checked',
+			'true'
+		);
 		// Der Knopf bleibt stehen. Er ist ein echter Knopf: Enter und Leertaste sichert
 		// damit der Browser, jsdom kann das nicht zeigen. Noch einmal, zurück zu Dunkel.
 		const wieder = screen.getByRole('button', { name: 'Rückgängig' });
@@ -181,13 +199,54 @@ describe('Seite Einstellungen: Farben', () => {
 		system(false);
 		localStorage.setItem(THEMA_SCHLUESSEL, 'dunkel');
 		render(Page);
-		await screen.findByRole('radio', { name: 'Dunkel', checked: true });
-		await fireEvent.click(screen.getByRole('radio', { name: 'Wie mein PC' }));
+		await within(farben()).findByRole('radio', { name: 'Dunkel', checked: true });
+		await fireEvent.click(within(farben()).getByRole('radio', { name: 'Wie mein PC' }));
 		expect(localStorage.getItem(THEMA_SCHLUESSEL)).toBeNull();
 		expect(screen.getByRole('status')).toHaveTextContent('Farben: Wie mein PC.');
 		await fireEvent.click(screen.getByRole('button', { name: 'Rückgängig' }));
 		expect(localStorage.getItem(THEMA_SCHLUESSEL)).toBe('dunkel');
 		expect(document.documentElement.getAttribute('data-theme')).toBe('dunkel');
+	});
+});
+
+describe('Seite Einstellungen: Gestaltungsvorlagen und Bewegung', () => {
+	it('jede Vorlage nennt ihren Hinweis als Beschreibung ihrer Karte', () => {
+		system(false);
+		render(Page);
+		for (const t of THEMEN.filter((x) => x.hinweis !== '')) {
+			expect(within(farben()).getByRole('radio', { name: t.text })).toHaveAccessibleDescription(
+				t.hinweis
+			);
+		}
+	});
+
+	it('„Bewegung“: Aus merkt die Wahl und setzt data-bewegung; Wie mein PC löscht beides', async () => {
+		system(false);
+		render(Page);
+		const gruppe = screen.getByRole('radiogroup', { name: 'Bewegung' });
+		expect(
+			within(gruppe)
+				.getAllByRole('radio')
+				.map((f) => f.textContent.trim())
+		).toEqual(['Wie mein PC', 'Aus']);
+		await fireEvent.click(within(gruppe).getByRole('radio', { name: 'Aus' }));
+		expect(document.documentElement.getAttribute('data-bewegung')).toBe('aus');
+		expect(localStorage.getItem(BEWEGUNG_SCHLUESSEL)).toBe('aus');
+		expect(screen.getByRole('status')).toHaveTextContent('Bewegung: aus.');
+		await fireEvent.click(within(gruppe).getByRole('radio', { name: 'Wie mein PC' }));
+		expect(document.documentElement.hasAttribute('data-bewegung')).toBe(false);
+		expect(localStorage.getItem(BEWEGUNG_SCHLUESSEL)).toBeNull();
+	});
+
+	it('„Bewegung“: die gemerkte Wahl ist gewählt', async () => {
+		system(false);
+		localStorage.setItem(BEWEGUNG_SCHLUESSEL, 'aus');
+		render(Page);
+		const gruppe = screen.getByRole('radiogroup', { name: 'Bewegung' });
+		expect(await within(gruppe).findByRole('radio', { name: 'Aus' })).toHaveAttribute(
+			'aria-checked',
+			'true'
+		);
 	});
 });
 
@@ -200,7 +259,7 @@ describe('Seite Einstellungen: Texte', () => {
 		expect(screen.getByRole('heading', { name: 'Dieses Dashboard' })).toBeInTheDocument();
 		for (const satz of [
 			'Wähle, wie dein Dashboard aussieht. Die Wahl gilt sofort und nur in diesem Browser.',
-			'Schriftgröße und weniger Bewegung kommen von deinem System.',
+			'Bewegung „Aus“ hält Hintergründe und Animationen still, auch wenn dein PC sie erlaubt. „Klarer Kontrast“ ist immer still. Die Schriftgröße kommt von deinem System.',
 			'Dein Dashboard läuft nur hier auf diesem PC.',
 			'Deine Wahl hier bleibt in diesem Browser und geht nirgendwohin.'
 		]) {
@@ -210,6 +269,11 @@ describe('Seite Einstellungen: Texte', () => {
 		expect(document.body.textContent).not.toMatch(/Windows|macOS/);
 	});
 });
+
+/** Die Gruppe der Farbwahl (daneben steht die Gruppe „Bewegung“). */
+function farben(): HTMLElement {
+	return screen.getByRole('radiogroup', { name: 'Farben' });
+}
 
 /** Der Name eines Optionsfelds, wie ihn `aria-labelledby` vorgibt. */
 function namen(feld: HTMLElement): string {
