@@ -448,15 +448,14 @@ export const BILD_BAUSTEINE: Readonly<Record<string, BildBaustein>> = {
 
 /** Dateien, die zwar etwas zeichnen, aber kein Bild aus Daten sind (mit Grund). */
 export const KEINE_BILDER: Readonly<Record<string, string>> = {
+	'lib/components/Mondbild.svelte':
+		'Mond als Schmuck hinter der Seite (Vorlage Mondnacht), aria-hidden; die Phase nennt der Himmel in der Kopfleiste',
 	'lib/components/StatusDot.svelte': 'Punkt in der Farbe einer Bedeutung, mit Wort als Name',
 	'lib/components/pc/BackupCard.svelte': 'Lampe mit Satz daneben, drei Kopien als Text',
 	'lib/components/Confetti.svelte': 'Schmuck beim Erledigen, ohne Inhalt',
-	'lib/components/Schloss.svelte':
-		'Zeichen eines Schlosses, offen oder zu; der Zustand steht im Namen des Links',
-	// Kopfleiste, Fassung 3
-	'lib/components/kopf/Glocke.svelte':
-		'Zeichen einer Glocke; die Zahl steht im Namen des Knopfs, die Meldungen als Liste',
-	'lib/katalog/grund/Schublade.svelte': 'Zeichen ☰ und ×; der Knopf hat einen Namen',
+	// Schloss, Glocke, Schublade und Haken zeichnen über dieses eine Symbol.
+	'lib/katalog/grund/Symbol.svelte':
+		'Zeichen aus Linien (Glocke, Schloss, Menü …); Schmuck oder mit Namen über beschriftung',
 	// Kalender, Stufe 6; das Zeichen des Monds in der Kopfleiste ist seit 7b `kalender/Mond.svelte` ohne Namen.
 	'lib/katalog/Minilinie.svelte':
 		'Kleines Symbol der letzten Minute; den Wert nennt der Link (Name und Titel), der ganze Verlauf mit Textfassung steht auf /pc'

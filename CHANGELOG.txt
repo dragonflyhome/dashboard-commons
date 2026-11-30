@@ -14,6 +14,30 @@ Eine Fassung heißt „x.y.z - JJJJ-MM-TT“, ganz oben steht immer Unreleased.
 Unreleased
 ----------
 
+Hinzugefügt
+- Gestaltungsvorlagen in den Einstellungen: Papier, Garten, Polarlicht,
+  Mondnacht und Klar. Eine Vorlage bestimmt die Form der Knöpfe, Felder,
+  Schalter und Regler, die Strichstärke der Symbole, ein selbst gezeichnetes
+  Muster mit ruhiger Bewegung hinter der Seite und, bei Mondnacht, die Lage
+  der Kopfleiste (unten) und den Mond in seiner heutigen Phase. Die
+  Reihenfolge für Tastatur und Vorleser bleibt immer gleich.
+- Farbsets als eigene Wahl, von jeder Vorlage nutzbar: Bernstein, Wald,
+  Abendrot, Polar und Kontrast, je hell und dunkel. Eine Vorlage schlägt ihr
+  Farbset vor; es lässt sich danach getrennt ändern. Die Kontrastprüfung misst
+  jedes Set hell und dunkel, „Kontrast“ für Text ab 7:1.
+- Einstellung „Bewegung“: „Aus“ hält Muster und Animationen still, auch wenn
+  der Rechner Bewegung erlaubt; die Vorlage Klar ist immer still.
+- Vorlesen: ein Knopf unten rechts liest die Markierung im Hauptbereich vor,
+  sonst die ganze Seite. Einschaltbar in den Einstellungen, die Vorlage Klar
+  bringt ihn mit. Nur mit deutschen Stimmen, die auf dem Rechner eingerichtet
+  sind; der Text geht nirgendwohin.
+- Baustein Symbol mit eigenen Zeichnungen (Strich und Größe aus der Vorlage);
+  Schloss, Glocke, Menü und die Haken der Auswahl nutzen ihn.
+
+Geändert
+- Der Dichtestreifen hat einen echten Regler des Browsers statt eines
+  nachgebauten; Pos1 geht jetzt auf den ältesten Tag, Ende auf heute.
+
 0.39.0 - 2026-11-29
 -------------------
 

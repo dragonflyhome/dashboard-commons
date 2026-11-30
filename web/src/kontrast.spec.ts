@@ -19,7 +19,9 @@ import { describe, expect, it } from 'vitest';
 import type { Bedeutung } from '$vertrag';
 import { BEDEUTUNGEN, klasse } from '#lib/bedeutung.ts';
 import { FARBROLLEN, FARBROLLEN_JE_SCHEMA } from '#lib/rollen.js';
+import { FARBSETS } from '#lib/farbset.ts';
 import { THEMEN as THEMEN_DER_WAHL } from '#lib/thema.ts';
+import { VORLAGEN } from '#lib/vorlage.ts';
 
 type Rgba = [number, number, number, number];
 type Token = Record<string, string>;
@@ -109,6 +111,12 @@ function farbe(wert: string, t: Token): Rgba {
 		const ziel = t[name];
 		if (ziel === undefined) throw new Error(`Token ${name} fehlt`);
 		return farbe(ziel, t);
+	}
+	// Farbsets: light-dark(hell, dunkel), gelesen nach dem Schema des Falls (Schlüssel __schema).
+	const ld = /^light-dark\((.*)\)$/.exec(w);
+	if (ld !== null) {
+		const [hell = '', dunkel = ''] = teile(ld[1] ?? '');
+		return farbe(t.__schema === 'dunkel' ? dunkel : hell, t);
 	}
 	const mix = /^color-mix\(in srgb,(.*)\)$/.exec(w);
 	if (mix !== null) {
@@ -702,5 +710,100 @@ describe('Kontrast: Bedeutungen in Gebrauch', () => {
 			.filter((d) => ton.test(readFileSync(d, 'utf8')))
 			.map((d) => relative(import.meta.dirname, d));
 		expect(funde).toEqual([]);
+	});
+});
+
+/**
+ * Farbsets (#lib/farbset.ts): Jedes Set schreibt seine Werte als
+ * light-dark(hell, dunkel) und wird darum zweimal gemessen, über dem hellen
+ * und über dem dunklen Grundthema (gewählt oder vom System, dieselben Werte).
+ * Es setzt jede Rolle je Schema, jeden Grundton samt Textton und
+ * --schatten-farbe. Für „kontrast“ gilt Text ab 7:1 (WCAG AAA).
+ */
+const FARBSET_LISTE = FARBSETS.filter((f) => f.wert !== 'standard');
+const farbsetBlock = (wert: string): Token =>
+	token(
+		block(
+			CSS,
+			new RegExp(
+				`^:root\\[data-farbset='${wert}'\\],\\s*\\[data-farbset-vorschau='${wert}'\\]\\s*\\{`,
+				'm'
+			)
+		)
+	);
+const FARBSET_FAELLE: [string, 'hell' | 'dunkel', Token][] = FARBSET_LISTE.flatMap((f) =>
+	(
+		[
+			['hell', HELL],
+			['dunkel', DUNKEL]
+		] as const
+	).map(([schema, grund]): [string, 'hell' | 'dunkel', Token] => [
+		f.wert,
+		schema,
+		{ ...grund, ...farbsetBlock(f.wert), __schema: schema }
+	])
+);
+
+describe('Farbsets', () => {
+	const pflicht = [
+		...FARBROLLEN_JE_SCHEMA,
+		...BEDEUTUNGEN.map((b) => `--b-${b}`),
+		'--b-ok-text',
+		'--b-laeuft-text',
+		'--b-wartet-text',
+		'--b-problem-text',
+		'--schatten-farbe'
+	];
+
+	it.each(FARBSET_LISTE)('„$wert“: jede Rolle, jeder Grundton, jeder Wert hell und dunkel', (f) => {
+		const t = farbsetBlock(f.wert);
+		expect(pflicht.filter((r) => !(r in t))).toEqual([]);
+		expect(Object.entries(t).filter(([, w]) => !w.startsWith('light-dark('))).toEqual([]);
+	});
+
+	it.each(FARBSET_FAELLE)('„%s“ %s: alle Paare erreichen ihren Mindestwert', (wert, _s, t) => {
+		const zu = PAARE.map(([vorne, flaeche, mindest]) => ({
+			paar: `${vorne} auf ${flaeche}`,
+			k: Number(kontrast(t, vorne, flaeche).toFixed(2)),
+			// Der Zähler auf Gelb bleibt bei 4,5:1: ein Ton, der auf Weiß 3:1 hat, trägt keinen dunklen Text mit 7:1.
+			mindest: wert === 'kontrast' && mindest === 4.5 && vorne !== '--on-warn' ? 7 : mindest
+		})).filter((z) => z.k < z.mindest);
+		expect(zu).toEqual([]);
+	});
+
+	it.each(FARBSET_FAELLE)('„%s“ %s: Bedeutungen in Gebrauch', (_w, _s, t) => {
+		expect(inGebrauch(t).filter((z) => z.kontrast < z.mindest)).toEqual([]);
+	});
+
+	it.each(FARBSET_FAELLE)('„%s“ %s: Reihen und wartet ab Mindestwert', (_w, _s, t) => {
+		const zu = OFFEN.map(([vorne, flaeche, mindest]) => ({
+			paar: `${vorne} auf ${flaeche}`,
+			k: Number(kontrast(t, vorne, flaeche).toFixed(2)),
+			mindest
+		})).filter((z) => z.k < z.mindest);
+		expect(zu).toEqual([]);
+	});
+
+	it('light-dark wird je Schema gelesen', () => {
+		const t: Token = { '--x': 'light-dark(#ffffff, #000000)' };
+		expect(farbe('var(--x)', { ...t, __schema: 'hell' })).toEqual([1, 1, 1, 1]);
+		expect(farbe('var(--x)', { ...t, __schema: 'dunkel' })).toEqual([0, 0, 0, 1]);
+	});
+
+	it('Bewegung aus und die ruhige Vorlage lösen dieselbe Regel aus wie das System', () => {
+		const regel = block(CSS, /^:root\[data-bewegung='aus'\] \*,[^{]*\{/m);
+		const imSystem = block(
+			block(CSS, /@media \(prefers-reduced-motion: reduce\)\s*\{/),
+			/^\s*\*,[^{]*\{/m
+		);
+		expect(regel.replace(/\s+/g, ' ')).toBe(imSystem.replace(/\s+/g, ' '));
+		const kopf = /^(:root\[data-bewegung='aus'\] \*,[^{]*)\{/m.exec(CSS)?.[1] ?? '';
+		const ruhige = VORLAGEN.filter((v) => (v.faehigkeiten as readonly string[]).includes('ruhig'));
+		expect(ruhige.length).toBeGreaterThan(0);
+		for (const v of ruhige) {
+			for (const teil of ['*', '*::before', '*::after']) {
+				expect(kopf).toContain(`:root[data-vorlage='${v.wert}'] ${teil}`);
+			}
+		}
 	});
 });

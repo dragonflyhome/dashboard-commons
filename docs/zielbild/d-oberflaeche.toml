@@ -262,6 +262,46 @@ punkte = [
 ]
 
 [[block]]
+titel = "Gestaltungsvorlagen und Farbsets"
+text = """Das Aussehen wird auf drei unabhängigen Achsen gewählt: Thema (wie der PC, hell, dunkel), Farbset (nur Farbe) und Vorlage (nur Form). Jede Achse ist ein Attribut am Wurzelelement; fehlt es, gilt der Standard. Ein Farbset passt zu jeder Vorlage, eine Vorlage schlägt höchstens ein Farbset vor."""
+
+[[block]]
+punkte = [
+  "Ein Farbset belegt jede Rolle der Farbreihe und jeden Bedeutungston für hell und dunkel, dazu die Schattenfarbe. Es führt keine Bedeutung und keinen Namen ein; welche Bedeutung welchen Ton trägt, legt allein die Zuordnung je Bedeutung fest.",
+  "Eine Vorlage setzt nur Form: Rundungen, Rahmen, Zielgrößen, Abstände, Schattengeometrie, Bewegung, Hintergrundmuster und den Strich der Symbole. Ihre Namen stehen in der einen Liste der Rollen; Farbwerte setzt sie nie.",
+  "Bedienelemente bleiben echte Elemente der Plattform (Knopf, Eingabefeld, Auswahl, Regler, Aufklapper) und werden mit Mitteln der Plattform gestaltet: Akzentfarbe, Farbschema, Erscheinungsbild, Rundung. Keine nachgebauten Bedienelemente, keine zusätzliche Bibliothek für die Gestaltung.",
+  "Symbole kommen aus einem Baustein mit fester Namensliste, als Vektorgrafik in der Textfarbe. Erst wenn alle Stellen ihn nutzen, kann eine Vorlage ein eigenes Symbolset mitbringen.",
+  "Hintergrundmuster sind selbst gezeichnet (Verläufe, eingebettete Vektorgrafik), färben sich über eine Rolle und liegen nie unter Text. Externe Bilder gibt es dafür nicht.",
+  "Die Kontrastmessung gilt für jedes Farbset in jedem Schema; ein Farbset ohne Messung kommt nicht in die Auswahl.",
+  "Bewegung ist aus, wenn das System weniger Bewegung wünscht, und lässt sich von Hand abschalten. Bei erzwungenen Systemfarben, erhöhtem Kontrast und im Druck entfallen Muster und Schatten.",
+  "Die Wahl gilt je Browser und wird vor dem ersten Zeichnen angewandt. Gewählt wird in den Einstellungen mit einer Vorschau je Möglichkeit, nicht in der Kopfleiste.",
+  "Vorlesen nutzt nur Stimmen, die auf dem Gerät laufen; ohne solche Stimme gibt es keinen Knopf, damit kein Seitentext das Gerät verlässt.",
+]
+
+[[block]]
+text = """Eine Vorlage wirkt auf vier Ebenen. Jede hat ihren eigenen Weg, damit eine Vorlage den Aufbau umgestalten kann, ohne Inhalt, Reihenfolge oder Bedienung zu beschädigen."""
+
+[[block]]
+[block.tabelle]
+spalten = ["Ebene", "Was", "Wie die Vorlage es setzt"]
+zeilen = [
+  ["Aussehen", "Farbe (über das Farbset), Rundung, Schatten, Rahmenfarbe, Muster, Symbolstrich, Bewegung: nichts davon ändert Größe oder Lage eines Elements", "nur Werte für benannte Rollen aus der Gruppe Aussehen; keine CSS-Eigenschaft direkt"],
+  ["Maß", "Schriftart, Schriftstufen, Zeilenhöhe, Randstärke, Abstände, Mindestgröße der Tippfläche: sie ändern den Umbruch", "nur Werte für benannte Rollen aus der Gruppe Maß; eine solche Vorlage gilt als maßwirksam und wird bei jeder Breitenstufe geprüft"],
+  ["Aufbau", "Lage ganzer Bereiche (Kopfleiste oben oder unten, Seitenleiste am Anfang oder Ende der Zeile, Bildbereich mit Schutzbereich) und Fähigkeiten, die Bedienelemente einfügen (etwa Vorlesen)", "als getippte Daten der Vorlage: sie wählt aus den Lagen, die die Hülle anbietet, und aus einer festen Liste von Fähigkeiten; das Zeichnen jeder Lage gehört der Hülle"],
+  ["Zustand", "Werte, die sich mit der Zeit ändern: Mondphase, Tag oder Nacht, Seite des Gestirns", "ein Zustandsgeber setzt sie als Attribute am Wurzelelement; die Vorlage reagiert darauf mit Aussehen oder mit einer angebotenen Lage"],
+]
+
+[[block]]
+punkte = [
+  "Überschneidung: Maßwirksame Rollen gehören zum Aussehen der Vorlage, verändern aber den Aufbau mittelbar. Sie stehen in einer eigenen Liste, und eine Vorlage, die sie setzt, muss in jeder Breitenstufe bestehen: nichts läuft über, jede Tippfläche bleibt groß genug, die Teile der Kopfleiste passen in ihre Staffel. Die Schriftgröße des Wurzelelements ändert eine Vorlage nie, weil die Breitenstufen an der Grundgröße des Browsers hängen.",
+  "Bereiche und Lagen: Kopfleiste, Seitenleiste, Inhalt, Fuß und Hintergrund sind benannte Bereiche der Hülle. Eine Vorlage wählt nur die Lage ganzer Bereiche; die Reihenfolge im Dokument, für die Tastatur und für Bildschirmleser bleibt gleich, und innerhalb eines Bereichs ändert sich keine Reihenfolge. Lagen werden mit Raster und logischen Richtungen gezeichnet, nie mit links und rechts.",
+  "Einfügestellen: Bedienelemente kommen nur über benannte Stellen, die die Hülle oder ein Baustein selbst anbietet (etwa am Kopf eines Abschnitts), gefüllt mit Bausteinen aus dem Katalog. Eine Vorlage schaltet Fähigkeiten ein, nicht einzelne Teile; sie ist keine Einstellung für Reihenfolge oder Sichtbarkeit einzelner Teile. Weil die Vorlage vor dem ersten Zeichnen feststeht, ist der Platz von Anfang an da, und nichts springt.",
+  "Zustand: Der Zustandsgeber rechnet aus den Himmelsdaten des Blickorts, die das Dashboard schon hat, ohne fremden Dienst und ohne Standortabfrage. Ohne Anmeldung oder ohne Ort fehlen die Attribute, und die Vorlage zeigt ihren neutralen Stand. Ein Wechsel der Lage aus einem Zustand geschieht nur beim Laden oder wenn die Seite nicht bedient wird, nie unter der Hand; bei reduzierter Bewegung ohne Übergang.",
+  "Bild mit Schutzbereich: Die Vorlage gibt zum Bild ein Schutzrechteck an. Daraus folgen Ausschnitt und die Grenzen des Seitenverhältnisses, innerhalb derer das Rechteck vollständig sichtbar bleibt; jenseits davon erscheint eine kleinere oder andere Fassung, nie ein engerer Ausschnitt. Der Schutzbereich ist ein Bereich im Raster, den der Inhalt bei jeder Fenstergröße freilässt. Text liegt nie direkt auf einem Bild, sondern auf Flächen mit gemessenem Kontrast.",
+  "Was eine Vorlage nie darf: Inhalt verstecken, Reihenfolge oder Fokus ändern, den Fokusring schwächen, Text als Bild einfügen, Bedeutungen umfärben oder Sicherheitsteile der Kopfleiste (Schloss, Live-Punkt) überdecken oder entfernen.",
+]
+
+[[block]]
 titel = "Jahreskreis"
 punkte = [
   "Der Jahreskreis zeigt ein Festjahr aus Mondmonaten als Kreis. Oben steht der kürzeste Tag, im Uhrzeigersinn folgen Frühlingsgleiche rechts, längster Tag unten und Herbstgleiche links: Die vier Sonnentage stehen jedes Jahr genau auf dem Kreuz.",

@@ -1,8 +1,9 @@
 <script lang="ts">
 	/**
 	 * Kleiner Erfolgsmoment: ein paar bunte Schnipsel rieseln kurz herab.
-	 * Sparsam einsetzen; bei reduced-motion passiert nichts.
+	 * Sparsam einsetzen; bei weniger Bewegung (System, Wahl oder ruhige Vorlage) passiert nichts.
 	 */
+	import { wenigBewegung } from '#lib/bewegung.ts';
 	import { reihe } from '#lib/reihen.ts';
 
 	interface Props {
@@ -46,7 +47,7 @@
 		last = jetzt;
 		if (!rieseln) return;
 		// Erst beim Rieseln fragen, damit es nie vor dem Wissen um reduced-motion losgeht.
-		if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		if (wenigBewegung()) return;
 		pieces = Array.from({ length: 48 }, (_, i) => ({
 			x: (i / 48) * 100 + Math.random() * 2,
 			delay: Math.random() * 600,

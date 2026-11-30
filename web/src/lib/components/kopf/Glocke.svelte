@@ -17,7 +17,7 @@
 	 * `speicher` nur für Tests; sonst der gemeinsame Speicher.
 	 */
 	import { resolve } from '$app/paths';
-	import { Klappfeld } from '$katalog';
+	import { Klappfeld, Symbol } from '$katalog';
 	import { anstehend, type Anstehend } from '#lib/anstehend.svelte.ts';
 	import {
 		MELDUNG_WORT,
@@ -101,10 +101,7 @@
 >
 	{#snippet knopf()}
 		<span class="glocke" data-zahl={g === null ? 'ohne' : String(zahl)}>
-			<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-				<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" />
-				<path d="M10 20.5a2 2 0 0 0 4 0" />
-			</svg>
+			<Symbol name="glocke" />
 			{#if g !== null && zahl > 0}<span class="zahl" aria-hidden="true">{zahl}</span>{/if}
 		</span>
 	{/snippet}
@@ -209,13 +206,8 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-	}
-	svg path {
-		fill: none;
-		stroke: currentColor;
-		stroke-width: 1.75;
-		stroke-linejoin: round;
-		stroke-linecap: round;
+		--symbol-groesse: 1.375rem;
+		--symbol-strich: 1.75;
 	}
 	.zahl {
 		position: absolute;

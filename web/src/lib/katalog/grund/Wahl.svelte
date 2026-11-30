@@ -27,6 +27,7 @@
 	import type { Snippet } from 'svelte';
 	import { RadioGroup } from 'bits-ui';
 	import type { KartenIds, Option } from './typen.ts';
+	import Symbol from './Symbol.svelte';
 
 	interface Props {
 		wert?: string;
@@ -83,7 +84,7 @@
 									aria-labelledby={ids.name}
 									aria-describedby={ids.beschreibung}
 								>
-									<span class="haken" aria-hidden="true">✓</span>
+									<span class="haken" aria-hidden="true"><Symbol name="haken" /></span>
 									{@render karte(o, ids)}
 								</button>
 							{/snippet}
@@ -110,8 +111,8 @@
 		display: inline-flex;
 		padding: 0.125rem;
 		gap: 0.125rem;
-		border: 1px solid var(--line);
-		border-radius: 999px;
+		border: var(--knopf-rand) solid var(--line);
+		border-radius: var(--pille-rundung);
 		background: var(--card);
 	}
 	.segment {
@@ -119,11 +120,12 @@
 		min-width: 2.75rem;
 		padding: 0 0.9rem;
 		border: 0;
-		border-radius: 999px;
+		border-radius: var(--pille-rundung);
 		background: transparent;
 		color: var(--text);
 		font: inherit;
 		font-size: var(--text-sm);
+		font-weight: var(--knopf-gewicht);
 		cursor: pointer;
 	}
 	.segment:hover {
@@ -190,8 +192,9 @@
 		position: absolute;
 		top: 0.4rem;
 		right: 0.6rem;
-		font-weight: 700;
 		visibility: hidden;
+		/* Kräftiger als der Standard, wie vorher das fette Zeichen. */
+		--symbol-strich: 2.5;
 	}
 	.karte[data-state='checked'] .haken {
 		visibility: visible;

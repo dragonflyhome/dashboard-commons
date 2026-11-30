@@ -6,19 +6,33 @@
 		<meta name="color-scheme" content="light dark" />
 		<meta name="theme-color" content="#f4f6fb" media="(prefers-color-scheme: light)" />
 		<meta name="theme-color" content="#0f1420" media="(prefers-color-scheme: dark)" />
-		<!-- Etappe 3b: das gewählte Thema (gewählt auf der Seite Einstellungen) vor dem
-		     ersten Bild setzen, damit nichts im falschen Thema aufblitzt. Die CSP
+		<!-- Etappe 3b: Thema, Farbset, Vorlage und „Bewegung aus“ (gewählt auf der Seite
+		     Einstellungen) vor dem ersten Bild setzen, damit nichts im falschen Thema aufblitzt. Die CSP
 		     erlaubt genau dieses Skript über seine Prüfsumme (der Server rechnet sie
 		     beim Ausliefern aus index.html); ändert es sich, schlägt der Test
-		     thema_skript_der_vorlage im Server an. Schlüssel und Werte wie im
-		     Modul thema der Oberfläche. Dieser Kommentar geht mit jeder Seite
+		     thema_skript_der_vorlage im Server an. Schlüssel und Werte wie in den
+		     Modulen thema, farbset, vorlage und bewegung der Oberfläche. Dieser Kommentar geht mit jeder Seite
 		     hinaus (auch der Fehlerseite): darum hier keine Pfade nennen. -->
 		<script>
 			try {
-				var thema = localStorage.getItem('dashboard-thema');
-				if (thema === 'hell' || thema === 'dunkel') {
-					document.documentElement.setAttribute('data-theme', thema);
-				}
+				var wurzel = document.documentElement;
+				var wahl = function (schluessel, werte, attribut) {
+					var wert = localStorage.getItem(schluessel);
+					if (werte.indexOf(wert) >= 0) wurzel.setAttribute(attribut, wert);
+				};
+				wahl('dashboard-thema', ['hell', 'dunkel'], 'data-theme');
+				wahl(
+					'dashboard-farbset',
+					['bernstein', 'wald', 'abendrot', 'polar', 'kontrast'],
+					'data-farbset'
+				);
+				wahl(
+					'dashboard-vorlage',
+					['papier', 'garten', 'polarlicht', 'mondnacht', 'klar'],
+					'data-vorlage'
+				);
+				wahl('dashboard-kopf-lage', ['unten'], 'data-kopf-lage');
+				wahl('dashboard-bewegung', ['aus'], 'data-bewegung');
 			} catch (e) {}
 		</script>
 		<!-- Logo und App-Name für die angeheftete Edge-App; fest im HTML, damit

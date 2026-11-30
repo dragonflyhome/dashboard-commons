@@ -22,9 +22,29 @@
 	import FassungWache from '#lib/components/FassungWache.svelte';
 	import FassungFuss from '#lib/components/FassungFuss.svelte';
 	import NeuIn from '#lib/components/NeuIn.svelte';
+	import Vorlesen from '#lib/components/Vorlesen.svelte';
+	import Mondbild from '#lib/components/Mondbild.svelte';
+	import { titelleisteFaerben } from '#lib/farbset.ts';
+	import {
+		GESTALTUNG_EREIGNIS,
+		vorlageAnwenden,
+		vorlageDaten,
+		vorlageLesen,
+		type Vorlage
+	} from '#lib/vorlage.ts';
+	import { zustandBeobachten } from '#lib/zustand.svelte.ts';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
+
+	/**
+	 * Gestaltungsvorlagen: Die Vorlage wählt nur aus Lagen, die diese Hülle
+	 * anbietet (Kopfleiste oben oder unten; die Regeln dazu stehen in app.css am
+	 * Attribut data-kopf-lage), und schaltet Fähigkeiten ein (Mondbild). Die Reihenfolge im Dokument bleibt immer gleich.
+	 */
+	let vorlage = $state<Vorlage>('standard');
+	const gestalt = $derived(vorlageDaten(vorlage));
+	const mondbild = $derived((gestalt.faehigkeiten as readonly string[]).includes('mondbild'));
 
 	/**
 	 * Was ein `load` aus geschützten Wegen holt (`depends`); nach dem Abmelden neu.
@@ -78,6 +98,18 @@
 		// Titelleiste (theme-color, angeheftete App). Das tat bis S2 der Schalter im Fuß;
 		// gewählt wird jetzt auf der Seite Einstellungen.
 		themaAnwenden(themaLesen());
+		// Gestaltungsvorlagen: Lage der Kopfleiste und Fähigkeiten aus der Vorlage,
+		// Titelleiste in der Farbe des Farbsets; Wechsel kommen aus den Einstellungen.
+		vorlage = vorlageLesen();
+		vorlageAnwenden(vorlage);
+		titelleisteFaerben();
+		const gestaltung = (): void => {
+			vorlage = vorlageLesen();
+			titelleisteFaerben();
+		};
+		window.addEventListener(GESTALTUNG_EREIGNIS, gestaltung);
+		// Mondphase und Tag/Nacht am <html> (data-mondphase …) für Vorlagen, aus dem Himmel am Blickort.
+		const offZustand = zustandBeobachten();
 		// Kopfleiste, Fassung 2: genau ein Kanal je Seite. Angemeldet der geschützte
 		// (live.svelte.ts), sonst der freie; freikanal.svelte.ts wählt und wechselt.
 		freierKanal.start();
@@ -135,6 +167,8 @@
 		};
 		breit.addEventListener('change', beiBreite);
 		return () => {
+			window.removeEventListener(GESTALTUNG_EREIGNIS, gestaltung);
+			offZustand();
 			off();
 			offAbgemeldet();
 			freierKanal.stop();
@@ -219,6 +253,14 @@
 <!-- Neue Fassung nach einem Bau: Hinweis am Live-Punkt, lädt nach 30 s von selbst (Etappe 4b, Wunsch). -->
 <FassungWache />
 
+{#if mondbild}
+	<!-- Fähigkeit der Vorlage: der Mond in seiner heutigen Phase, nur Schmuck. -->
+	<Mondbild />
+{/if}
+
+<!-- Vorlesen unten rechts, nur wenn in den Einstellungen an und eine Stimme auf dem Gerät da ist. -->
+<Vorlesen />
+
 <style>
 	.top {
 		position: sticky;
@@ -229,7 +271,7 @@
 		gap: 0.5rem;
 		min-height: 4rem;
 		padding: 0.625rem clamp(0.875rem, 3vw, 2rem);
-		background: color-mix(in srgb, var(--card) 85%, transparent);
+		background: var(--kopf-flaeche);
 		backdrop-filter: blur(10px);
 		border-bottom: 1px solid var(--line);
 	}
@@ -247,7 +289,7 @@
 		flex: none;
 		align-items: center;
 		gap: 0.25rem;
-		margin-left: auto;
+		margin-inline-start: auto;
 	}
 	.rahmen {
 		display: block;

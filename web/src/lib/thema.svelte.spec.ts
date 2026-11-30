@@ -15,6 +15,9 @@ import {
 	themaLesen,
 	themaSetzen
 } from './thema.ts';
+import { BEWEGUNG_SCHLUESSEL } from './bewegung.ts';
+import { FARBSETS, FARBSET_SCHLUESSEL } from './farbset.ts';
+import { KOPF_LAGE_SCHLUESSEL, VORLAGEN, VORLAGE_SCHLUESSEL } from './vorlage.ts';
 
 const APP_HTML = readFileSync(join(import.meta.dirname, '..', 'app.html'), 'utf8');
 
@@ -43,6 +46,10 @@ function metas(): HTMLMetaElement[] {
 afterEach(() => {
 	localStorage.clear();
 	document.documentElement.removeAttribute('data-theme');
+	document.documentElement.removeAttribute('data-bewegung');
+	document.documentElement.removeAttribute('data-farbset');
+	document.documentElement.removeAttribute('data-vorlage');
+	document.documentElement.removeAttribute('data-kopf-lage');
 	vi.restoreAllMocks();
 });
 
@@ -87,6 +94,29 @@ describe('Skript in app.html (kein Aufblitzen)', () => {
 			expect(themaLesen()).toBe(wert);
 		}
 	);
+
+	it('Bewegung „Aus“ gemerkt: das Skript setzt data-bewegung, sonst nicht', () => {
+		expect(skripte(APP_HTML)[0]).toContain(`'${BEWEGUNG_SCHLUESSEL}'`);
+		vorlageAusfuehren();
+		expect(document.documentElement.hasAttribute('data-bewegung')).toBe(false);
+		localStorage.setItem(BEWEGUNG_SCHLUESSEL, 'ja');
+		vorlageAusfuehren();
+		expect(document.documentElement.hasAttribute('data-bewegung')).toBe(false);
+		localStorage.setItem(BEWEGUNG_SCHLUESSEL, 'aus');
+		vorlageAusfuehren();
+		expect(document.documentElement.getAttribute('data-bewegung')).toBe('aus');
+	});
+
+	/** Gestaltungsvorlagen: Farbset und Vorlage kennt das Skript wie die Themen von Hand. */
+	it.each([
+		...FARBSETS.map((f) => [FARBSET_SCHLUESSEL, 'data-farbset', f.wert] as const),
+		...VORLAGEN.map((v) => [VORLAGE_SCHLUESSEL, 'data-vorlage', v.wert] as const),
+		[KOPF_LAGE_SCHLUESSEL, 'data-kopf-lage', 'unten'] as const
+	])('%s = „%s“ … das Skript setzt das Attribut (außer für standard)', (schluessel, attr, wert) => {
+		localStorage.setItem(schluessel, wert);
+		vorlageAusfuehren();
+		expect(document.documentElement.getAttribute(attr)).toBe(wert === 'standard' ? null : wert);
+	});
 
 	it('ein Wert, der nicht in THEMEN steht: das Skript setzt kein data-theme', () => {
 		const fremd = 'kein-thema-der-liste';

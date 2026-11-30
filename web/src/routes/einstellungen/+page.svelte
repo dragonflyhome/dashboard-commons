@@ -11,11 +11,45 @@
 	 * `data-thema-vorschau`. „Wie mein PC“ hat kein eigenes Thema: Die Karte
 	 * zeigt das, was der Rechner gerade vorgibt, nennt es und folgt einem
 	 * Wechsel.
+	 *
+	 * Gestaltungsvorlagen: zuerst die Vorlage (#lib/vorlage.ts, Form, Muster,
+	 * Aufbau), dann das Farbset (#lib/farbset.ts, nur Farbe), dann hell oder
+	 * dunkel. Eine Vorlage bringt ihr Farbset als Vorschlag mit; danach lässt es
+	 * sich getrennt ändern. Jede Karte zeigt sich selbst über die
+	 * Vorschau-Attribute (data-vorlage-vorschau, data-farbset-vorschau,
+	 * data-thema-vorschau). Darunter „Bewegung“: Wie mein PC oder Aus
+	 * (#lib/bewegung.ts), gilt wie die Farben sofort und nur in diesem Browser. „Vorlesen“ (#lib/vorlesen.ts)
+	 * schaltet den Knopf unten rechts an; ohne deutsche Stimme auf diesem Gerät
+	 * sagt die Seite das, statt ihn zu versprechen.
 	 */
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { Abschnitt, Absatz, Wahl, type KartenIds, type Option } from '$katalog';
 	import { THEMEN, istThema, themaLesen, themaSetzen, type Thema } from '#lib/thema.ts';
+	import {
+		BEWEGUNGEN,
+		bewegungLesen,
+		bewegungSetzen,
+		istBewegung,
+		type Bewegung
+	} from '#lib/bewegung.ts';
+	import {
+		VORLESEN,
+		istVorlesen,
+		stimmeBeobachten,
+		vorlesenLesen,
+		vorlesenSetzen,
+		type Vorlesen
+	} from '#lib/vorlesen.ts';
+	import { FARBSETS, farbsetLesen, farbsetSetzen, istFarbset, type Farbset } from '#lib/farbset.ts';
+	import {
+		VORLAGEN,
+		istVorlage,
+		vorlageDaten,
+		vorlageLesen,
+		vorlageSetzen,
+		type Vorlage
+	} from '#lib/vorlage.ts';
 	import { seitenTitel } from '#lib/titel.svelte.ts';
 
 	/** Erklärung auf der Karte „Wie mein PC“. */
@@ -27,6 +61,12 @@
 	let vorige = $state<Thema | null>(null);
 	let meldung = $state('');
 	let systemDunkel = $state(false);
+	let bewegung = $state<Bewegung>('system');
+	let vorlage = $state<Vorlage>('standard');
+	let farbset = $state<Farbset>('standard');
+	let vorlesen = $state<Vorlesen>('aus');
+	/** null: noch nicht gefragt; sonst, ob eine deutsche Stimme auf dem Gerät da ist. */
+	let stimmeDa = $state<boolean | null>(null);
 
 	/** Das Thema, das der Rechner ohne eigene Wahl gerade vorgibt. */
 	const geltend = $derived<Exclude<Thema, 'system'>>(systemDunkel ? 'dunkel' : 'hell');
@@ -35,9 +75,23 @@
 		return THEMEN.find((x) => x.wert === t)?.text ?? t;
 	}
 
+	/** Hell oder dunkel, wie es gerade gilt: gewählt oder vom PC. Für die Vorschau der Vorlagen und Farbsets. */
+	const jetzt = $derived<Exclude<Thema, 'system'>>(thema === 'system' ? geltend : thema);
+
+	function farbsetName(f: string): string {
+		return FARBSETS.find((x) => x.wert === f)?.text ?? f;
+	}
+
 	onMount(() => {
 		thema = themaLesen();
 		stand = thema;
+		bewegung = bewegungLesen();
+		vorlage = vorlageLesen();
+		farbset = farbsetLesen();
+		vorlesen = vorlesenLesen();
+		const stimmeAb = stimmeBeobachten((s) => {
+			stimmeDa = s !== null;
+		});
 		const abfrage = window.matchMedia('(prefers-color-scheme: dark)');
 		systemDunkel = abfrage.matches;
 		const hoeren = (e: MediaQueryListEvent): void => {
@@ -46,6 +100,7 @@
 		abfrage.addEventListener('change', hoeren);
 		return () => {
 			abfrage.removeEventListener('change', hoeren);
+			stimmeAb();
 		};
 	});
 
@@ -55,7 +110,33 @@
 		stand = neu;
 		thema = neu;
 		themaSetzen(neu);
-		meldung = `Farben: ${name(neu)}.`;
+		meldung = `Hell oder dunkel: ${name(neu)}.`;
+	}
+
+	function vorlageWaehlen(neu: Vorlage): void {
+		vorlage = neu;
+		vorlageSetzen(neu);
+		farbset = vorlageDaten(neu).farbset;
+		farbsetSetzen(farbset);
+		meldung = `Vorlage: ${vorlageDaten(neu).text}, mit dem Farbset ${farbsetName(farbset)}.`;
+	}
+
+	function farbsetWaehlen(neu: Farbset): void {
+		farbset = neu;
+		farbsetSetzen(neu);
+		meldung = `Farbset: ${farbsetName(neu)}.`;
+	}
+
+	function bewegungWaehlen(neu: Bewegung): void {
+		bewegung = neu;
+		bewegungSetzen(neu);
+		meldung = neu === 'aus' ? 'Bewegung: aus.' : 'Bewegung: wie dein PC.';
+	}
+
+	function vorlesenWaehlen(neu: Vorlesen): void {
+		vorlesen = neu;
+		vorlesenSetzen(neu);
+		meldung = neu === 'an' ? 'Vorlesen: an.' : 'Vorlesen: aus.';
 	}
 
 	function zurueck(): void {
@@ -75,8 +156,63 @@
 		>Wähle, wie dein Dashboard aussieht. Die Wahl gilt sofort und nur in diesem Browser.</Absatz
 	>
 	<Wahl
+		bind:wert={vorlage}
+		beschriftung="Vorlage"
+		optionen={VORLAGEN}
+		onwechsel={(w) => {
+			if (istVorlage(w)) vorlageWaehlen(w);
+		}}
+	>
+		{#snippet karte(o: Option, ids: KartenIds)}
+			{@const v = vorlageDaten(istVorlage(o.wert) ? o.wert : 'standard')}
+			<span
+				class="vorschau"
+				data-thema-vorschau={jetzt}
+				data-farbset-vorschau={v.farbset}
+				data-vorlage-vorschau={v.wert}
+			>
+				<span id={ids.name} class="v-name">{o.text}</span>
+				<span class="v-muster" aria-hidden="true">
+					<span class="v-knoepfe">
+						<span class="button">Knopf</span>
+						<span class="button primary">Los</span>
+					</span>
+					<span class="v-regler"><span class="v-griff"></span></span>
+				</span>
+			</span>
+			<span id={ids.beschreibung} class="v-text">
+				<span>{v.hinweis}</span>
+				<span>Farbset: {farbsetName(v.farbset)}</span>
+			</span>
+		{/snippet}
+	</Wahl>
+	<Wahl
+		bind:wert={farbset}
+		beschriftung="Farbset"
+		optionen={FARBSETS}
+		onwechsel={(w) => {
+			if (istFarbset(w)) farbsetWaehlen(w);
+		}}
+	>
+		{#snippet karte(o: Option, ids: KartenIds)}
+			<span class="vorschau" data-thema-vorschau={jetzt} data-farbset-vorschau={o.wert}>
+				<span id={ids.name} class="v-name">{o.text}</span>
+				<span class="v-muster" aria-hidden="true">
+					<span class="v-neben">So sieht Nebentext aus.</span>
+					<span class="v-akzent">Akzent</span>
+					<span class="v-punkte">
+						<span class="v-punkt ok"></span>
+						<span class="v-punkt wartet"></span>
+						<span class="v-punkt problem"></span>
+					</span>
+				</span>
+			</span>
+			<span id={ids.beschreibung} class="v-text"></span>
+		{/snippet}
+	</Wahl>
+	<Wahl
 		bind:wert={thema}
-		beschriftung="Farben"
+		beschriftung="Hell oder dunkel"
 		optionen={THEMEN}
 		onwechsel={(w) => {
 			if (istThema(w)) anwenden(w);
@@ -110,7 +246,38 @@
 			<button type="button" class="zurueck" onclick={zurueck}>Rückgängig</button>
 		{/if}
 	</p>
-	<Absatz>Schriftgröße und weniger Bewegung kommen von deinem System.</Absatz>
+	<Wahl
+		bind:wert={bewegung}
+		beschriftung="Bewegung"
+		optionen={BEWEGUNGEN}
+		onwechsel={(w) => {
+			if (istBewegung(w)) bewegungWaehlen(w);
+		}}
+	/>
+	<Absatz
+		>Bewegung „Aus“ hält Hintergründe und Animationen still, auch wenn dein PC sie erlaubt. Die
+		Vorlage „Klar“ ist immer still. Die Schriftgröße kommt von deinem System.</Absatz
+	>
+</Abschnitt>
+
+<Abschnitt titel="Vorlesen">
+	<Wahl
+		bind:wert={vorlesen}
+		beschriftung="Knopf „Vorlesen“"
+		optionen={VORLESEN}
+		onwechsel={(w) => {
+			if (istVorlesen(w)) vorlesenWaehlen(w);
+		}}
+	/>
+	<Absatz
+		>Der Knopf steht unten rechts. Er liest vor, was du markiert hast, sonst die ganze Seite. Er
+		nimmt nur Stimmen, die auf diesem PC eingerichtet sind; der Text geht nirgendwohin.</Absatz
+	>
+	{#if stimmeDa === false}
+		<Absatz
+			>Auf diesem PC ist gerade keine deutsche Stimme eingerichtet. Dann erscheint der Knopf nicht.</Absatz
+		>
+	{/if}
 </Abschnitt>
 
 <Abschnitt titel="Dieses Dashboard">
@@ -127,7 +294,8 @@
 		padding: 0.6rem 0.7rem;
 		border: 1px solid var(--line);
 		border-radius: calc(var(--radius) - 4px);
-		background: var(--card);
+		/* Nur die Farbe: das Bild einer Vorlage setzt app.css ([data-thema-vorschau]). */
+		background-color: var(--card);
 		color: var(--text);
 	}
 	.v-name {
@@ -147,6 +315,29 @@
 	.v-akzent {
 		color: var(--accent-text);
 		font-size: var(--text-sm);
+	}
+	.v-knoepfe {
+		display: flex;
+		gap: 0.4rem;
+	}
+	/* Ein Regler im Kleinen, mit den Form-Namen der Vorlage. */
+	.v-regler {
+		position: relative;
+		display: block;
+		height: var(--regler-spur-hoehe);
+		margin: calc(var(--regler-griff-groesse) / 2) 0;
+		border-radius: var(--regler-griff-rundung);
+		background: var(--line);
+	}
+	.v-griff {
+		position: absolute;
+		top: 50%;
+		left: 40%;
+		width: var(--regler-griff-groesse);
+		height: var(--regler-griff-groesse);
+		border-radius: var(--regler-griff-rundung);
+		background: var(--accent);
+		transform: translate(-50%, -50%);
 	}
 	.v-punkte {
 		display: flex;

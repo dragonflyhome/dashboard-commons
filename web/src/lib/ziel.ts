@@ -5,6 +5,7 @@
  * wird ruhig hervorgehoben und bekommt den Fokus. Nur die Navigation des
  * Dashboards selbst, kein neues Fenster, keine Benachrichtigungen.
  */
+import { wenigBewegung } from './bewegung.ts';
 
 /** Klasse der Hervorhebung (in app.css, nur Token). */
 export const HERVORGEHOBEN = 'ziel-hervorgehoben';
@@ -40,7 +41,7 @@ export function ankerAus(hash: string): string {
 /**
  * Steuert den Eintrag mit dieser id an: Vorfahren und ihn selbst aufklappen
  * (`<details>`), hervorheben, sichtbar machen (ohne Animation bei
- * prefers-reduced-motion) und fokussieren. `false`, wenn es ihn nicht gibt.
+ * wenigBewegung) und fokussieren. `false`, wenn es ihn nicht gibt.
  */
 export function ansteuern(id: string, doc: Document = document): boolean {
 	const el = doc.getElementById(id);
@@ -51,7 +52,7 @@ export function ansteuern(id: string, doc: Document = document): boolean {
 	for (const alt of doc.querySelectorAll(`.${HERVORGEHOBEN}`)) alt.classList.remove(HERVORGEHOBEN);
 	el.classList.add(HERVORGEHOBEN);
 	if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
-	const ruhig = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const ruhig = wenigBewegung(doc);
 	// jsdom kennt scrollIntoView nicht; im Browser gibt es die Methode immer.
 	if ('scrollIntoView' in el && typeof el.scrollIntoView === 'function') {
 		el.scrollIntoView({ behavior: ruhig ? 'auto' : 'smooth', block: 'center' });
