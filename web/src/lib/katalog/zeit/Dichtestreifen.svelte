@@ -4,10 +4,11 @@
 	 * letzten 91 Tage (heute und die 90 davor, wie der Server liefert) ein
 	 * Balken mit der Zahl der Einträge, darunter die gemeinsame Zeitachse mit
 	 * der Heute-Linie. Antippen springt zum Tag, Ziehen wählt einen Zeitraum.
-	 * Tastatur: Pfeile gehen von Tag zu Tag, Bild auf und Bild ab eine Woche,
-	 * Enter springt hin, + und - zoomen (alle Tage, 30, 14), Pos1 geht auf
-	 * heute, Ende auf den ältesten Tag, Esc hebt den Zeitraum auf. Alt+Pfeil
-	 * bleibt beim Browser.
+	 * Die Tastatur bedient ein echtes Eingabefeld für Bereiche über alle Tage:
+	 * Pfeile, Pos1 (ältester Tag) und Ende (heute) kommen vom Browser. Dazu
+	 * Bild auf und Bild ab eine Woche (der Browser springt sonst je nach Marke
+	 * verschieden weit), Enter springt hin, + und - zoomen (alle Tage, 30, 14),
+	 * Esc hebt den Zeitraum auf. Alt+Pfeil bleibt beim Browser.
 	 *
 	 * Mit `aus` (die im Verlauf ausgeblendeten Quellen) zählt der Streifen nur,
 	 * was der Verlauf auch zeigt. Ohne `jetzt` läuft Heute über Mitternacht
@@ -27,7 +28,7 @@
 	} from '#lib/zeit/dichte.ts';
 	import { filtern, type Zeitraum } from '#lib/zeit/verlauf.ts';
 	import { LaufendesJetzt } from '#lib/zeit/jetzt.svelte.ts';
-	import { kurzDatum, tagPlus, tagTitel, tagZahl } from '#lib/zeit/tage.ts';
+	import { kurzDatum, tagAusZahl, tagPlus, tagTitel, tagZahl } from '#lib/zeit/tage.ts';
 	import { tagInZone } from '#lib/zeit/zone.svelte.ts';
 
 	interface Props {
@@ -85,14 +86,9 @@
 	}
 
 	function onkeydown(e: KeyboardEvent): void {
+		// Pfeile, Pos1 und Ende macht das Eingabefeld selbst (oninput).
 		if (e.altKey || e.ctrlKey || e.metaKey) return;
 		switch (e.key) {
-			case 'ArrowLeft':
-				setzeCursor(tagPlus(c, -1));
-				break;
-			case 'ArrowRight':
-				setzeCursor(tagPlus(c, 1));
-				break;
 			case '+':
 			case '=':
 				zoom(1);
@@ -106,12 +102,6 @@
 			case 'PageDown':
 				setzeCursor(tagPlus(c, -7));
 				break;
-			case 'Home':
-				setzeCursor(heute);
-				break;
-			case 'End':
-				setzeCursor(grenzen.von);
-				break;
 			case 'Enter':
 			case ' ':
 				onwaehle?.(c);
@@ -124,6 +114,10 @@
 				return;
 		}
 		e.preventDefault();
+	}
+
+	function oninput(e: Event): void {
+		setzeCursor(tagAusZahl(Number((e.currentTarget as HTMLInputElement).value)));
 	}
 
 	// Zeigen: Antippen oder Ziehen über die Balken.
@@ -186,7 +180,7 @@
 	const beschriftung = $derived(
 		`Einträge je Tag, ${ausschnittText(f, heute, (t) => kurzDatum(t, true))}. ` +
 			'Pfeile wählen einen Tag, Bild auf und Bild ab eine Woche, Enter springt hin, ' +
-			'Plus und Minus zoomen, Pos1 geht auf heute, Ende auf den ältesten Tag.'
+			'Plus und Minus zoomen, Pos1 geht auf den ältesten Tag, Ende auf heute.'
 	);
 	const cursorText = $derived(
 		`${c === heute ? 'Heute' : tagTitel(c, heute)}: ${anzahlText(cursorBalken?.anzahl ?? 0)}`
@@ -201,19 +195,12 @@
 	data-cursor={c}
 	data-auswahl-von={zeitraum?.von}
 	data-auswahl-bis={zeitraum?.bis}
-	role="slider"
-	tabindex="0"
-	aria-label={beschriftung}
-	aria-valuemin={tagZahl(grenzen.von)}
-	aria-valuemax={tagZahl(grenzen.bis)}
-	aria-valuenow={tagZahl(c)}
-	aria-valuetext={cursorText}
-	{onkeydown}
 >
-	<!-- svelte-ignore a11y_no_static_element_interactions (Zeigen mit Maus oder Finger auf den Balken; die Tastatur bedient den Schieberegler darum herum) -->
+	<!-- Die Balken sind Bild und Zeigefläche; Tastatur und Vorlesen gehen über den Regler darunter. -->
 	<div
 		class="streifen"
 		data-streifen
+		aria-hidden="true"
 		bind:this={streifen}
 		bind:clientWidth={breite}
 		{onpointerdown}
@@ -240,6 +227,19 @@
 			</span>
 		{/each}
 	</div>
+	<!-- min und max vor value: sonst kappt der Browser den Wert an den Vorgaben 0 bis 100. -->
+	<input
+		type="range"
+		class="regler"
+		min={tagZahl(grenzen.von)}
+		max={tagZahl(grenzen.bis)}
+		step="1"
+		value={tagZahl(c)}
+		aria-label={beschriftung}
+		aria-valuetext={cursorText}
+		{oninput}
+		{onkeydown}
+	/>
 	{#if breite > 0}
 		<Zeitachse fenster={achsenFenster} {breite} heute={tagZahl(heute) + 0.5} linienHoehe={0.25} />
 	{/if}
@@ -249,7 +249,7 @@
 	</p>
 </div>
 <!-- Etappe 3b (Fund des Prüfers „auf 4 Zeitstrahlen fehlt der Knopf“): „Heute“ als
-     Knopf neben dem Schieberegler (Pos1 tut dasselbe); er springt auch im Verlauf hin. -->
+     Knopf neben dem Regler (Ende tut dasselbe); er springt auch im Verlauf hin. -->
 <div class="leiste">
 	<button
 		type="button"
@@ -267,8 +267,10 @@
 		border-radius: 0.5rem;
 		user-select: none;
 	}
-	.dichte:focus-visible {
-		outline-offset: 0.25rem;
+	.regler {
+		display: block;
+		width: 100%;
+		margin: 0;
 	}
 	.leiste {
 		display: flex;
