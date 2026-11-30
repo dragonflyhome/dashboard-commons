@@ -82,6 +82,8 @@ $env:DASHBOARD_INHALT = $Inhalt
 if (-not $Dienst) { $Dienst = Join-Path $PSScriptRoot 'Dienst.ps1' }
 # Kinder (cargo, Hooks, Fassung-Festschreiben.ps1) erben denselben Bauordner.
 if (-not $env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR = Join-Path $env:LOCALAPPDATA 'Dashboard\cache\freigabe' }
+# Ohne inkrementelle Daten: Sie bringen einer Freigabe kaum etwas und ließen den Bauordner um Dutzende GB wachsen.
+if (-not $env:CARGO_INCREMENTAL) { $env:CARGO_INCREMENTAL = '0' }
 # Kinder (Prüfweg, Dienst.ps1) laufen in derselben PowerShell (mindestens 7.7) wie dieses Skript.
 $ps = [Environment]::ProcessPath
 # git über den vollen Pfad aus PATH, wie im Prüfer. cargo und npm startet der Aufrufoperator

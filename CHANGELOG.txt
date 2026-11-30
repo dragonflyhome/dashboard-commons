@@ -29,9 +29,21 @@ Hinzugefügt
   nur Zukunft; zu Beginn liegt heute in der Mitte, „Heute in die Mitte“ führt
   dorthin zurück. Oben steht immer der kürzeste Tag am Ort, eine gestrichelte
   Naht zeigt, wo der Anfang des Ausschnitts an sein Ende stößt.
+- Meldung in der Glocke, wenn auf dem Laufwerk der Anwendungsdaten weniger als
+  50 GB frei sind (Bauordner, Daten und Windows brauchen Platz); sie geht von
+  selbst, sobald wieder mehr als 60 GB frei sind.
 
 Geändert
 - Die Auswahl „Festjahr“ unter „Das Jahr“ entfällt; der Regler übernimmt.
+- Freigaben bauen ohne inkrementelle Daten; der Bauordner der Freigabe wuchs
+  sonst um Dutzende GB.
+
+Behoben
+- Die tägliche Bereinigung der Bauordner ließ alle Cache-Plätze stehen,
+  sobald irgendwo gebaut wurde; nachts baut fast immer jemand, und die Plätze
+  wuchsen um rund 100 GB am Tag. Jetzt bleibt nur der Platz stehen, der gerade
+  benutzt wird (rustc schreibt hinein, cargo hält seine Sperrdatei, oder ein
+  Programm daraus läuft); alle anderen werden geleert.
 
 0.40.0 - 2026-11-30
 -------------------
