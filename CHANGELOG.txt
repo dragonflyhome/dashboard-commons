@@ -14,6 +14,9 @@ Eine Fassung heißt „x.y.z - JJJJ-MM-TT“, ganz oben steht immer Unreleased.
 Unreleased
 ----------
 
+0.42.0 - 2026-11-30
+-------------------
+
 Geändert
 - Rad „Das Jahr“: Die Textfassung für Vorlese-Programme beschreibt genau den
   gezeigten Ausschnitt (Zeitraum, Monate mit „laufend“ oder „vorbei“ und ihrem
