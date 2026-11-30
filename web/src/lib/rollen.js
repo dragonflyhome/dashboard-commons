@@ -87,7 +87,21 @@ export const UEBRIGE_NAMEN = /** @type {const} */ ([
 	'--text-riesig',
 	'--text-wurzel',
 	'--radius',
-	'--karte-oben'
+	'--karte-oben',
+	// Gestaltungsvorlagen (data-vorlage): Form der Bedienelemente, keine Farbe.
+	// Der Standard steht in app.css unter :root; eine Vorlage setzt sie neu.
+	'--schatten-farbe',
+	'--knopf-rundung',
+	'--knopf-rand',
+	'--knopf-hoehe',
+	'--knopf-gewicht',
+	'--feld-rundung',
+	'--regler-spur-hoehe',
+	'--regler-griff-groesse',
+	'--regler-griff-rundung',
+	'--symbol-strich',
+	'--symbol-groesse',
+	'--kopf-hoehe'
 ]);
 
 /**
