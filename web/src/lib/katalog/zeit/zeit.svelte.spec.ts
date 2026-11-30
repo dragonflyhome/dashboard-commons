@@ -162,74 +162,83 @@ describe('Verlauf', () => {
 	});
 });
 
+/** Der echte Regler im Dichtestreifen und der Streifen um ihn (dort stehen Balken und data-…). */
+function regler(): { s: HTMLInputElement; d: HTMLElement } {
+	const s = screen.getByRole('slider');
+	if (!(s instanceof HTMLInputElement)) throw new Error('kein Eingabefeld');
+	expect(s).toHaveAttribute('type', 'range');
+	return { s, d: el(s.closest('[data-zeit="dichte"]')) };
+}
+/** Was der Browser bei Pfeil, Pos1 oder Ende tut: Wert setzen, input melden. */
+async function schiebe(s: HTMLInputElement, tag: string): Promise<void> {
+	s.value = String(tagZahl(tag));
+	await fireEvent.input(s);
+}
+
 describe('Dichtestreifen', () => {
-	it('91 Balken, Tastatur: Pfeile, + und -, Pos1; Enter springt', async () => {
+	it('91 Balken, echter Regler: Wert schieben, + und -; Enter springt', async () => {
 		const gewaehlt: string[] = [];
 		render(Dichtestreifen, {
 			ereignisse: liste,
 			jetzt: JETZT,
 			onwaehle: (t: string) => gewaehlt.push(t)
 		});
-		const s = screen.getByRole('slider');
-		expect(s).toHaveAttribute('data-cursor', '2026-10-30');
+		const { s, d } = regler();
+		expect(s.value).toBe(String(tagZahl('2026-10-30')));
+		expect(d).toHaveAttribute('data-cursor', '2026-10-30');
 		expect(s).toHaveAttribute('aria-valuetext', 'Heute: 5 Einträge');
-		expect(s.querySelectorAll('[data-tag]')).toHaveLength(91);
+		expect(d.querySelectorAll('[data-tag]')).toHaveLength(91);
 		await fireEvent.keyDown(s, { key: '+' });
-		expect(s.querySelectorAll('[data-tag]')).toHaveLength(30);
-		await fireEvent.keyDown(s, { key: 'ArrowLeft' });
-		await fireEvent.keyDown(s, { key: 'ArrowLeft' });
-		await fireEvent.keyDown(s, { key: 'ArrowLeft' });
-		expect(s).toHaveAttribute('data-cursor', '2026-10-27');
+		expect(d.querySelectorAll('[data-tag]')).toHaveLength(30);
+		await schiebe(s, '2026-10-27');
+		expect(d).toHaveAttribute('data-cursor', '2026-10-27');
 		expect(s).toHaveAttribute('aria-valuetext', 'Dienstag, 27.10.: 1 Eintrag');
 		await fireEvent.keyDown(s, { key: 'Enter' });
 		expect(gewaehlt).toEqual(['2026-10-27']);
-		// Alt+Pfeil bleibt beim Browser.
-		await fireEvent.keyDown(s, { key: 'ArrowLeft', altKey: true });
-		expect(s).toHaveAttribute('data-cursor', '2026-10-27');
-		await fireEvent.keyDown(s, { key: 'Home' });
-		expect(s).toHaveAttribute('data-cursor', '2026-10-30');
+		await schiebe(s, '2026-10-30');
+		expect(d).toHaveAttribute('data-cursor', '2026-10-30');
 		await fireEvent.keyDown(s, { key: '-' });
-		expect(s.querySelectorAll('[data-tag]')).toHaveLength(91);
+		expect(d.querySelectorAll('[data-tag]')).toHaveLength(91);
 	});
 });
 
 describe('Dichtestreifen (Auflagen aus 3a-1)', () => {
-	it('der älteste der 91 Tage ist da; Ende geht hin, Bild ab und Bild auf je eine Woche', async () => {
+	it('der älteste der 91 Tage ist das Minimum; Bild ab und Bild auf je eine Woche', async () => {
 		render(Dichtestreifen, {
 			ereignisse: [e(1, 10, { titel: 'ältester Tag' }, 8)],
 			jetzt: JETZT
 		});
-		const s = screen.getByRole('slider');
-		expect(s.querySelector('[data-tag]')).toHaveAttribute('data-tag', '2026-08-01');
-		expect(s).toHaveAttribute('aria-valuemin', String(tagZahl('2026-08-01')));
-		await fireEvent.keyDown(s, { key: 'End' });
-		expect(s).toHaveAttribute('data-cursor', '2026-08-01');
+		const { s, d } = regler();
+		expect(d.querySelector('[data-tag]')).toHaveAttribute('data-tag', '2026-08-01');
+		expect(s).toHaveAttribute('min', String(tagZahl('2026-08-01')));
+		expect(s).toHaveAttribute('max', String(tagZahl('2026-10-30')));
+		await schiebe(s, '2026-08-01');
+		expect(d).toHaveAttribute('data-cursor', '2026-08-01');
 		expect(s).toHaveAttribute('aria-valuetext', 'Samstag, 01.08.: 1 Eintrag');
 		await fireEvent.keyDown(s, { key: 'PageDown' });
-		expect(s).toHaveAttribute('data-cursor', '2026-08-01');
+		expect(d).toHaveAttribute('data-cursor', '2026-08-01');
 		await fireEvent.keyDown(s, { key: 'PageUp' });
-		expect(s).toHaveAttribute('data-cursor', '2026-08-08');
-		await fireEvent.keyDown(s, { key: 'Home' });
+		expect(d).toHaveAttribute('data-cursor', '2026-08-08');
+		expect(s.value).toBe(String(tagZahl('2026-08-08')));
+		await schiebe(s, '2026-10-30');
 		await fireEvent.keyDown(s, { key: 'PageDown' });
-		expect(s).toHaveAttribute('data-cursor', '2026-10-23');
-		await fireEvent.keyDown(s, { key: 'Home' });
+		expect(d).toHaveAttribute('data-cursor', '2026-10-23');
+		await schiebe(s, '2026-10-30');
 		await fireEvent.keyDown(s, { key: 'PageUp' });
-		expect(s).toHaveAttribute('data-cursor', '2026-10-30');
+		expect(d).toHaveAttribute('data-cursor', '2026-10-30');
 	});
 
 	it('der ARIA-Text nennt den gezoomten Ausschnitt', async () => {
 		render(Dichtestreifen, { ereignisse: liste, jetzt: JETZT });
-		const s = screen.getByRole('slider');
-		expect(s.getAttribute('aria-label')).toMatch(
-			/^Einträge je Tag, die letzten 91 Tage bis heute\./
-		);
+		const { s, d } = regler();
+		expect(s).toHaveAccessibleName(/^Einträge je Tag, die letzten 91 Tage bis heute\./);
 		expect(s.getAttribute('aria-label')).toMatch(/Bild auf und Bild ab eine Woche.*Ende/);
 		await fireEvent.keyDown(s, { key: '+' });
 		expect(s.getAttribute('aria-label')).toMatch(
 			/^Einträge je Tag, die letzten 30 Tage bis heute\./
 		);
-		await fireEvent.keyDown(s, { key: 'End' });
-		expect(s).toHaveAttribute('data-von', '2026-08-01');
+		await schiebe(s, '2026-08-01');
+		expect(d).toHaveAttribute('data-von', '2026-08-01');
 		expect(s.getAttribute('aria-label')).toMatch(
 			/^Einträge je Tag, 30 Tage vom 01\.08\.2026 bis 30\.08\.2026\./
 		);
@@ -239,7 +248,7 @@ describe('Dichtestreifen (Auflagen aus 3a-1)', () => {
 		const aus = new SvelteSet<VerlaufQuelle>();
 		render(Verlauf, { ereignisse: liste, jetzt: JETZT, aus });
 		render(Dichtestreifen, { ereignisse: liste, jetzt: JETZT, aus });
-		const s = screen.getByRole('slider');
+		const { s } = regler();
 		expect(s).toHaveAttribute('aria-valuetext', 'Heute: 5 Einträge');
 		const filter = screen.getByRole('group', { name: 'Nach Quelle filtern' });
 		await fireEvent.click(within(filter).getByRole('button', { name: /Updates 4/ }));
@@ -312,7 +321,7 @@ describe('Verlauf (Auflagen aus 3a-1)', () => {
 		const heute = (): string | null | undefined =>
 			container.querySelector('[data-heute]')?.getAttribute('data-gruppe');
 		expect(heute()).toBe('tag:2026-10-30');
-		expect(screen.getByRole('slider')).toHaveAttribute('data-cursor', '2026-10-30');
+		expect(regler().d).toHaveAttribute('data-cursor', '2026-10-30');
 		await vi.advanceTimersByTimeAsync(30_000);
 		flushSync();
 		expect(heute()).toBe('tag:2026-10-30');
@@ -320,7 +329,7 @@ describe('Verlauf (Auflagen aus 3a-1)', () => {
 		flushSync();
 		expect(heute()).toBe('tag:2026-10-31');
 		expect(screen.getByRole('heading', { name: /Gestern/ })).toBeInTheDocument();
-		expect(screen.getByRole('slider')).toHaveAttribute('data-cursor', '2026-10-31');
+		expect(regler().d).toHaveAttribute('data-cursor', '2026-10-31');
 	});
 });
 
