@@ -54,11 +54,17 @@ function Test-ZuBreit([string]$w) {
 	[bool](@($env:USERPROFILE, $env:APPDATA, $env:LOCALAPPDATA) | Where-Object { $_ -and ((Voll $_) + '\').StartsWith($p, [StringComparison]::OrdinalIgnoreCase) })
 }
 
-# Ziele laufender rustc (--out-dir <bauordner>\<profil>\deps), voll.
+# Ordner, mit denen laufende rustc und rustdoc arbeiten: jeder absolute Pfad ihrer Befehlszeile
+# (--out-dir, -L dependency=, --extern), voll. Lieber einen Platz zu viel für belegt halten.
 function Get-Belegt {
-	Get-CimInstance Win32_Process -Filter "Name='rustc.exe'" | ForEach-Object {
-		if ("$($_.CommandLine)" -match '--out-dir\s+(?:"([^"]+)"|(\S+))') { Voll ($Matches[1] ?? $Matches[2]) }
+	Get-CimInstance Win32_Process -Filter "Name='rustc.exe' OR Name='rustdoc.exe'" | ForEach-Object {
+		[regex]::Matches("$($_.CommandLine)", '[A-Za-z]:\\[^\s";]+') | ForEach-Object { try { Voll $_.Value } catch { } }
 	} | Sort-Object -Unique
+}
+
+# Pfade der Programme, die gerade laufen (etwa Testprogramme aus deps), voll.
+function Get-Programme {
+	Get-CimInstance Win32_Process | ForEach-Object ExecutablePath | Where-Object { $_ } | ForEach-Object { Voll $_ } | Sort-Object -Unique
 }
 
 function Test-Belegt([string]$pfad, [string[]]$belegt) {
@@ -79,7 +85,8 @@ function Test-CacheBelegt([string]$cache, [string[]]$belegt, [string[]]$programm
 	if (Test-Belegt $cache $belegt) { return 'rustc schreibt hinein' }
 	$p = (Voll $cache) + '\'
 	if ($programme | Where-Object { $_ -and $_.StartsWith($p, [StringComparison]::OrdinalIgnoreCase) }) { return 'ein Programm daraus läuft' }
-	foreach ($lock in Get-ChildItem -LiteralPath $cache -Filter '.cargo-lock' -File -Force -Recurse -Depth 2 -ErrorAction SilentlyContinue) {
+	# Alle Sperrdateien von cargo (.cargo-lock, .cargo-build-lock, .cargo-artifact-lock).
+	foreach ($lock in Get-ChildItem -LiteralPath $cache -Filter '.cargo*lock' -File -Force -Recurse -Depth 2 -ErrorAction SilentlyContinue) {
 		if (Test-Gesperrt $lock.FullName) { return 'cargo baut darin (.cargo-lock gesperrt)' }
 	}
 	return ''
@@ -171,7 +178,7 @@ function Schreib([string]$zeile, [switch]$loeschen) {
 
 # Ein Cache-Platz: nur unter `basis`, nur mit CACHEDIR.TAG (sonst könnte ein falscher Pfad einen beliebigen
 # Ordner löschen), kein Link, nur ohne laufenden Bau. `basis` ändert nur der Selbsttest.
-function Invoke-Cache([string]$cache, [string]$bautGerade, [switch]$loeschen, [string]$basis = (Join-Path $env:LOCALAPPDATA 'Dashboard\cache')) {
+function Invoke-Cache([string]$cache, [string]$bautGerade, [switch]$loeschen, [string]$basis = (Join-Path $env:LOCALAPPDATA 'Dashboard\cache'), [scriptblock]$nochmal = $null) {
 	if (-not $cache -or -not (Test-Path -LiteralPath $cache)) { return }
 	if (-not ((Voll $cache) + '\').StartsWith((Voll $basis) + '\', [StringComparison]::OrdinalIgnoreCase) -or (Voll $cache) -ieq (Voll $basis)) { Schreib "Cache liegt nicht unter $basis, übersprungen: $cache" -loeschen:$loeschen; return }
 	if (-not (Test-Path -LiteralPath (Join-Path $cache 'CACHEDIR.TAG'))) { Schreib "Cache ohne CACHEDIR.TAG, übersprungen: $cache" -loeschen:$loeschen; return }
@@ -185,6 +192,8 @@ function Invoke-Cache([string]$cache, [string]$bautGerade, [switch]$loeschen, [s
 	Schreib ('{0,8:N2} GB  Cache {1}' -f ($b.Bytes / 1GB), $cache) -loeschen:$loeschen
 	# Get-Bestand dauert; ein Einspielen, das inzwischen begann, nicht wegräumen.
 	if ($loeschen -and -not $sperre -and (Test-Path -LiteralPath (Join-Path $cache 'EINSPIELEN.lock'))) { Schreib "Cache nicht geleert, weil inzwischen eingespielt wird (EINSPIELEN.lock): $cache" -loeschen; return }
+	# Das Messen dauert bei großen Plätzen Minuten: gleich vor dem Löschen noch einmal fragen, ob ihn jetzt jemand benutzt.
+	if ($loeschen -and $nochmal) { $grund = & $nochmal $cache; if ($grund) { Schreib "Cache nicht geleert, weil er inzwischen benutzt wird ($grund): $cache" -loeschen; return } }
 	# Der Inhalt geht, die Markierung bleibt: Ein Teil-Löschen (gesperrte Datei) darf den Platz nicht für immer aus der Bereinigung nehmen.
 	if ($loeschen) { foreach ($e in Get-ChildItem -LiteralPath $cache -Force | Where-Object Name -ne 'CACHEDIR.TAG') { Loesch $e.FullName } }
 }
@@ -200,7 +209,7 @@ function Loesch([string]$pfad) {
 function Invoke-Caches([string]$basis, [string[]]$belegt, [string[]]$programme, [switch]$loeschen) {
 	foreach ($d in Get-ChildItem -LiteralPath $basis -Directory -Force -ErrorAction SilentlyContinue) {
 		$grund = if ($d.Attributes -band [IO.FileAttributes]::ReparsePoint) { '' } else { Test-CacheBelegt $d.FullName $belegt $programme }
-		Invoke-Cache $d.FullName $grund -loeschen:$loeschen -basis $basis
+		Invoke-Cache $d.FullName $grund -loeschen:$loeschen -basis $basis -nochmal { param($c) Test-CacheBelegt $c @(Get-Belegt) @(Get-Programme) }
 	}
 }
 
@@ -326,7 +335,7 @@ if ($Scharf -and -not @($PSBoundParameters['Tabu'] | Where-Object { $_ }).Count)
 $cacheBasis = Join-Path $env:LOCALAPPDATA 'Dashboard\cache'
 "Wurzel: $Wurzel; Bauordner ohne Schreiben seit $Tage Tag(en); Cache-Plätze unter $cacheBasis"
 $belegtJetzt = @(Get-Belegt)
-$programme = @(Get-CimInstance Win32_Process | ForEach-Object ExecutablePath | Where-Object { $_ } | ForEach-Object { Voll $_ } | Sort-Object -Unique)
+$programme = @(Get-Programme)
 Invoke-Caches $cacheBasis $belegtJetzt $programme -loeschen:$Scharf
 Invoke-Bereinigen $Wurzel $belegtJetzt -loeschen:$Scharf -laufend @(Get-LaufendeSitzungen)
 Laufzeit

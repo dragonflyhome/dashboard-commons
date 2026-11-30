@@ -870,10 +870,16 @@ pub fn laufwerk_von(pfad: &Path, laufwerke: &[(PathBuf, u64)]) -> Option<(PathBu
     laufwerke.iter().filter(|(m, _)| pfad.starts_with(m)).max_by_key(|(m, _)| m.as_os_str().len()).cloned()
 }
 
-/// Misst den Platz auf dem Laufwerk der Anwendungsdaten und meldet oder behebt „Platz knapp“.
+/// Misst den Platz auf dem Laufwerk der Anwendungsdaten des Inhabers (dort liegen Bauordner
+/// und Cache; der Dienst hat ein eigenes Profil) und meldet oder behebt „Platz knapp“. Ohne
+/// Einstellungen (Konsole) gilt das eigene Profil.
 async fn platz_lauf(state: &AppState, jetzt: Zeit) {
-    let Some(ort) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).or_else(|| std::env::current_dir().ok()) else { return };
+    let e = state.einstellungen.clone();
     let gemessen = tokio::task::spawn_blocking(move || {
+        let ort = crate::oeffnen::inhaber_profil(e.as_deref())
+            .map(|p| p.join("AppData").join("Local"))
+            .or_else(|| std::env::var_os("LOCALAPPDATA").map(PathBuf::from))
+            .or_else(|| std::env::current_dir().ok())?;
         let laufwerke = sysinfo::Disks::new_with_refreshed_list();
         let liste: Vec<(PathBuf, u64)> = laufwerke.list().iter().map(|d| (d.mount_point().to_path_buf(), d.available_space())).collect();
         laufwerk_von(&ort, &liste)
