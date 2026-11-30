@@ -836,9 +836,67 @@ fn loest_fristen_aus(anstoss: Anstoss) -> bool {
     }
 }
 
+// ----- Platz auf dem Laufwerk -----
+
+/// Unter so viel freiem Platz meldet sich das Laufwerk der Anwendungsdaten (dort liegen
+/// Bauordner und Cache); behoben erst ab `PLATZ_WIEDER`, damit die Meldung an der Schwelle nicht flattert.
+pub const PLATZ_KNAPP: u64 = 50 * 1024 * 1024 * 1024;
+pub const PLATZ_WIEDER: u64 = 60 * 1024 * 1024 * 1024;
+/// Alle so vielen Takte (je eine Minute) misst die Schleife den Platz.
+const PLATZ_TAKTE: u32 = 10;
+pub const TEXT_PLATZ_KNAPP: &str = "Bauordner, Daten und Windows selbst brauchen Platz; wird er zu knapp, scheitern Bauten und Speichern. \
+     Die nächtliche Bereinigung leert die Bauordner; reicht das nicht, bitte Platz schaffen.";
+
+/// Was mit der Meldung „Platz knapp“ zu tun ist; `frei` in Bytes, `None` ohne Messung.
+pub fn platz_urteil(frei: Option<u64>) -> BoteUrteil {
+    match frei {
+        Some(f) if f < PLATZ_KNAPP => BoteUrteil::Melden,
+        Some(f) if f >= PLATZ_WIEDER => BoteUrteil::Beheben,
+        _ => BoteUrteil::Nichts,
+    }
+}
+
+/// Die Meldung „Platz knapp“ (System, PC-Seite), mit Laufwerk und ganzen GB im Titel.
+pub fn platz_meldung(laufwerk: &str, frei: u64) -> NeueMeldung {
+    let gb = frei / (1024 * 1024 * 1024);
+    let mut n = neu(SYSTEM_PROJEKT, MeldungsArt::Fehler, "platz-knapp", format!("Auf Laufwerk {laufwerk} sind nur noch {gb} GB frei."));
+    n.text = Some(TEXT_PLATZ_KNAPP.to_string());
+    n.system = true;
+    n
+}
+
+/// Das Laufwerk, auf dem `pfad` liegt (der längste passende Einhängepunkt), mit seinem freien Platz.
+pub fn laufwerk_von(pfad: &Path, laufwerke: &[(PathBuf, u64)]) -> Option<(PathBuf, u64)> {
+    laufwerke.iter().filter(|(m, _)| pfad.starts_with(m)).max_by_key(|(m, _)| m.as_os_str().len()).cloned()
+}
+
+/// Misst den Platz auf dem Laufwerk der Anwendungsdaten und meldet oder behebt „Platz knapp“.
+async fn platz_lauf(state: &AppState, jetzt: Zeit) {
+    let Some(ort) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).or_else(|| std::env::current_dir().ok()) else { return };
+    let gemessen = tokio::task::spawn_blocking(move || {
+        let laufwerke = sysinfo::Disks::new_with_refreshed_list();
+        let liste: Vec<(PathBuf, u64)> = laufwerke.list().iter().map(|d| (d.mount_point().to_path_buf(), d.available_space())).collect();
+        laufwerk_von(&ort, &liste)
+    })
+    .await
+    .ok()
+    .flatten();
+    match (platz_urteil(gemessen.as_ref().map(|(_, f)| *f)), gemessen) {
+        (BoteUrteil::Melden, Some((m, f))) => {
+            let name = m.to_string_lossy().trim_end_matches(['\\', '/', ':']).to_string();
+            melden(state, platz_meldung(&name, f), Wiederholung::Zustand, jetzt).await;
+        }
+        (BoteUrteil::Beheben, _) => {
+            let k = schluessel(SYSTEM_PROJEKT, "platz-knapp");
+            beheben(state, move |m| m.schluessel == k, jetzt).await;
+        }
+        _ => {}
+    }
+}
+
 /// Startet die Schleife (eine je Dienst, nur mit Datenspeicher): Prüfung
 /// aller Projekte und der Lesbarkeit aller gelesenen Ordner beim Start,
-/// danach je geändertem Projekt; jede Minute Fristen, Bote und Lesbarkeit, Fristen
+/// danach je geändertem Projekt; jede Minute Fristen, Bote und Lesbarkeit, alle zehn Minuten den Platz; Fristen
 /// zusätzlich gleich nach einem anderen Blickort oder geänderten Orten
 /// (so ist die Meldung binnen einer Minute weg, wenn der Inhaber das Recht setzt).
 pub fn spawn(state: AppState) {
@@ -856,6 +914,7 @@ pub fn spawn(state: AppState) {
         let mut takt = tokio::time::interval(TAKT);
         takt.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let mut fehlt_seit: Option<Zeit> = None;
+        let mut platz_takt: u32 = 0;
         let wts: Arc<dyn SitzungsAbfrage> = Arc::new(sitzung::Wts);
         loop {
             tokio::select! {
@@ -863,6 +922,10 @@ pub fn spawn(state: AppState) {
                     let jetzt = aufgaben::jetzt();
                     fristen_lauf(&state, jetzt).await;
                     lesbarkeit_lauf(&state, jetzt).await;
+                    if platz_takt.is_multiple_of(PLATZ_TAKTE) {
+                        platz_lauf(&state, jetzt).await;
+                    }
+                    platz_takt = platz_takt.wrapping_add(1);
                     if let Some(bote) = state.bote.clone() {
                         bote_takt(&state, wts.clone(), &bote.stand(), &mut fehlt_seit, jetzt).await;
                     }
@@ -918,6 +981,21 @@ mod tests {
 
     fn meldungen(state: &AppState) -> Vec<crate::api::vertrag::Meldung> {
         state.speicher().unwrap().meldungen_lesen(None).unwrap()
+    }
+
+    /// Platz knapp: unter 50 GB melden, ab 60 GB beheben, dazwischen nichts (kein Flattern);
+    /// das Laufwerk ist der längste passende Einhängepunkt.
+    #[test]
+    fn platz_knapp_mit_abstand() {
+        let gb = 1024u64 * 1024 * 1024;
+        assert_eq!(platz_urteil(Some(10 * gb)), BoteUrteil::Melden);
+        assert_eq!(platz_urteil(Some(55 * gb)), BoteUrteil::Nichts);
+        assert_eq!(platz_urteil(Some(70 * gb)), BoteUrteil::Beheben);
+        assert_eq!(platz_urteil(None), BoteUrteil::Nichts);
+        assert!(platz_meldung("C", 42 * gb + 5).titel.contains("Laufwerk C sind nur noch 42 GB frei"));
+        let liste = vec![(PathBuf::from("/"), 5), (PathBuf::from("/daten"), 7)];
+        assert_eq!(laufwerk_von(Path::new("/daten/x"), &liste).map(|x| x.1), Some(7));
+        assert_eq!(laufwerk_von(Path::new("/anders"), &liste).map(|x| x.1), Some(5));
     }
 
     /// Den Fristenlauf außer der Reihe stoßen nur ein anderer Blickort und die

@@ -14,6 +14,15 @@ Eine Fassung heißt „x.y.z - JJJJ-MM-TT“, ganz oben steht immer Unreleased.
 Unreleased
 ----------
 
+Hinzugefügt
+- Meldung in der Glocke, wenn auf dem Laufwerk der Anwendungsdaten weniger als
+  50 GB frei sind (Bauordner, Daten und Windows brauchen Platz); sie geht von
+  selbst, sobald wieder mehr als 60 GB frei sind.
+
+Geändert
+- Freigaben bauen ohne inkrementelle Daten; der Bauordner der Freigabe wuchs
+  sonst um Dutzende GB.
+
 Behoben
 - Die tägliche Bereinigung der Bauordner ließ alle Cache-Plätze stehen,
   sobald irgendwo gebaut wurde; nachts baut fast immer jemand, und die Plätze

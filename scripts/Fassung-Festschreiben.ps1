@@ -181,6 +181,8 @@ try {
     $nm = Join-Path $Repo 'web\node_modules'
     if (Test-Path -LiteralPath $nm) { [void](New-Item -ItemType Junction -Path (Join-Path $wt 'web\node_modules') -Target $nm) }
     if (-not $env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR = Join-Path $env:LOCALAPPDATA 'Dashboard\cache\freigabe' }
+    # Wie Freigeben.ps1: ohne inkrementelle Daten.
+    if (-not $env:CARGO_INCREMENTAL) { $env:CARGO_INCREMENTAL = '0' }
     $datum = (Get-Date).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
 
     $cl = Lesen (Join-Path $wt 'CHANGELOG.txt')
