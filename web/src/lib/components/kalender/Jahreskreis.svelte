@@ -61,12 +61,12 @@
 	/** Die Rollen der vier Sonnentage, im Uhrzeigersinn ab oben. */
 	const SONNENTAGE = ['wende-winter', 'gleiche-fruehling', 'wende-sommer', 'gleiche-herbst'];
 
-	/** Alle Festjahre nach der Zeit; `jahr` ist das mit dem Tag. */
-	const alle = $derived(
-		[...nachbarn.filter((n) => n.zeitraum.anfang !== jahr.zeitraum.anfang), jahr].sort((a, b) =>
-			a.zeitraum.anfang.localeCompare(b.zeitraum.anfang)
-		)
-	);
+	/** Alle Festjahre nach der Zeit (die Nachbarn kommen in ihrer Reihenfolge); `jahr` ist das mit dem Tag. */
+	const alle = $derived([
+		...nachbarn.filter((n) => n.zeitraum.anfang < jahr.zeitraum.anfang),
+		jahr,
+		...nachbarn.filter((n) => n.zeitraum.anfang > jahr.zeitraum.anfang)
+	]);
 
 	/**
 	 * Die Stützpunkte eines Festjahrs als Tageszahlen: die vier Sonnentage nach ihrer Rolle,
