@@ -14,6 +14,9 @@ Eine Fassung heißt „x.y.z - JJJJ-MM-TT“, ganz oben steht immer Unreleased.
 Unreleased
 ----------
 
+0.41.0 - 2026-11-30
+-------------------
+
 Hinzugefügt
 - Vierte Wahl bei „Hell oder dunkel“: „Nach der Sonne“. Hell zwischen
   Sonnenaufgang und Sonnenuntergang am Blickort, sonst dunkel; die Zeiten
