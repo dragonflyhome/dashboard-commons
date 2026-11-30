@@ -262,6 +262,23 @@ punkte = [
 ]
 
 [[block]]
+titel = "Gestaltungsvorlagen und Farbsets"
+text = """Das Aussehen wird auf drei unabhängigen Achsen gewählt: Thema (wie der PC, hell, dunkel), Farbset (nur Farbe) und Vorlage (nur Form). Jede Achse ist ein Attribut am Wurzelelement; fehlt es, gilt der Standard. Ein Farbset passt zu jeder Vorlage, eine Vorlage schlägt höchstens ein Farbset vor."""
+
+[[block]]
+punkte = [
+  "Ein Farbset belegt jede Rolle der Farbreihe und jeden Bedeutungston für hell und dunkel, dazu die Schattenfarbe. Es führt keine Bedeutung und keinen Namen ein; welche Bedeutung welchen Ton trägt, legt allein die Zuordnung je Bedeutung fest.",
+  "Eine Vorlage setzt nur Form: Rundungen, Rahmen, Zielgrößen, Abstände, Schattengeometrie, Bewegung, Hintergrundmuster und den Strich der Symbole. Ihre Namen stehen in der einen Liste der Rollen; Farbwerte setzt sie nie.",
+  "Bedienelemente bleiben echte Elemente der Plattform (Knopf, Eingabefeld, Auswahl, Regler, Aufklapper) und werden mit Mitteln der Plattform gestaltet: Akzentfarbe, Farbschema, Erscheinungsbild, Rundung. Keine nachgebauten Bedienelemente, keine zusätzliche Bibliothek für die Gestaltung.",
+  "Symbole kommen aus einem Baustein mit fester Namensliste, als Vektorgrafik in der Textfarbe. Erst wenn alle Stellen ihn nutzen, kann eine Vorlage ein eigenes Symbolset mitbringen.",
+  "Hintergrundmuster sind selbst gezeichnet (Verläufe, eingebettete Vektorgrafik), färben sich über eine Rolle und liegen nie unter Text. Externe Bilder gibt es dafür nicht.",
+  "Die Kontrastmessung gilt für jedes Farbset in jedem Schema; ein Farbset ohne Messung kommt nicht in die Auswahl.",
+  "Bewegung ist aus, wenn das System weniger Bewegung wünscht, und lässt sich von Hand abschalten. Bei erzwungenen Systemfarben, erhöhtem Kontrast und im Druck entfallen Muster und Schatten.",
+  "Die Wahl gilt je Browser und wird vor dem ersten Zeichnen angewandt. Gewählt wird in den Einstellungen mit einer Vorschau je Möglichkeit, nicht in der Kopfleiste.",
+  "Vorlesen nutzt nur Stimmen, die auf dem Gerät laufen; ohne solche Stimme gibt es keinen Knopf, damit kein Seitentext das Gerät verlässt.",
+]
+
+[[block]]
 titel = "Jahreskreis"
 punkte = [
   "Der Jahreskreis zeigt ein Festjahr aus Mondmonaten als Kreis. Oben steht der kürzeste Tag, im Uhrzeigersinn folgen Frühlingsgleiche rechts, längster Tag unten und Herbstgleiche links: Die vier Sonnentage stehen jedes Jahr genau auf dem Kreuz.",
