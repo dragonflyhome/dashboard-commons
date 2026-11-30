@@ -24,6 +24,14 @@ Hinzugefügt
   Monate im Ring gestreift, der Zeiger trägt „heute“, die Liste nennt
   „vorbei“ und „jetzt“, und die Beschreibung für Vorlese-Programme sagt, wie
   viele Monate vorbei sind.
+- Rad „Das Jahr“ mit Regler: Der Kreis zeigt ein gleitendes Jahr als
+  Ausschnitt über die Grenzen der Festjahre hinweg, von nur Vergangenheit bis
+  nur Zukunft; zu Beginn liegt heute in der Mitte, „Heute in die Mitte“ führt
+  dorthin zurück. Oben steht immer der kürzeste Tag am Ort, eine gestrichelte
+  Naht zeigt, wo der Anfang des Ausschnitts an sein Ende stößt.
+
+Geändert
+- Die Auswahl „Festjahr“ unter „Das Jahr“ entfällt; der Regler übernimmt.
 
 0.40.0 - 2026-11-30
 -------------------

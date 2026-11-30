@@ -239,17 +239,6 @@ function server(
 	return f;
 }
 
-/** Wählt in der Auswahl „Festjahr“ des Abschnitts „Das Jahr“ den Eintrag `name`. */
-async function festjahrWaehlen(abschnitt: HTMLElement, name: string): Promise<void> {
-	const wahl = within(abschnitt).getByRole('combobox', { name: /^Festjahr / });
-	wahl.focus();
-	await fireEvent.keyDown(wahl, { key: 'ArrowDown' });
-	const eintrag = await screen.findByRole('option', { name });
-	await fireEvent.pointerDown(eintrag, { pointerType: 'mouse' });
-	await fireEvent.pointerUp(eintrag, { pointerType: 'mouse' });
-	await fireEvent.click(eintrag);
-}
-
 afterEach(() => {
 	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
@@ -845,65 +834,70 @@ describe('Seite /kalender', () => {
 		expect(pfad).toMatch(/^\/api\/kalender\/jahr\?datum=\d{4}-\d{2}-\d{2}&ort=zuhause$/);
 	});
 
-	it('Auswahl des Festjahrs: voriges, das mit dem Tag, kommendes; Kreis und Zeitraum folgen, der Zeiger fehlt im anderen', async () => {
+	it('Ausschnitt: lädt die Festjahre davor und danach; Regler mit heute in der Mitte, Naht und „Heute in die Mitte“', async () => {
+		const voriges = {
+			...JAHR,
+			zeitraum: { anfang: '2025-12-20', ende: JAHR.zeitraum.anfang },
+			monate: [],
+			sonnentage: []
+		};
 		const naechstes = {
 			...JAHR,
-			zeitraum: { anfang: '2027-11-28', ende: '2028-12-16' },
-			naechste_vollmonde: []
+			zeitraum: { anfang: JAHR.zeitraum.ende, ende: '2028-12-16' },
+			monate: [],
+			sonnentage: []
 		};
 		const f = server(TAG, STAEDTE, ANTWORT, (p) =>
-			p.startsWith('/api/kalender/jahr?datum=2028-06-') ? naechstes : JAHR
+			p.startsWith('/api/kalender/jahr?datum=2028-06-')
+				? naechstes
+				: p.startsWith('/api/kalender/jahr?datum=2026-06-')
+					? voriges
+					: JAHR
 		);
 		render(Page);
 		const abschnitt = (await screen.findByRole('heading', { name: 'Das Jahr' })).closest('section');
 		if (abschnitt === null) throw new Error('Abschnitt fehlt');
-		const wahl = within(abschnitt).getByRole('combobox', { name: /^Festjahr / });
-		wahl.focus();
-		await fireEvent.keyDown(wahl, { key: 'ArrowDown' });
-		const namen = (await screen.findAllByRole('option')).map((o) =>
-			o.textContent.replace('✓', '').trim()
-		);
-		expect(namen).toEqual(['2025/26', '2026/27 (mit dem gewählten Tag)', '2027/28']);
-		const kommend = screen.getByRole('option', { name: '2027/28' });
-		await fireEvent.pointerDown(kommend, { pointerType: 'mouse' });
-		await fireEvent.pointerUp(kommend, { pointerType: 'mouse' });
-		await fireEvent.click(kommend);
-		// Gefragt wird die Mitte des nächsten Festjahrs: 9.12.2026 + 182 + 365 Tage = 8.6.2028.
+		// Gefragt wird je die Mitte des Festjahrs davor und danach (9.12.2026 + 182 ∓ 365 Tage).
 		await vi.waitFor(() => {
-			expect(f.mock.calls.map((c) => String(c[0]))).toContain(
-				'/api/kalender/jahr?datum=2028-06-08&ort=zuhause'
-			);
+			const pfade = f.mock.calls.map((c) => String(c[0]));
+			expect(pfade).toContain('/api/kalender/jahr?datum=2028-06-08&ort=zuhause');
+			expect(pfade).toContain('/api/kalender/jahr?datum=2026-06-09&ort=zuhause');
 		});
+		const regler = await within(abschnitt).findByRole('slider', { name: 'Ausschnitt' });
+		expect(regler).toHaveAttribute('type', 'range');
+		expect(regler).toHaveValue('-182');
+		expect(regler.getAttribute('aria-valuetext')).toMatch(/^vom \d+\.\d+\.\d{4} bis vor den /);
 		const bild = within(abschnitt).getByRole('img');
-		await vi.waitFor(() => {
-			expect(bild.getAttribute('aria-label')).toMatch(/^Jahreskreis 2027\/28, 12 Mondmonate$/);
-		});
-		expect(bild.querySelector('path.zeiger')).toBeNull();
-		// Die nächsten Vollmonde (ab dem Tag im Juni 2027) liegen vor diesem Festjahr: keine Ringe.
-		expect(bild.querySelectorAll('circle.naechster')).toHaveLength(0);
-		expect(
-			within(abschnitt).getByText(/vom 28\.11\.2027 bis vor den 16\.12\.2028/)
-		).toBeInTheDocument();
-	});
-
-	it('Auswahl des Festjahrs: scheitert das Laden, steht die Auswahl wieder beim Jahr mit dem Tag, samt Zeiger und Meldung', async () => {
-		server(TAG, STAEDTE, ANTWORT, (p) => (p.includes('datum=2028-06-') ? null : JAHR));
-		render(Page);
-		const abschnitt = (await screen.findByRole('heading', { name: 'Das Jahr' })).closest('section');
-		if (abschnitt === null) throw new Error('Abschnitt fehlt');
-		await festjahrWaehlen(abschnitt, '2027/28');
-		expect(await screen.findByText(/Rechnen ging nicht/)).toBeInTheDocument();
-		await vi.waitFor(() => {
-			expect(within(abschnitt).getByRole('combobox', { name: /^Festjahr / }).textContent).toContain(
-				'2026/27 (mit dem gewählten Tag)'
-			);
-		});
-		const bild = within(abschnitt).getByRole('img');
-		expect(bild.getAttribute('aria-label')).toMatch(/^Jahreskreis 2026\/27, /);
+		expect(bild.getAttribute('aria-label')).toMatch(/^Jahreskreis, Ausschnitt vom /);
+		expect(bild.querySelectorAll('path.naht')).toHaveLength(1);
 		expect(bild.querySelector('path.zeiger')).not.toBeNull();
+		const mitte = within(abschnitt).getByRole('button', { name: 'Heute in die Mitte' });
+		expect(mitte).toBeDisabled();
+		const vorher = regler.getAttribute('aria-valuetext');
+		await fireEvent.input(regler, { target: { value: '-300' } });
+		expect(regler.getAttribute('aria-valuetext')).not.toBe(vorher);
+		expect(mitte).toBeEnabled();
+		await fireEvent.click(mitte);
+		expect(regler.getAttribute('aria-valuetext')).toBe(vorher);
 	});
 
-	it('Auswahl des Festjahrs beim anderen Ort: nur POST mit jahr = true, Koordinaten nie in einer Adresse', async () => {
+	it('Ausschnitt: scheitert das Laden der Nachbarjahre, bleibt das Festjahr mit dem Tag stehen, ohne Regler und ohne Meldung', async () => {
+		server(TAG, STAEDTE, ANTWORT, (p) =>
+			p.includes('datum=2028-06-') || p.includes('datum=2026-06-') ? null : JAHR
+		);
+		render(Page);
+		const abschnitt = (await screen.findByRole('heading', { name: 'Das Jahr' })).closest('section');
+		if (abschnitt === null) throw new Error('Abschnitt fehlt');
+		const bild = within(abschnitt).getByRole('img');
+		await vi.waitFor(() => {
+			expect(bild.getAttribute('aria-label')).toMatch(/^Jahreskreis 2026\/27, /);
+		});
+		expect(within(abschnitt).queryByRole('slider')).toBeNull();
+		expect(bild.querySelector('path.zeiger')).not.toBeNull();
+		expect(screen.queryByText(/Rechnen ging nicht/)).toBeNull();
+	});
+
+	it('Ausschnitt beim anderen Ort: die Nachbarjahre nur per POST mit jahr = true, Koordinaten nie in einer Adresse', async () => {
 		const f = server();
 		render(Page);
 		await screen.findByText('04:43');
@@ -911,12 +905,9 @@ describe('Seite /kalender', () => {
 		await fireEvent.input(screen.getByLabelText(/Länge/), { target: { value: '13.405' } });
 		const form = screen.getByRole('group', { name: 'Anderer Ort' }).closest('form');
 		if (form === null) throw new Error('Formular fehlt');
+		const vorher = f.mock.calls.length;
 		await fireEvent.submit(form);
 		await screen.findByText(/Gerechnet für Breite/);
-		const vorher = f.mock.calls.length;
-		const abschnitt = screen.getByRole('heading', { name: 'Das Jahr' }).closest('section');
-		if (abschnitt === null) throw new Error('Abschnitt fehlt');
-		await festjahrWaehlen(abschnitt, '2027/28');
 		const ruempfe = (): Record<string, unknown>[] =>
 			f.mock.calls
 				.slice(vorher)
