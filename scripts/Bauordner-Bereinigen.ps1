@@ -3,9 +3,13 @@
 #
 # Regel: Bauordner einmal täglich löschen; ein Bau gehört in den Anwendungs-Cache. Drei Teile:
 #   Cache    die Bauordner je Rolle (jeder direkte Unterordner von %LOCALAPPDATA%\Dashboard\cache mit
-#            CACHEDIR.TAG, etwa arbeit-1, arbeit-2, abnahme, dienst) werden jeden Tag geleert (CACHEDIR.TAG bleibt, auch wenn eine gesperrte Datei stehen bleibt), ohne Altersgrenze, aber nur, wenn gerade kein cargo.exe und kein
-#            rustc.exe läuft und keine EINSPIELEN.lock von Dienst.ps1 -Neustart darin liegt (älter als ein
-#            Tag gilt sie als verwaist); sonst ein Satz, und der nächste Tag versucht es wieder.
+#            CACHEDIR.TAG, etwa arbeit-1, arbeit-2, abnahme, dienst) werden jeden Tag geleert (CACHEDIR.TAG bleibt, auch wenn eine gesperrte Datei stehen bleibt), ohne Altersgrenze, aber nur, wenn
+#            genau dieser Platz gerade nicht benutzt wird: kein rustc schreibt hinein (--out-dir), keine
+#            .cargo-lock darin ist gesperrt (cargo baut oder testet), kein laufendes Programm stammt
+#            daraus, und keine EINSPIELEN.lock von Dienst.ps1 -Neustart liegt darin (älter als ein Tag gilt
+#            sie als verwaist). Sonst ein Satz, und der nächste Tag versucht es wieder. Ein Bau in einem
+#            Platz hält die anderen nicht mehr auf (vorher blieb jeder Platz stehen, sobald irgendwo cargo
+#            lief; nachts baut fast immer jemand, und die Plätze wuchsen um rund 100 GB am Tag).
 #   Scratch  Bauordner im Arbeitsbereich einer Sitzung (erkannt an CACHEDIR.TAG, das cargo in jede
 #            Target-Wurzel schreibt, egal wie der Ordner heißt), in die seit -Tage nichts geschrieben
 #            wurde und in die kein laufendes rustc baut.
@@ -60,6 +64,25 @@ function Get-Belegt {
 function Test-Belegt([string]$pfad, [string[]]$belegt) {
 	$p = (Voll $pfad) + '\'
 	[bool]($belegt | Where-Object { ($_ + '\').StartsWith($p, [StringComparison]::OrdinalIgnoreCase) })
+}
+
+# Ist die Datei gerade von einem anderen Griff gesperrt (cargo sperrt .cargo-lock mit LockFileEx, solange es baut)?
+function Test-Gesperrt([string]$datei) {
+	try { $f = [IO.File]::Open($datei, 'Open', 'ReadWrite', 'ReadWrite') } catch [IO.IOException] { return $true } catch { return $false }
+	try { $f.Lock(0, 1); $f.Unlock(0, 1); return $false } catch [IO.IOException] { return $true } finally { $f.Dispose() }
+}
+
+# Wird dieser Cache-Platz gerade benutzt? rustc-Ziele (`belegt`) und Pfade laufender Programme (`programme`)
+# gibt der Aufrufer, damit die Prozessliste nur einmal gelesen wird; die .cargo-lock liegen je Profil eine Ebene
+# tiefer (debug, release, <ziel>\debug), darum bis zwei Ebenen.
+function Test-CacheBelegt([string]$cache, [string[]]$belegt, [string[]]$programme) {
+	if (Test-Belegt $cache $belegt) { return 'rustc schreibt hinein' }
+	$p = (Voll $cache) + '\'
+	if ($programme | Where-Object { $_ -and $_.StartsWith($p, [StringComparison]::OrdinalIgnoreCase) }) { return 'ein Programm daraus läuft' }
+	foreach ($lock in Get-ChildItem -LiteralPath $cache -Filter '.cargo-lock' -File -Force -Recurse -Depth 2 -ErrorAction SilentlyContinue) {
+		if (Test-Gesperrt $lock.FullName) { return 'cargo baut darin (.cargo-lock gesperrt)' }
+	}
+	return ''
 }
 
 function Get-Bestand([string]$pfad) {
@@ -148,12 +171,12 @@ function Schreib([string]$zeile, [switch]$loeschen) {
 
 # Ein Cache-Platz: nur unter `basis`, nur mit CACHEDIR.TAG (sonst könnte ein falscher Pfad einen beliebigen
 # Ordner löschen), kein Link, nur ohne laufenden Bau. `basis` ändert nur der Selbsttest.
-function Invoke-Cache([string]$cache, [bool]$bautGerade, [switch]$loeschen, [string]$basis = (Join-Path $env:LOCALAPPDATA 'Dashboard\cache')) {
+function Invoke-Cache([string]$cache, [string]$bautGerade, [switch]$loeschen, [string]$basis = (Join-Path $env:LOCALAPPDATA 'Dashboard\cache')) {
 	if (-not $cache -or -not (Test-Path -LiteralPath $cache)) { return }
 	if (-not ((Voll $cache) + '\').StartsWith((Voll $basis) + '\', [StringComparison]::OrdinalIgnoreCase) -or (Voll $cache) -ieq (Voll $basis)) { Schreib "Cache liegt nicht unter $basis, übersprungen: $cache" -loeschen:$loeschen; return }
 	if (-not (Test-Path -LiteralPath (Join-Path $cache 'CACHEDIR.TAG'))) { Schreib "Cache ohne CACHEDIR.TAG, übersprungen: $cache" -loeschen:$loeschen; return }
 	if ((Get-Item -LiteralPath $cache -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { Schreib "Cache ist ein Link, übersprungen: $cache" -loeschen:$loeschen; return }
-	if ($bautGerade) { Schreib "Cache nicht geleert, weil gerade cargo oder rustc läuft: $cache" -loeschen:$loeschen; return }
+	if ($bautGerade) { Schreib "Cache nicht geleert, weil er gerade benutzt wird ($bautGerade): $cache" -loeschen:$loeschen; return }
 	# Dienst.ps1 -Neustart spielt aus diesem Platz ein (auch zwischen zwei cargo-Läufen); älter als ein Tag: verwaist.
 	$sperre = Get-Item -LiteralPath (Join-Path $cache 'EINSPIELEN.lock') -Force -ErrorAction SilentlyContinue
 	if ($sperre -and $sperre.LastWriteTime -gt (Get-Date).AddDays(-1)) { Schreib "Cache nicht geleert, weil gerade eingespielt wird (EINSPIELEN.lock): $cache" -loeschen:$loeschen; return }
@@ -172,9 +195,13 @@ function Loesch([string]$pfad) {
 	if (Test-Path -LiteralPath $pfad) { Schreib "teilweise gelöscht (gesperrt): $pfad" -loeschen }
 }
 
-# Alle Cache-Plätze: jeder direkte Unterordner der Basis; die Prüfungen macht Invoke-Cache je Ordner.
-function Invoke-Caches([string]$basis, [bool]$bautGerade, [switch]$loeschen) {
-	foreach ($d in Get-ChildItem -LiteralPath $basis -Directory -Force -ErrorAction SilentlyContinue) { Invoke-Cache $d.FullName $bautGerade -loeschen:$loeschen -basis $basis }
+# Alle Cache-Plätze: jeder direkte Unterordner der Basis; ob er benutzt wird, prüft Test-CacheBelegt je Platz,
+# den Rest Invoke-Cache.
+function Invoke-Caches([string]$basis, [string[]]$belegt, [string[]]$programme, [switch]$loeschen) {
+	foreach ($d in Get-ChildItem -LiteralPath $basis -Directory -Force -ErrorAction SilentlyContinue) {
+		$grund = if ($d.Attributes -band [IO.FileAttributes]::ReparsePoint) { '' } else { Test-CacheBelegt $d.FullName $belegt $programme }
+		Invoke-Cache $d.FullName $grund -loeschen:$loeschen -basis $basis
+	}
 }
 
 function Invoke-Bereinigen([string]$ort, [string[]]$belegt, [switch]$loeschen, [string[]]$laufend = @()) {
@@ -236,32 +263,32 @@ if ($Selbsttest) {
 		# Cache: nur unter der Basis und mit CACHEDIR.TAG; ohne laufenden Bau geleert, mit nicht; der Rest bleibt.
 		$basis = Join-Path $t 'Dashboard\cache'; $c = Join-Path $basis 'target'
 		Neu 'Dashboard\cache\target\debug\x.bin' 0; Neu 'Dashboard\anderes\y.bin' 0; Neu 'Dashboard\cache\ohne-tag\x.bin' 0; Neu 'woanders\CACHEDIR.TAG' 0
-		Invoke-Cache $c $false -loeschen -basis $basis | Out-Null
+		Invoke-Cache $c '' -loeschen -basis $basis | Out-Null
 		if (-not (Test-Path $c)) { throw 'Selbsttest rot: Cache ohne CACHEDIR.TAG geleert' }
 		Neu 'Dashboard\cache\target\CACHEDIR.TAG' 0
-		Invoke-Cache (Join-Path $t 'woanders') $false -loeschen -basis $basis | Out-Null
+		Invoke-Cache (Join-Path $t 'woanders') '' -loeschen -basis $basis | Out-Null
 		if (-not (Test-Path (Join-Path $t 'woanders'))) { throw 'Selbsttest rot: Ordner außerhalb der Basis geleert' }
-		Invoke-Cache $basis $false -loeschen -basis $basis | Out-Null
+		Invoke-Cache $basis '' -loeschen -basis $basis | Out-Null
 		if (-not (Test-Path $basis)) { throw 'Selbsttest rot: Basis selbst geleert' }
-		Invoke-Cache $c $true -loeschen -basis $basis | Out-Null
+		Invoke-Cache $c 'Probe' -loeschen -basis $basis | Out-Null
 		if (-not (Test-Path $c)) { throw 'Selbsttest rot: Cache trotz laufendem Bau geleert' }
-		Invoke-Cache $c $false -loeschen -basis $basis | Out-Null
+		Invoke-Cache $c '' -loeschen -basis $basis | Out-Null
 		if ((@(Get-ChildItem -LiteralPath $c -Force).Name -join '|') -ne 'CACHEDIR.TAG') { throw 'Selbsttest rot: Cache nicht geleert oder Markierung weg' }
 		# Gesperrte Datei: Sie bleibt, der Rest geht, die Markierung bleibt (sonst nähme das Skript den Platz für immer heraus).
 		Neu 'Dashboard\cache\target\debug\gesperrt.bin' 0; Neu 'Dashboard\cache\target\frei.bin' 0
 		$griff = [IO.File]::Open((Join-Path $c 'debug\gesperrt.bin'), 'Open', 'Read', 'None')
-		try { Invoke-Cache $c $false -loeschen -basis $basis 2>$null | Out-Null } finally { $griff.Dispose() }
+		try { Invoke-Cache $c '' -loeschen -basis $basis 2>$null | Out-Null } finally { $griff.Dispose() }
 		if (-not (Test-Path (Join-Path $c 'CACHEDIR.TAG'))) { throw 'Selbsttest rot: gesperrte Datei, Markierung weg' }
 		if (Test-Path (Join-Path $c 'frei.bin')) { throw 'Selbsttest rot: gesperrte Datei, Rest nicht geleert' }
 		if (-not (Select-String -LiteralPath $Protokoll -Pattern 'teilweise gelöscht' -Quiet)) { throw 'Selbsttest rot: Teil-Löschen nicht im Protokoll' }
-		Invoke-Cache $c $false -loeschen -basis $basis | Out-Null
+		Invoke-Cache $c '' -loeschen -basis $basis | Out-Null
 		if ((@(Get-ChildItem -LiteralPath $c -Force).Name -join '|') -ne 'CACHEDIR.TAG') { throw 'Selbsttest rot: nächster Lauf leert nach dem Teil-Löschen nicht' }
 		# Sperrdatei des Einspielens: frisch bleibt der Platz, älter als ein Tag (verwaist) wird er geleert.
 		Neu 'Dashboard\cache\dienst\CACHEDIR.TAG' 0; Neu 'Dashboard\cache\dienst\EINSPIELEN.lock' 0
-		Invoke-Cache (Join-Path $basis 'dienst') $false -loeschen -basis $basis | Out-Null
+		Invoke-Cache (Join-Path $basis 'dienst') '' -loeschen -basis $basis | Out-Null
 		if (-not (Test-Path (Join-Path $basis 'dienst\CACHEDIR.TAG'))) { throw 'Selbsttest rot: Cache trotz Sperrdatei geleert' }
 		Neu 'Dashboard\cache\dienst\EINSPIELEN.lock' 2
-		Invoke-Cache (Join-Path $basis 'dienst') $false -loeschen -basis $basis | Out-Null
+		Invoke-Cache (Join-Path $basis 'dienst') '' -loeschen -basis $basis | Out-Null
 		if ((@(Get-ChildItem -LiteralPath (Join-Path $basis 'dienst') -Force).Name -join '|') -ne 'CACHEDIR.TAG') { throw 'Selbsttest rot: Cache mit verwaister Sperrdatei nicht geleert' }
 		if (-not (Select-String -LiteralPath $Protokoll -Pattern 'verwaist' -Quiet)) { throw 'Selbsttest rot: verwaiste Sperrdatei nicht im Protokoll' }
 		if (-not (Test-Path (Join-Path $t 'Dashboard\anderes\y.bin'))) { throw 'Selbsttest rot: Dashboard außerhalb des Caches angefasst' }
@@ -269,7 +296,20 @@ if ($Selbsttest) {
 		Neu 'Dashboard\cache\arbeit-1\CACHEDIR.TAG' 0; Neu 'Dashboard\cache\arbeit-2\CACHEDIR.TAG' 0; Neu 'link-ziel\CACHEDIR.TAG' 0
 		Neu 'Dashboard\cache\arbeit-1\debug\a.bin' 0; Neu 'Dashboard\cache\arbeit-2\debug\b.bin' 0
 		New-Item -ItemType Junction -Path (Join-Path $basis 'verlinkt') -Target (Join-Path $t 'link-ziel') | Out-Null
-		Invoke-Caches $basis $false -loeschen | Out-Null
+		# Je Platz: Ein Bau in arbeit-3 (gesperrte .cargo-lock), ein laufendes Programm aus arbeit-4 und ein rustc in
+		# arbeit-5 halten nur ihren eigenen Platz; arbeit-1 und arbeit-2 werden trotzdem geleert.
+		Neu 'Dashboard\cache\arbeit-3\CACHEDIR.TAG' 0; Neu 'Dashboard\cache\arbeit-3\debug\.cargo-lock' 0; Neu 'Dashboard\cache\arbeit-3\debug\c.bin' 0
+		Neu 'Dashboard\cache\arbeit-4\CACHEDIR.TAG' 0; Neu 'Dashboard\cache\arbeit-4\debug\deps\probe.exe' 0
+		Neu 'Dashboard\cache\arbeit-5\CACHEDIR.TAG' 0; Neu 'Dashboard\cache\arbeit-5\debug\e.bin' 0
+		Neu 'Dashboard\cache\arbeit-6\CACHEDIR.TAG' 0; Neu 'Dashboard\cache\arbeit-6\debug\.cargo-lock' 0; Neu 'Dashboard\cache\arbeit-6\debug\f.bin' 0
+		$sperre = [IO.File]::Open((Join-Path $basis 'arbeit-3\debug\.cargo-lock'), 'Open', 'ReadWrite', 'ReadWrite'); $sperre.Lock(0, 1)
+		try {
+			$programme = @(Voll (Join-Path $basis 'arbeit-4\debug\deps\probe.exe'))
+			$rustc = @(Voll (Join-Path $basis 'arbeit-5\debug\deps'))
+			Invoke-Caches $basis $rustc $programme -loeschen | Out-Null
+		} finally { $sperre.Dispose() }
+		foreach ($bleibt in 'arbeit-3\debug\c.bin', 'arbeit-4\debug\deps\probe.exe', 'arbeit-5\debug\e.bin') { if (-not (Test-Path (Join-Path $basis $bleibt))) { throw "Selbsttest rot: benutzter Platz geleert ($bleibt)" } }
+		if (Test-Path (Join-Path $basis 'arbeit-6\debug\f.bin')) { throw 'Selbsttest rot: .cargo-lock ohne Sperre hält den Platz' }
 		foreach ($weg in 'arbeit-1', 'arbeit-2') { if ((@(Get-ChildItem -LiteralPath (Join-Path $basis $weg) -Force).Name -join '|') -ne 'CACHEDIR.TAG') { throw "Selbsttest rot: Cache $weg nicht geleert" } }
 		foreach ($bleibt in 'Dashboard\cache\ohne-tag\x.bin', 'Dashboard\cache\verlinkt', 'link-ziel\CACHEDIR.TAG') { if (-not (Test-Path (Join-Path $t $bleibt))) { throw "Selbsttest rot: $bleibt gelöscht" } }
 		if (-not (Select-String -LiteralPath $Protokoll -Pattern 'belegt, übersprungen' -Quiet)) { throw 'Selbsttest rot: Protokoll ohne Zeile' }
@@ -285,7 +325,8 @@ if (Test-ZuBreit $Wurzel) { throw "-Wurzel $Wurzel ist zu breit: das Benutzerpro
 if ($Scharf -and -not @($PSBoundParameters['Tabu'] | Where-Object { $_ }).Count) { throw '-Tabu fehlt: mit -Scharf sind die Ordner Pflicht, die nie angefasst werden (etwa Verläufe und Daten, die erhalten bleiben sollen).' }
 $cacheBasis = Join-Path $env:LOCALAPPDATA 'Dashboard\cache'
 "Wurzel: $Wurzel; Bauordner ohne Schreiben seit $Tage Tag(en); Cache-Plätze unter $cacheBasis"
-$bautGerade = [bool](Get-Process -Name cargo, rustc -ErrorAction SilentlyContinue)
-Invoke-Caches $cacheBasis $bautGerade -loeschen:$Scharf
-Invoke-Bereinigen $Wurzel @(Get-Belegt) -loeschen:$Scharf -laufend @(Get-LaufendeSitzungen)
+$belegtJetzt = @(Get-Belegt)
+$programme = @(Get-CimInstance Win32_Process | ForEach-Object ExecutablePath | Where-Object { $_ } | ForEach-Object { Voll $_ } | Sort-Object -Unique)
+Invoke-Caches $cacheBasis $belegtJetzt $programme -loeschen:$Scharf
+Invoke-Bereinigen $Wurzel $belegtJetzt -loeschen:$Scharf -laufend @(Get-LaufendeSitzungen)
 Laufzeit
