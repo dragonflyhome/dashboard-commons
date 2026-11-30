@@ -26,9 +26,10 @@
 	 */
 	import type { Snippet } from 'svelte';
 	import { Dialog } from 'bits-ui';
+	import Symbol from './Symbol.svelte';
 
 	interface Props {
-		/** Name des Knopfs für Vorlese-Programme (er zeigt nur das Zeichen ☰). */
+		/** Name des Knopfs für Vorlese-Programme (er zeigt nur das Symbol „menue“). */
 		beschriftung: string;
 		/** Überschrift in der Schublade (für Vorlese-Programme, sichtbar klein). */
 		titel: string;
@@ -66,9 +67,7 @@
 	<Dialog.Trigger>
 		{#snippet child({ props })}
 			<button {...props} bind:this={knopf} type="button" class="knopf" aria-label={beschriftung}>
-				<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-					<path d="M4 7h16M4 12h16M4 17h16" />
-				</svg>
+				<Symbol name="menue" />
 			</button>
 		{/snippet}
 	</Dialog.Trigger>
@@ -94,9 +93,7 @@
 						<Dialog.Close>
 							{#snippet child({ props: z })}
 								<button {...z} type="button" class="zu" aria-label="Schließen">
-									<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-										<path d="M6 6l12 12M18 6L6 18" />
-									</svg>
+									<Symbol name="schliessen" />
 								</button>
 							{/snippet}
 						</Dialog.Close>
@@ -123,17 +120,15 @@
 		background: none;
 		color: var(--text);
 		cursor: pointer;
+		--symbol-groesse: 1.375rem;
+	}
+	.zu {
+		--symbol-groesse: 1.25rem;
 	}
 	.knopf:hover,
 	.zu:hover,
 	.knopf[data-state='open'] {
 		background: var(--accent-soft);
-	}
-	svg path {
-		fill: none;
-		stroke: currentColor;
-		stroke-width: 2;
-		stroke-linecap: round;
 	}
 	.schleier {
 		position: fixed;

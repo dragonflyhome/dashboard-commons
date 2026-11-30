@@ -16,6 +16,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { freierKanal } from '#lib/freikanal.svelte.ts';
+	import { Symbol } from '$katalog';
 	import { schlossName, schlossOffen, schlossZiel, type LiveZustand } from '#lib/verbindung.ts';
 
 	interface Props {
@@ -42,16 +43,7 @@
 	title={name}
 	data-schloss={offen ? 'offen' : 'zu'}
 >
-	<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
-		{#if offen}
-			<!-- Bügel offen: links hochgezogen -->
-			<path d="M7 11V7a5 5 0 0 1 9.6-1.9" />
-		{:else}
-			<path d="M7 11V7a5 5 0 0 1 10 0v4" />
-		{/if}
-		<rect x="4.5" y="11" width="15" height="10" rx="2" />
-		<circle cx="12" cy="16" r="1.4" class="loch" />
-	</svg>
+	<Symbol name={offen ? 'schloss-offen' : 'schloss'} />
 </a>
 
 <!-- eslint-enable svelte/no-navigation-without-resolve -->
@@ -68,6 +60,7 @@
 		border-radius: 0.625rem;
 		color: var(--muted);
 		background: var(--card);
+		--symbol-groesse: 1.375rem;
 	}
 	.schloss:hover {
 		color: var(--text);
@@ -77,18 +70,5 @@
 		color: var(--ok-text);
 		border-color: var(--ok);
 		background: var(--ok-soft);
-	}
-	svg {
-		width: 1.375rem;
-		height: 1.375rem;
-		fill: none;
-		stroke: currentColor;
-		stroke-width: 2;
-		stroke-linecap: round;
-		stroke-linejoin: round;
-	}
-	.loch {
-		fill: currentColor;
-		stroke: none;
 	}
 </style>

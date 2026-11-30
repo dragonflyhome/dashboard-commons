@@ -9,6 +9,7 @@
 	 */
 	import { Select } from 'bits-ui';
 	import type { Option } from './typen.ts';
+	import Symbol from './Symbol.svelte';
 
 	interface Props {
 		optionen: readonly Option[];
@@ -61,7 +62,9 @@
 									<Select.Item value={o.wert} label={o.text} disabled={o.gesperrt ?? false}>
 										{#snippet child({ props: eintrag, selected })}
 											<div {...eintrag} class="eintrag">
-												<span class="haken" aria-hidden="true">{selected ? '✓' : ''}</span>
+												<span class="haken" aria-hidden="true"
+													>{#if selected}<Symbol name="haken" />{/if}</span
+												>
 												{o.text}
 											</div>
 										{/snippet}
@@ -146,5 +149,6 @@
 		display: inline-block;
 		width: 1em;
 		color: var(--accent-text);
+		--symbol-groesse: 1em;
 	}
 </style>

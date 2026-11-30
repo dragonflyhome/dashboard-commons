@@ -18,6 +18,7 @@
 	import { ABGLEICH_SATZ, type Abgleich } from '#lib/aktualitaet.svelte.ts';
 	import { wenigBewegung } from '#lib/bewegung.ts';
 	import { PROJEKTE_ANKER, type Glied, type Kopf } from '#lib/kopfleiste.ts';
+	import { Symbol } from '$katalog';
 
 	interface Props {
 		kopf: Kopf;
@@ -88,7 +89,9 @@
 				title="{kopf.blatt}: prüfen, ob alles aktuell ist, und nach oben"
 				onclick={() => void blatt()}
 				><span class="text">{kopf.blatt}</span><span class="zeichen" aria-hidden="true"
-					>{laeuft ? '…' : ergebnis !== null && ergebnis !== 'ohne-server' ? '✓' : ''}</span
+					>{#if laeuft}…{:else if ergebnis !== null && ergebnis !== 'ohne-server'}<Symbol
+							name="haken"
+						/>{/if}</span
 				></button
 			>
 			<span class="nur-vorlesen" id="{id}-blatt">{BLATT_BESCHREIBUNG}</span>
@@ -213,6 +216,7 @@
 		font-size: var(--text-sm);
 		font-weight: 400;
 		color: var(--ok-text);
+		--symbol-groesse: 1em;
 	}
 	/* Bis 48rem: Bei 640 px brauchen Symbol, zwei Glieder und Blatt 241 px, neben der
 	   rechten Gruppe bleiben nur rund 190 px; in einer Gruppe (drei Glieder, je mindestens

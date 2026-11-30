@@ -39,6 +39,8 @@
 		Schublade,
 		Schalter,
 		StandHinweis,
+		Symbol,
+		SYMBOL_NAMEN,
 		Tabelle,
 		Text,
 		Wahl
@@ -378,6 +380,20 @@
 						<button type="button" class="button" onclick={schliessen}>Schließen</button>
 					{/snippet}
 				</Klappfeld>
+			</Beispiel>
+
+			<Beispiel
+				id="symbol"
+				name="Symbol"
+				herkunft="eigen"
+				beschreibung="Ein Zeichen aus Linien statt eines Unicode-Zeichens, in der Textfarbe. Ohne beschriftung nur Schmuck; Größe und Strich über --symbol-groesse und --symbol-strich."
+				code={SCHNIPSEL.symbol}
+			>
+				<ul class="plain symbole">
+					{#each SYMBOL_NAMEN as n (n)}
+						<li><Symbol name={n} /> <code>{n}</code></li>
+					{/each}
+				</ul>
 			</Beispiel>
 
 			<Beispiel
@@ -1071,6 +1087,12 @@
 		display: flex;
 		align-items: center;
 		gap: 1rem;
+		margin: 0;
+	}
+	.symbole {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem 1rem;
 		margin: 0;
 	}
 	.reihe {
