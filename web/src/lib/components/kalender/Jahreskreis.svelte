@@ -277,6 +277,23 @@
 			})
 		);
 	});
+	/**
+	 * Die Wörter der Jahreszeiten: aneinanderstoßende Stücke derselben Jahreszeit (über die
+	 * Grenze zweier Festjahre) als eines, und jede Jahreszeit nur einmal, am größten Stück
+	 * (schneidet die Naht eine Jahreszeit, stünde sie sonst zweimal eng beieinander). Zu
+	 * schmale Stücke bleiben ohne Wort.
+	 */
+	const woerter = $derived.by(() => {
+		const gruppen: { wort: string; von: number; bis: number; schluessel: string }[] = [];
+		for (const z of zeiten) {
+			const l = gruppen.at(-1);
+			if (l?.wort === z.wort && Math.abs(z.von - l.bis) < 1) l.bis = z.bis;
+			else gruppen.push({ wort: z.wort, von: z.von, bis: z.bis, schluessel: z.klasse + z.ab });
+		}
+		const groesste: Record<string, number> = {};
+		for (const gr of gruppen) groesste[gr.wort] = Math.max(groesste[gr.wort] ?? 0, gr.bis - gr.von);
+		return gruppen.filter((gr) => gr.bis - gr.von > 24 && gr.bis - gr.von === groesste[gr.wort]);
+	});
 	/** Die Monate im Ausschnitt mit ihrem Bogen. */
 	const monate = $derived(
 		alle.flatMap((j, ji) =>
@@ -323,6 +340,34 @@
 </script>
 
 <div class="jahreskreis">
+	{#if regler}
+		<div class="ausschnitt">
+			<label for="{id}-ausschnitt" class="small">Ausschnitt</label>
+			<output for="{id}-ausschnitt" class="small"
+				>vom {fmtDate(fa)} bis vor den {fmtDate(fe)}</output
+			>
+			<input
+				id="{id}-ausschnitt"
+				type="range"
+				min={vonMin}
+				max={vonMax}
+				step="1"
+				value={v}
+				aria-valuetext="vom {fmtDate(fa)} bis vor den {fmtDate(fe)}"
+				oninput={(e) => {
+					versatz = Number(e.currentTarget.value);
+				}}
+			/>
+			<button
+				type="button"
+				class="button"
+				disabled={v === mitteV}
+				onclick={() => {
+					versatz = MITTE;
+				}}>Heute in die Mitte</button
+			>
+		</div>
+	{/if}
 	<div class="bild">
 		<svg viewBox="-24 -24 448 448" role="img" aria-label={beschreibung}>
 			<defs>
@@ -347,11 +392,8 @@
 			{#if vorbeiFlaeche !== null}
 				<path class="vorbei" data-vorbei d={vorbeiFlaeche} fill="url(#{id}-vorbei)" />
 			{/if}
-			{#each zeiten as z (z.klasse + z.ab + String(z.von))}
-				{#if z.bis - z.von > 24}
-					<text class="wort" {...lage((z.von + z.bis) / 2, (R.mitte + R.zeiten) / 2)}>{z.wort}</text
-					>
-				{/if}
+			{#each woerter as w (w.schluessel)}
+				<text class="wort" {...lage((w.von + w.bis) / 2, (R.mitte + R.zeiten) / 2)}>{w.wort}</text>
 			{/each}
 			{#each monate as x (String(x.ji) + '-' + String(x.m.nummer))}
 				{@const mitte = (x.w1 + x.w2) / 2}
@@ -368,7 +410,7 @@
 					>
 				{/if}
 				<path id="{id}-{x.ji}-{x.m.nummer}" class="leer" d={bogen(x.w1, x.w2, R.name, unten)} />
-				{#if x.w2 - x.w1 > 18}
+				{#if x.w2 - x.w1 > 24}
 					<text class="name"
 						><textPath href="#{id}-{x.ji}-{x.m.nummer}" startOffset="50%">{kurz(x.m.name)}</textPath
 						></text
@@ -396,31 +438,6 @@
 			<circle class="mitte" cx={M} cy={M} r={R.mitte} />
 			<text class="jahr" x={M} y={M}>{festjahrName(mitTag ?? jahr)}</text>
 		</svg>
-		{#if regler}
-			<div class="ausschnitt">
-				<label for="{id}-ausschnitt" class="small">Ausschnitt</label>
-				<input
-					id="{id}-ausschnitt"
-					type="range"
-					min={vonMin}
-					max={vonMax}
-					step="1"
-					value={v}
-					aria-valuetext="vom {fmtDate(fa)} bis vor den {fmtDate(fe)}"
-					oninput={(e) => {
-						versatz = Number(e.currentTarget.value);
-					}}
-				/>
-				<button
-					type="button"
-					class="button"
-					disabled={v === mitteV}
-					onclick={() => {
-						versatz = MITTE;
-					}}>Heute in die Mitte</button
-				>
-			</div>
-		{/if}
 		<!-- Beide Ringe folgen den Mondmonaten: innen die Jahreszeiten, außen die Monate; ein Festmonat wie „Imbolc“ gehört noch zur Jahreszeit davor. Zwischen den Wendekreisen gibt es beides nicht, also keine Legende. -->
 		{#if monate.length > 0}
 			<p class="muted small" data-legende>
@@ -572,16 +589,16 @@
 		stroke-width: 2;
 		stroke-dasharray: 5 4;
 	}
+	/* Der Regler über die ganze Breite der Karte: 364 Schritte lassen sich so gut treffen. */
 	.ausschnitt {
-		display: flex;
-		flex-wrap: wrap;
+		grid-column: 1 / -1;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
 		align-items: center;
-		gap: 0.5rem 0.75rem;
-		max-width: 26rem;
-		margin: 0.5rem auto 0;
+		gap: 0.25rem 0.75rem;
 	}
 	.ausschnitt input {
-		flex: 1 1 10rem;
+		width: 100%;
 	}
 	.zeiger {
 		stroke: var(--accent-text);

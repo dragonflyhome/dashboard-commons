@@ -19,6 +19,10 @@ Geändert
   gezeigten Ausschnitt (Zeitraum, Monate mit „laufend“ oder „vorbei“ und ihrem
   Festjahr, Sonnentage darin, Vollmonde im Bild oder außerhalb) statt des
   ganzen Festjahrs mit heute.
+- Rad „Das Jahr“: Der Regler steht über die ganze Breite über dem Rad und nennt
+  den gezeigten Zeitraum; jede Jahreszeit steht nur einmal im Rad, schmale
+  Monatsbögen tragen nur ihre Nummer, und die Unterzeile nennt keinen anderen
+  Zeitraum als der Regler.
 
 0.41.0 - 2026-11-30
 -------------------

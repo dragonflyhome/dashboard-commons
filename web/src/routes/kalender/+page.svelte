@@ -611,9 +611,9 @@
 	{#if jahr !== null}
 		<Abschnitt
 			titel="Das Jahr"
-			unterzeile="Festjahr des Jahreskreises vom {fmtDate(
-				jahr.zeitraum.anfang
-			)} bis vor den {fmtDate(jahr.zeitraum.ende)}; der Kreis zeigt ein Jahr als Ausschnitt"
+			unterzeile={nachbarn.length > 0
+				? 'Ein Jahr als Ausschnitt, oben der kürzeste Tag am Ort; den Zeitraum wählt der Regler'
+				: `Festjahr des Jahreskreises vom ${fmtDate(jahr.zeitraum.anfang)} bis vor den ${fmtDate(jahr.zeitraum.ende)}`}
 		>
 			<Jahreskreis {jahr} {nachbarn} tag={tag.datum} />
 		</Abschnitt>
