@@ -34,6 +34,13 @@ Hinzugefügt
 - Baustein Symbol mit eigenen Zeichnungen (Strich und Größe aus der Vorlage);
   Schloss, Glocke, Menü und die Haken der Auswahl nutzen ihn.
 
+Behoben
+- Mit der Kopfleiste unten (Vorlage Mondnacht) steht sie schon beim Laden
+  unten, statt von oben nachzurutschen; Ankersprung und Fokus landen nicht
+  hinter ihr.
+- Die Karten der Einstellungen zeigen den Haken der Wahl als verborgenes
+  Symbol; der Mond hinter der Seite gilt als Schmuck ohne eigenen Text.
+
 Geändert
 - Der Dichtestreifen hat einen echten Regler des Browsers statt eines
   nachgebauten; Pos1 geht jetzt auf den ältesten Tag, Ende auf heute.
