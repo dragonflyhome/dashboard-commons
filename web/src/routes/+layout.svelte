@@ -39,12 +39,11 @@
 
 	/**
 	 * Gestaltungsvorlagen: Die Vorlage wählt nur aus Lagen, die diese Hülle
-	 * anbietet (Kopfleiste oben oder unten), und schaltet Fähigkeiten ein
-	 * (Mondbild). Die Reihenfolge im Dokument bleibt immer gleich.
+	 * anbietet (Kopfleiste oben oder unten; die Regeln dazu stehen in app.css am
+	 * Attribut data-kopf-lage), und schaltet Fähigkeiten ein (Mondbild). Die Reihenfolge im Dokument bleibt immer gleich.
 	 */
 	let vorlage = $state<Vorlage>('standard');
 	const gestalt = $derived(vorlageDaten(vorlage));
-	const kopfUnten = $derived(gestalt.kopf === 'unten');
 	const mondbild = $derived((gestalt.faehigkeiten as readonly string[]).includes('mondbild'));
 
 	/**
@@ -203,7 +202,7 @@
 	/>
 {/snippet}
 
-<header class="top" class:unten={kopfUnten}>
+<header class="top">
 	<!-- Unter 1024 px: die Seitenleiste als Schublade hinter einem Knopf (44 px). -->
 	<div class="schublade">
 		<Schublade
@@ -234,7 +233,7 @@
 
 <div class="rahmen">
 	<!-- Ab 1024 px steht die Leiste fest links. -->
-	<div class="leiste-fest" class:unten={kopfUnten}>
+	<div class="leiste-fest">
 		{@render leiste()}
 	</div>
 	<!-- tabindex -1: Fokusziel (etwa nach „gelesen“, wenn nichts mehr dasteht). -->
@@ -245,7 +244,7 @@
 	</main>
 </div>
 
-<footer class="muted small" class:unten={kopfUnten}>
+<footer class="muted small">
 	<!-- Etappe S2: Farbwahl und der Satz zum Ort stehen auf der Seite Einstellungen. -->
 	<!-- Die laufende Fassung, Link auf den Änderungsverlauf. -->
 	<FassungFuss />
@@ -275,20 +274,6 @@
 		background: var(--kopf-flaeche);
 		backdrop-filter: blur(10px);
 		border-bottom: 1px solid var(--line);
-	}
-	/* Kopfleiste unten (Vorlage): nur die Anordnung wechselt (order in der
-	   Spalte, die app.css für data-kopf-lage am body setzt), die Reihenfolge im
-	   Dokument bleibt. Unter 37.5rem steht sie wie oben nicht klebend da, dann
-	   am Ende der Seite vor dem Fuß. */
-	.top.unten {
-		top: auto;
-		bottom: 0;
-		order: 1;
-		border-top: 1px solid var(--line);
-		border-bottom: 0;
-	}
-	footer.unten {
-		order: 2;
 	}
 	.schublade {
 		display: flex;
@@ -339,10 +324,6 @@
 			overflow-y: auto;
 			overscroll-behavior: contain;
 			border-right: 1px solid var(--line);
-		}
-		/* Kopfleiste unten: die Leiste klebt oben am Fenster. */
-		.leiste-fest.unten {
-			top: 0;
 		}
 		main {
 			width: 100%;

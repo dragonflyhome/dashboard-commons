@@ -20,6 +20,13 @@ import type { Farbset } from './farbset.ts';
 /** Schlüssel im localStorage, derselbe wie im Skript in app.html. */
 export const VORLAGE_SCHLUESSEL = 'dashboard-vorlage';
 
+/**
+ * Lage der Kopfleiste, gemerkt beim Wählen der Vorlage: Das Skript in app.html
+ * setzt damit data-kopf-lage vor dem ersten Bild, sonst sprang die Leiste
+ * beim Laden von oben nach unten.
+ */
+export const KOPF_LAGE_SCHLUESSEL = 'dashboard-kopf-lage';
+
 /** Ereignis am window, wenn sich Vorlage oder Vorlesen im selben Tab ändern. */
 export const GESTALTUNG_EREIGNIS = 'dashboard-gestaltung';
 
@@ -129,6 +136,8 @@ export function vorlageSetzen(v: Vorlage, doc: Document = document): void {
 	try {
 		if (v === 'standard') localStorage.removeItem(VORLAGE_SCHLUESSEL);
 		else localStorage.setItem(VORLAGE_SCHLUESSEL, v);
+		if (vorlageDaten(v).kopf === 'unten') localStorage.setItem(KOPF_LAGE_SCHLUESSEL, 'unten');
+		else localStorage.removeItem(KOPF_LAGE_SCHLUESSEL);
 	} catch {
 		// Speicher gesperrt: gilt nur bis zum Neuladen.
 	}

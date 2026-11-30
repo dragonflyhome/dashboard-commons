@@ -1034,11 +1034,33 @@ select {
 /* Hülle: Kopfleiste unten (Vorlage mit kopf: 'unten', data-kopf-lage). Nur
    die Anordnung wechselt (flex order), die Reihenfolge im Dokument bleibt;
    die Teile selbst richtet +layout.svelte aus. */
+:root[data-kopf-lage='unten'] {
+	/* Ankersprung und Fokus landen nicht hinter der Leiste (die Wurzel rollt). */
+	scroll-padding-bottom: var(--kopf-hoehe);
+}
 :root[data-kopf-lage='unten'] body {
 	display: flex;
 	flex-direction: column;
 	min-height: 100vh;
-	scroll-padding-bottom: var(--kopf-hoehe);
+}
+/* Am Attribut statt an Zustand der Hülle, damit schon das erste Bild stimmt
+   (das Skript in app.html setzt data-kopf-lage vor dem ersten Bild). Unter
+   37.5rem steht die Leiste wie oben nicht klebend da, dann am Ende vor dem Fuß. */
+:root[data-kopf-lage='unten'] .top {
+	top: auto;
+	bottom: 0;
+	order: 1;
+	border-top: 1px solid var(--line);
+	border-bottom: 0;
+}
+:root[data-kopf-lage='unten'] footer {
+	order: 2;
+}
+@media (min-width: 64rem) {
+	/* Die feste Seitenleiste klebt dann oben am Fenster. */
+	:root[data-kopf-lage='unten'] .leiste-fest {
+		top: 0;
+	}
 }
 
 /* Freundliche Bewegung, aber nur wenn erwünscht: aus bei „weniger Bewegung“
