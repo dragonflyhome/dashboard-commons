@@ -26,6 +26,7 @@ pub mod neue_form;
 pub mod oeffnen;
 pub mod passkey;
 pub mod pc;
+pub mod postfach;
 pub mod projekte;
 pub mod pruefung;
 pub mod schluessel;
@@ -77,6 +78,9 @@ pub fn routes() -> Router<AppState> {
         .route("/api/pc/verlauf", get(pc::verlauf))
         // Hotfix 3a-1: geschützt, für die Oberfläche (immer mit Starts, Meldungen, Vorgängen).
         .route("/api/pc/verlauf/voll", get(pc::verlauf))
+        // Postfach: lesen nur aus dem Arbeitsspeicher, abrufen nur per Knopf (POST, GET: 405).
+        .route("/api/postfach", get(postfach::lesen))
+        .route("/api/postfach/abruf", post(postfach::abrufen))
         .route("/api/schluessel", get(schluessel::liste))
         .route("/schluessel/{name}", post(schluessel::speichern))
         .route("/api/daten", get(daten::bericht))

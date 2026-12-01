@@ -33,6 +33,8 @@ export { default as Plan } from './Plan.svelte';
 export { default as Fristenliste } from './Fristenliste.svelte';
 // Orte auf diesem PC mit dem Knopf „Öffnen“ (Entscheidung lokal-oeffnen)
 export { default as Orte } from './Orte.svelte';
+// Postfach: Posteingang je Konto, abgerufen nur per Knopf
+export { default as Postfach } from './Postfach.svelte';
 
 // Text-Bausteine
 export { default as Abschnitt } from './Abschnitt.svelte';

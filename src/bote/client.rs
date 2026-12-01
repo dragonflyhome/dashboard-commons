@@ -608,7 +608,7 @@ mod tests {
         assert_eq!(frist(&Anfrage::Bau), FRIST_BAU);
         assert_eq!(FRIST_BAU, Duration::from_secs(7 * 60));
         assert_eq!(frist(&Anfrage::Fortschritt), FRIST_FORTSCHRITT);
-        assert_eq!(frist(&Anfrage::Postfach), Duration::from_secs(35));
+        assert_eq!(frist(&Anfrage::Postfach), FRIST_POSTFACH);
         assert!(RUHEND_HOECHSTENS < super::super::LEERLAUF);
     }
 

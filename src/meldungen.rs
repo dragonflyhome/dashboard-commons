@@ -596,6 +596,10 @@ pub fn sitzung_eintragen(state: &AppState, befund: &SitzungsBefund, bote_verbund
         Some(Protokoll::WiederDa) => info!("Sitzungsabfrage geht wieder."),
         None => {}
     }
+    // Der Inhaber ist abgemeldet: Seine Post bleibt nicht im Arbeitsspeicher.
+    if befund.windows_sagt_abgemeldet() {
+        state.postfach.verwerfen();
+    }
     befund.inhaber_angemeldet()
 }
 

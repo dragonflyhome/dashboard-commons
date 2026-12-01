@@ -315,9 +315,9 @@ pub enum Antwort {
     Geoeffnet,
     /// Stand des laufenden Baus; `None`: es läuft keiner.
     Fortschritt(Option<BauFortschritt>),
-    /// Ging nicht; ein Satz für den Inhaber.
     /// Postfach: je Konto die Zeilen oder ein fester Satz, warum dieses Konto nicht ging.
     Postfach(Vec<PostfachKonto>),
+    /// Ging nicht; ein Satz für den Inhaber.
     Fehler {
         satz: String,
     },

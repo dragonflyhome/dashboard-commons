@@ -52,6 +52,7 @@ describe('/katalog (Etappe 3a-3)', () => {
 				'Ampel',
 				'Gantt',
 				'Orte',
+				'Postfach',
 				'Verlauf',
 				'Dichtestreifen',
 				'Zeitachse',

@@ -22,6 +22,7 @@ import type {
 	Kennzahlen,
 	ListeAbgeleitet,
 	Orte,
+	PostfachAntwort,
 	PlanArbeit,
 	PlanEtappe,
 	ProjektPlan,
@@ -217,6 +218,36 @@ export function orte(): Orte {
 		ort: [
 			{ kennung: 'bauplan', titel: 'Bauplan (Word)', hinweis: 'Fassung zum Ausdrucken' },
 			{ kennung: 'fotos', titel: 'Ordner Fotos', hinweis: null }
+		]
+	};
+}
+
+/** Erfundener Posteingang (example.org); im Katalog ruft der Knopf nichts ab. */
+export function postfach(): PostfachAntwort {
+	return {
+		abgerufen: null,
+		satz: null,
+		konten: [
+			{
+				name: 'Beispiel',
+				fehler: null,
+				zeilen: [
+					{
+						von: 'jemand@example.org',
+						betreff: 'Termin am Donnerstag',
+						datum: '2026-11-30T08:15:00Z',
+						vorschau: 'Passt dir zehn Uhr?',
+						ungelesen: true
+					},
+					{
+						von: 'post@example.org',
+						betreff: 'Rechnung November',
+						datum: '2026-11-28T17:40:00Z',
+						vorschau: 'Anbei die Rechnung.',
+						ungelesen: false
+					}
+				]
+			}
 		]
 	};
 }
@@ -875,6 +906,7 @@ einheit = "GB"              # „0,2 von 1,5 GB“`,
 	fristenliste: `<!-- In Seite.svelte; die Liste rechnet der Server aus daten/fristen.toml und den Aufgaben. -->
 <Fristenliste daten={ladeDaten('fristen')} />`,
 	orte: `<Orte daten={ladeDaten('orte')} />`,
+	postfach: `<Postfach />   <!-- zeigt den letzten Abruf; abgerufen wird nur per Knopf -->`,
 	gantt: `<Gantt daten={ladeDaten<Gantt>(slug, 'gantt')} />`,
 	zeitstrahl: `<Zeitstrahl daten={ladeDaten<Zeitstrahl>(slug, 'zeitstrahl')} />`,
 	verlauf: `<Verlauf ereignisse={ereignisse} modus="projekt" ebene={3} />`,

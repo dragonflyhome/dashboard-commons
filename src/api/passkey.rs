@@ -310,6 +310,7 @@ pub async fn abmelden(State(state): State<AppState>, inhaber: Option<Extension<I
     if let Some(Extension(Inhaber::Passkey(s))) = inhaber {
         let (jti, bis, jetzt) = (s.ausweis.jti.clone(), s.ausweis.sitzung_ende(), jetzt());
         hintergrund(&state, move |sp| Ok(sp.ausweis_sperren(&jti, bis, &jetzt)?)).await?;
+        state.postfach.verwerfen();
         tracing::info!("Anmeldung mit Passkey: abgemeldet");
     }
     let mut res = StatusCode::NO_CONTENT.into_response();
@@ -824,6 +825,7 @@ pub async fn sitzungen_beenden(State(state): State<AppState>, inhaber: Option<Ex
     let inhaber = inhaber_aus(inhaber)?;
     let jetzt = jetzt();
     hintergrund(&state, move |s| Ok(s.alle_sitzungen_beenden(&jetzt)?)).await?;
+    state.postfach.verwerfen();
     tracing::info!("Alle Sitzungen mit Passkey beendet");
     let mut res = StatusCode::NO_CONTENT.into_response();
     if matches!(inhaber, Inhaber::Passkey(_)) {
@@ -835,6 +837,7 @@ pub async fn sitzungen_beenden(State(state): State<AppState>, inhaber: Option<Ex
 /// Jede Minute (aus `aufgaben::spawn_ablauf`): abgelaufene Anträge schließen,
 /// alte Challenges und Sperren entfernen.
 pub async fn ablauf_lauf(state: &AppState, jetzt: Zeit) -> Result<(), AppError> {
+    state.postfach.ablaufen(jetzt.timestamp());
     let ereignisse = hintergrund(state, move |s| Ok(s.passkey_aufraeumen(&jetzt)?)).await?;
     if !ereignisse.is_empty() {
         melden(state, &ereignisse);
