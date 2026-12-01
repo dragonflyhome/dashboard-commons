@@ -14,6 +14,18 @@ Eine Fassung heißt „x.y.z - JJJJ-MM-TT“, ganz oben steht immer Unreleased.
 Unreleased
 ----------
 
+Hinzugefügt
+- Postfach lesen (JMAP, nur lesen) als Katalog-Baustein: Auf Knopfdruck holt der
+  Bote je eingerichtetem Konto die letzten 50 Mails des Posteingangs (Absender,
+  Betreff, Datum, Vorschau, ungelesen), nur als Text. Server und Tresor-Eintrag
+  liest der Bote selbst aus data/postfach.toml der Inhaltsquelle; das Passwort
+  verlässt ihn nie. Kein Abruf ohne Klick, nichts auf der Platte, der Stand
+  verfällt beim Abmelden.
+
+Geändert
+- Zielbild: Die Entscheidungen liegen im Inhaltsbereich; die Verweise darauf
+  nennen jetzt die Seite „Entscheidungen“.
+
 0.42.0 - 2026-11-30
 -------------------
 
