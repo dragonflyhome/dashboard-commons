@@ -13,6 +13,7 @@
 //! Benutzer oder Text des Servers. Das Protokoll nennt nur Konto, Anzahl und Dauer.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
@@ -71,7 +72,12 @@ pub const KEIN_KONTO: &str = "Der Zugang hat kein Konto mit Postfach.";
 pub const KEIN_POSTEINGANG: &str = "Der Server nennt keinen Posteingang.";
 pub const SCHLUESSEL_FEHLT: &str = "Das Passwort fehlt im Tresor; bitte auf der Seite Schlüssel eintragen.";
 pub const ZUGANG_ABGELEHNT: &str = "Der Server hat den Zugang abgelehnt.";
-pub const WEITERLEITUNG: &str = "Der Server wollte weiterleiten; abgelehnt.";
+pub const WEITERLEITUNG: &str = "Der Server wollte weiterleiten; abgelehnt. Bitte in data/postfach.toml die endgültige Sitzungsadresse eintragen (etwa die, auf die /.well-known/jmap weiterleitet).";
+pub const SCHLUESSEL_FREMD: &str = "Der Tresor-Eintrag eines Kontos muss mit „postfach-“ beginnen.";
+pub const LAEUFT: &str = "Das Postfach wird schon gelesen; bitte warten, bis dieser Abruf fertig ist.";
+/// Nur diese Tresor-Einträge darf `data/postfach.toml` nennen: Wer die Datei
+/// schreibt, soll nicht jeden anderen Eintrag an einen Server lenken können.
+pub const SCHLUESSEL_VORSILBE: &str = "postfach-";
 pub const SERVER_FEHLER: &str = "Der Server hat mit einem Fehler geantwortet.";
 pub const UNLESBAR: &str = "Die Antwort des Servers war nicht lesbar.";
 pub const ZU_GROSS: &str = "Die Antwort des Servers war zu groß.";
@@ -92,11 +98,15 @@ struct Datei {
 struct Konto {
     /// Anzeigename im Baustein.
     name: String,
-    /// JMAP-Sitzung (RFC 8620, 2), etwa `https://example.org/.well-known/jmap`.
+    /// Die endgültige JMAP-Sitzungsadresse (RFC 8620, 2), etwa
+    /// `https://example.org/jmap/session`. Der Bote folgt keiner Weiterleitung;
+    /// `/.well-known/jmap` leitet bei vielen Anbietern nur weiter, dann gehört
+    /// das Ziel dieser Weiterleitung hierher.
     session_url: String,
     /// Benutzername für Basic Auth.
     benutzer: String,
-    /// Name des Tresor-Eintrags (Ziel `ranke/<schluessel>`), Passwort für Apps.
+    /// Name des Tresor-Eintrags (Ziel `ranke/<schluessel>`), Passwort für Apps;
+    /// beginnt mit [`SCHLUESSEL_VORSILBE`].
     schluessel: String,
 }
 
@@ -169,18 +179,26 @@ pub struct Sitzung {
 }
 
 /// Prüft die Sitzung: Mail angeboten, `apiUrl` auf demselben Host und Port, Konten mit Mail.
+/// Das Hauptkonto für Mail (`primaryAccounts`) kommt zuerst, damit es bei mehr
+/// als `JMAP_KONTEN_HOECHSTENS` Konten nicht wegfällt.
 pub fn sitzung_pruefen(sitzung: &Value, basis: &Ziel) -> Result<Sitzung, &'static str> {
     if sitzung.get("capabilities").and_then(|c| c.get(MAIL)).is_none() {
         return Err(KEIN_MAIL);
     }
     let api = url_pruefen(sitzung.get("apiUrl").and_then(Value::as_str).ok_or(UNLESBAR)?, Some(basis))?;
-    let konten: Vec<String> = sitzung
+    let mit_mail: Vec<&String> = sitzung
         .get("accounts")
         .and_then(Value::as_object)
         .ok_or(UNLESBAR)?
         .iter()
         .filter(|(_, k)| k.get("accountCapabilities").and_then(|c| c.get(MAIL)).is_some())
-        .map(|(id, _)| id.clone())
+        .map(|(id, _)| id)
+        .collect();
+    let haupt = sitzung.get("primaryAccounts").and_then(|p| p.get(MAIL)).and_then(Value::as_str).filter(|h| mit_mail.iter().any(|id| id.as_str() == *h));
+    let konten: Vec<String> = haupt
+        .into_iter()
+        .chain(mit_mail.iter().map(|id| id.as_str()).filter(|id| Some(*id) != haupt))
+        .map(str::to_string)
         .take(JMAP_KONTEN_HOECHSTENS)
         .collect();
     if konten.is_empty() {
@@ -320,7 +338,10 @@ fn konto_abrufen(
     netz: &dyn Transport,
     ende: Instant,
 ) -> Result<Vec<PostfachZeile>, &'static str> {
-    // Erst die Adresse prüfen, dann das Passwort lesen (M3).
+    // Erst Eintrag und Adresse prüfen, dann das Passwort lesen (M3).
+    if !k.schluessel.starts_with(SCHLUESSEL_VORSILBE) {
+        return Err(SCHLUESSEL_FREMD);
+    }
     let sitzung_ziel = url_pruefen(&k.session_url, None)?;
     let geheimnis = tresor(&schluessel::target_for(&k.schluessel)).filter(|g| !g.is_empty()).ok_or(SCHLUESSEL_FEHLT)?;
     let zugang = basic(&k.benutzer, &geheimnis);
@@ -414,14 +435,39 @@ fn zeile(mail: &Value) -> PostfachZeile {
     }
 }
 
-/// Leerraum zu einem Leerzeichen, ohne Steuerzeichen, höchstens `hoechstens` Zeichen.
+/// Richtungs- und Nullbreite-Zeichen: U+202E etwa zeigt eine Absenderadresse
+/// verdreht, und am Absender beurteilt der Inhaber die Mail.
+fn unsichtbar(c: char) -> bool {
+    matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
+}
+
+/// Leerraum zu einem Leerzeichen, ohne Steuer-, Richtungs- und Nullbreite-Zeichen,
+/// höchstens `hoechstens` Zeichen.
 pub fn kuerzen(text: &str, hoechstens: usize) -> String {
     let mut aus = String::new();
     for (i, wort) in text.split_whitespace().enumerate() {
         if i > 0 {
             aus.push(' ');
         }
-        aus.extend(wort.chars().filter(|c| !c.is_control()));
+        aus.extend(wort.chars().filter(|c| !c.is_control() && !unsichtbar(*c)));
     }
     aus.chars().take(hoechstens).collect()
+}
+
+/// Läuft gerade ein Abruf? Der blockierende Abruf läuft nach der Frist des
+/// Boten weiter; ein zweiter Klick soll dann keinen zweiten starten.
+pub static LAEUFT_MERKER: AtomicBool = AtomicBool::new(false);
+
+/// Hält den Merker, bis der Abruf endet (auch bei einer Panik).
+pub struct Belegt(&'static AtomicBool);
+
+impl Drop for Belegt {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+/// Setzt den Merker, wenn er frei ist; sonst `None`.
+pub fn belegen(merker: &'static AtomicBool) -> Option<Belegt> {
+    merker.compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed).ok().map(|_| Belegt(merker))
 }

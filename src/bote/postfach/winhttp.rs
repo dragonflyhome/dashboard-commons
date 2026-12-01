@@ -50,15 +50,19 @@ fn pruefen(ok: windows_sys::core::BOOL) -> Result<(), &'static str> {
     if ok == 0 { Err(letzter_fehler()) } else { Ok(()) }
 }
 
-/// Setzt die Zeitlimits auf den Rest bis `ende`; ist nichts mehr übrig, ein Fehler.
+/// Setzt die Zeitlimits aus dem Rest bis `ende`; ist nichts mehr übrig, ein Fehler.
+/// Namensauflösung, Verbinden und Senden laufen alle in einem `WinHttpSendRequest`
+/// und teilen sich den Rest (ein Viertel, ein Viertel, die Hälfte), damit dieser
+/// Aufruf zusammen nicht länger dauert. Das Empfangen bekommt den ganzen Rest; vor
+/// jedem Empfangsaufruf wird neu gesetzt.
 fn zeit_setzen(h: &Griff, ende: Instant) -> Result<(), &'static str> {
     let rest = ende.saturating_duration_since(Instant::now());
     if rest.is_zero() {
         return Err(ZEIT);
     }
-    let ms = i32::try_from(rest.as_millis()).unwrap_or(i32::MAX).max(1);
+    let ms = i32::try_from(rest.as_millis()).unwrap_or(i32::MAX).max(4);
     // SAFETY: gültiger Griff.
-    pruefen(unsafe { WinHttpSetTimeouts(h.0, ms, ms, ms, ms) })
+    pruefen(unsafe { WinHttpSetTimeouts(h.0, ms / 4, ms / 4, ms / 2, ms) })
 }
 
 fn option_u32(h: &Griff, option: u32, wert: u32) -> Result<(), &'static str> {

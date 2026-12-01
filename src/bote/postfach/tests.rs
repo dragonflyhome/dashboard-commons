@@ -160,6 +160,21 @@ fn sitzung_regeln() {
     assert_eq!(sitzung_pruefen(&sitzung("https://example.org:444/api"), &basis), Err(API_FREMD));
 }
 
+/// H7: Das Hauptkonto für Mail zuerst, dann die übrigen bis zur Grenze.
+#[test]
+fn hauptkonto_zuerst() {
+    let basis = url_pruefen("https://example.org/.well-known/jmap", None).unwrap();
+    let mut s = sitzung("https://example.org/api");
+    for id in ["B1", "B2", "B3", "Z9"] {
+        s["accounts"][id] = json!({"accountCapabilities": {MAIL: {}}});
+    }
+    s["primaryAccounts"] = json!({MAIL: "Z9"});
+    assert_eq!(sitzung_pruefen(&s, &basis).unwrap().konten, ["Z9", "A1", "B1"]);
+    // Ein Hauptkonto ohne Mail zählt nicht.
+    s["primaryAccounts"] = json!({MAIL: "A2"});
+    assert_eq!(sitzung_pruefen(&s, &basis).unwrap().konten, ["A1", "B1", "B2"]);
+}
+
 /// M4: Positivliste, using fest, properties ohne Körper.
 #[test]
 fn nur_methoden_der_positivliste() {
@@ -230,6 +245,11 @@ fn adressen_abgelehnt() {
         assert_eq!(k[0].fehler.as_deref(), Some(ADRESSE_UNGUELTIG), "{url}");
         assert_eq!(gelesen.get(), 0, "Tresor vor der Prüfung gelesen: {url}");
     }
+    // H2: Ein Eintrag ohne die Vorsilbe wird nie gelesen.
+    let d = datei("vorsilbe", &konto("Eins", "https://example.org/jmap").replace("postfach-test", "mail-test"));
+    let netz = Falsch::neu(|_| panic!("kein Aufruf"));
+    let k = konten(abrufen(Some(&d), &|_| panic!("Tresor gelesen"), &netz));
+    assert_eq!(k[0].fehler.as_deref(), Some(SCHLUESSEL_FREMD));
     for api in ["https://example.com/api", "https://example.org:8443/api"] {
         let d = datei("fremd", &konto("Eins", "https://example.org/.well-known/jmap"));
         let netz = Falsch::neu(move |_| ok(sitzung(api)));
@@ -291,6 +311,19 @@ fn felder_gekuerzt() {
     assert!(z.ungelesen, "ohne keywords: ungelesen");
     assert_eq!(kuerzen("  a\u{0}b \n\t c\u{1b} ", 10), "ab c");
     assert_eq!(zeile(&json!({})).von, "");
+    // H1: Richtungs- und Nullbreite-Zeichen fallen weg.
+    let z = zeile(&json!({"from": [{"name": "Bank\u{202E}gro.elpmaxe\u{200B}\u{2066}\u{FEFF}", "email": "jemand@example.org"}]}));
+    assert_eq!(z.von, "Bankgro.elpmaxe <jemand@example.org>");
+}
+
+/// H3: Solange der Merker steht, bekommt ein zweiter Abruf keinen; nach dem Ende wieder frei.
+#[test]
+fn ein_abruf_zur_zeit() {
+    static MERKER: AtomicBool = AtomicBool::new(false);
+    let erster = belegen(&MERKER).expect("frei");
+    assert!(belegen(&MERKER).is_none());
+    drop(erster);
+    assert!(belegen(&MERKER).is_some());
 }
 
 /// M5: Die volle Antwort (alle Konten, je 50 Zeilen in voller Länge, 4 Bytes je Zeichen) passt in die Pipe.
@@ -298,7 +331,7 @@ fn felder_gekuerzt() {
 fn antwort_passt_in_die_pipe() {
     let voll = "😀".repeat(1000);
     let z = zeile(&json!({"from": [{"name": voll, "email": voll}], "subject": voll, "preview": voll, "receivedAt": voll}));
-    let k = PostfachKonto { name: kuerzen(&voll, NAME_ZEICHEN), zeilen: vec![z; ZEILEN], fehler: Some(ADRESSE_UNGUELTIG.into()) };
+    let k = PostfachKonto { name: kuerzen(&voll, NAME_ZEICHEN), zeilen: vec![z; ZEILEN], fehler: Some(WEITERLEITUNG.into()) };
     let zeile = serde_json::to_string(&Antwort::Postfach(vec![k; KONTEN_HOECHSTENS])).unwrap();
     assert!(zeile.len() < MAX_ZEILE, "{} Bytes", zeile.len());
 }
@@ -310,11 +343,23 @@ fn winhttp_nur_mit_tls() {
     use std::io::{Read, Write};
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = l.local_addr().unwrap().port();
+    // Nicht blockierend mit Frist: Scheitert WinHTTP vor dem Verbinden, endet der Faden trotzdem (H4).
+    l.set_nonblocking(true).unwrap();
     let t = std::thread::spawn(move || {
-        if let Ok((mut s, _)) = l.accept() {
-            let mut b = [0u8; 1024];
-            let _ = s.read(&mut b);
-            let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}");
+        let ende = std::time::Instant::now() + Duration::from_secs(10);
+        while std::time::Instant::now() < ende {
+            match l.accept() {
+                Ok((mut s, _)) => {
+                    let _ = s.set_nonblocking(false);
+                    let _ = s.set_read_timeout(Some(Duration::from_secs(5)));
+                    let mut b = [0u8; 1024];
+                    let _ = s.read(&mut b);
+                    let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}");
+                    return;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(20)),
+                Err(_) => return,
+            }
         }
     });
     let ziel = url_pruefen(&format!("https://127.0.0.1:{port}/"), None).unwrap();
