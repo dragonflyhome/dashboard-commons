@@ -22,6 +22,11 @@ Hinzugefügt
   verlässt ihn nie. Kein Abruf ohne Klick, nichts auf der Platte, der Stand
   verfällt beim Abmelden.
 
+Behoben
+- Ein Beispiel der Tests hatte einen geplanten Eintrag im November 2026; seit
+  Dezember galt er als vorbei, und die Prüfung der Beispiele schlug an. Er
+  liegt jetzt in der Zukunft wie die anderen.
+
 Geändert
 - Zielbild: Die Entscheidungen liegen im Inhaltsbereich; die Verweise darauf
   nennen jetzt die Seite „Entscheidungen“.
