@@ -412,9 +412,16 @@ async fn ausfuehren_ohne_frist(anfrage: Anfrage, k: &Kontext, client_sid: Option
         // Zweig C: nur Zahlen, über eine zweite Verbindung neben dem Bau.
         Anfrage::Fortschritt => Antwort::Fortschritt(super::bau::FORTSCHRITT.jetzt()),
         // Nur auf Knopfdruck (der Dienst fragt nie von sich aus); WinHTTP blockiert.
+        // Der Merker bleibt im blockierenden Teil, bis dieser endet, auch nach der Frist.
         Anfrage::Postfach => {
+            let Some(belegt) = super::postfach::belegen(&super::postfach::LAEUFT_MERKER) else {
+                return Antwort::fehler(super::postfach::LAEUFT);
+            };
             let datei = k.postfach.clone();
-            let abruf = move || super::postfach::abrufen(datei.as_deref(), &schluessel::cred_geheimnis, &*super::postfach::standard_transport());
+            let abruf = move || {
+                let _belegt = belegt;
+                super::postfach::abrufen(datei.as_deref(), &schluessel::cred_geheimnis, &*super::postfach::standard_transport())
+            };
             match tokio::task::spawn_blocking(abruf).await {
                 Ok(a) => a,
                 Err(_) => Antwort::fehler("Das Postfach wurde nicht gelesen (abgebrochen)."),
