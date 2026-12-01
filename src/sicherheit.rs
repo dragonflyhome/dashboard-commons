@@ -78,7 +78,7 @@ pub const BELEG_WEG: &str = "/api/passkey/code/beleg";
 
 /// Pfade, die absichtlich lange offen bleiben: kein Zeitlimit.
 pub fn ohne_zeitlimit(pfad: &str) -> bool {
-    // Der Postfach-Abruf endet spätestens mit der Frist des Boten (`FRIST_POSTFACH`, 30 s).
+    // Der Postfach-Abruf endet spätestens mit der Frist des Boten (`FRIST_POSTFACH`, 35 s).
     pfad == "/api/events" || pfad == FREIER_KANAL || pfad == "/api/vorgaenge/warten" || pfad == "/api/postfach/abruf"
 }
 

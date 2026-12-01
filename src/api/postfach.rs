@@ -12,19 +12,19 @@
 //! der Chats. Nichts geht auf die Platte, in die Glocke, den Verlauf, die Suche,
 //! den Export oder die Sicherung; ins Protokoll kommen nur Anzahlen und Dauer
 //! oder die Art des Fehlers, nie Absender, Betreff oder Kontoname. Der Stand
-//! verfällt beim Abmelden, beim Beenden aller Sitzungen, am Ende der
+//! verfällt beim Abmelden, beim Beenden aller Sitzungen, bei jeder Entscheidung
+//! über einen Passkey (Widerruf), auch wenn ein Abruf gerade läuft, am Ende der
 //! Passkey-Sitzung, die ihn abgerufen hat, und wenn Windows den Inhaber
 //! abgemeldet sieht (`verwerfen`, `ablaufen`).
 
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use axum::extract::State;
 use axum::{Extension, Json};
 use tracing::{info, warn};
 
 use crate::anmeldung::Inhaber;
-use crate::api::schluessel::SATZ_OHNE_BOTEN;
 use crate::app::AppState;
 use crate::vertrag::api::PostfachAntwort;
 use crate::vertrag::bote::{Anfrage, Antwort};
@@ -35,12 +35,16 @@ pub const SATZ_NOCH_NICHTS: &str = "Noch nicht abgerufen. Der Knopf „Postfach 
 pub const SATZ_LAEUFT: &str = "Ein Abruf läuft schon; bitte warten, bis er fertig ist.";
 /// Der Bote antwortet mit etwas anderem als dem Postfach.
 pub const SATZ_UNERWARTET: &str = "Der Bote hat unerwartet geantwortet; nichts abgerufen.";
+/// Ohne Boten (der Satz der Schlüssel spricht vom Speichern).
+pub const SATZ_OHNE_BOTEN: &str = "Der Bote läuft gerade nicht; ohne ihn lässt sich das Postfach nicht abrufen.";
 
 /// Der letzte Abruf und ob gerade einer läuft. Nur im Arbeitsspeicher.
 #[derive(Debug, Default)]
 pub struct PostfachStand {
     letzter: Mutex<Option<Abruf>>,
     laeuft: AtomicBool,
+    /// Zählt jedes Verwerfen, damit ein Abruf, der davor begann, danach nichts mehr ablegt.
+    generation: AtomicU64,
 }
 
 #[derive(Debug)]
@@ -59,7 +63,16 @@ impl PostfachStand {
 
     /// Abmelden, alle Sitzungen beendet, Inhaber bei Windows abgemeldet.
     pub fn verwerfen(&self) {
-        *self.sperre() = None;
+        let mut l = self.sperre();
+        // Unter der Sperre erhöht: `ablegen` vergleicht unter derselben Sperre.
+        self.generation.fetch_add(1, Ordering::AcqRel);
+        *l = None;
+    }
+
+    // Nur der Widerrufs-Test in passkey.rs liest ihn, und der läuft nur unter Windows.
+    #[cfg(all(test, windows))]
+    pub(crate) fn generation(&self) -> u64 {
+        self.generation.load(Ordering::Acquire)
     }
 
     /// Verwirft den Stand, wenn die Passkey-Sitzung, die ihn abgerufen hat, vorbei ist.
@@ -78,16 +91,33 @@ impl PostfachStand {
 
     /// Belegt den einzigen Platz für einen Abruf; `None`, wenn schon einer läuft.
     fn beginnen(&self) -> Option<Laeuft<'_>> {
-        self.laeuft.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).ok().map(|_| Laeuft(&self.laeuft))
+        self.laeuft
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .ok()
+            .map(|_| Laeuft { platz: &self.laeuft, generation: self.generation.load(Ordering::Acquire) })
+    }
+
+    /// Legt den Abruf nur ab, wenn seit `beginnen` niemand verworfen hat
+    /// (Abmelden während der bis zu 35 s Wartezeit); sonst `false`.
+    fn ablegen(&self, platz: &Laeuft<'_>, abruf: Abruf) -> bool {
+        let mut l = self.sperre();
+        if self.generation.load(Ordering::Acquire) != platz.generation {
+            return false;
+        }
+        *l = Some(abruf);
+        true
     }
 }
 
 /// Gibt den Platz wieder frei, auch wenn der Abruf abbricht (Zeitlimit, Verbindung weg).
-struct Laeuft<'a>(&'a AtomicBool);
+struct Laeuft<'a> {
+    platz: &'a AtomicBool,
+    generation: u64,
+}
 
 impl Drop for Laeuft<'_> {
     fn drop(&mut self) {
-        self.0.store(false, Ordering::Release);
+        self.platz.store(false, Ordering::Release);
     }
 }
 
@@ -111,7 +141,7 @@ pub async fn lesen(State(state): State<AppState>) -> Json<PostfachAntwort> {
 /// bleibt der frühere Stand stehen, und der Satz sagt, warum nichts Neues kam.
 pub async fn abrufen(State(state): State<AppState>, inhaber: Option<Extension<Inhaber>>) -> Json<PostfachAntwort> {
     let jetzt = chrono::Utc::now().timestamp();
-    let Some(_platz) = state.postfach.beginnen() else {
+    let Some(platz) = state.postfach.beginnen() else {
         return Json(mit_satz(state.postfach.lesen(jetzt), SATZ_LAEUFT));
     };
     let Some(bote) = &state.bote else {
@@ -124,7 +154,10 @@ pub async fn abrufen(State(state): State<AppState>, inhaber: Option<Extension<In
             let zeilen: usize = konten.iter().map(|k| k.zeilen.len()).sum();
             info!("Postfach: {} Konten, {zeilen} Zeilen, {} ms", konten.len(), start.elapsed().as_millis());
             let antwort = PostfachAntwort { abgerufen: Some(chrono::Local::now()), konten, satz: None };
-            *state.postfach.sperre() = Some(Abruf { antwort: antwort.clone(), ende: sitzung_ende(inhaber) });
+            if !state.postfach.ablegen(&platz, Abruf { antwort: antwort.clone(), ende: sitzung_ende(inhaber) }) {
+                info!("Postfach: während des Abrufs verworfen, nichts abgelegt");
+                return Json(leer(SATZ_NOCH_NICHTS));
+            }
             return Json(antwort);
         }
         // Die Sätze des Boten sind fest (ohne Adresse, Zugang oder Antwort des Servers).
@@ -238,5 +271,18 @@ mod tests {
         assert!(s.beginnen().is_none(), "läuft schon");
         drop(erster);
         assert!(s.beginnen().is_some(), "nach dem Ende wieder frei");
+    }
+
+    /// A1: Ein Abmelden während des Abrufs gewinnt; die späte Antwort wird nicht abgelegt.
+    #[test]
+    fn verwerfen_waehrend_des_abrufs_legt_nichts_ab() {
+        let s = PostfachStand::default();
+        let platz = s.beginnen().expect("frei");
+        s.verwerfen();
+        assert!(!s.ablegen(&platz, abruf(None)));
+        assert_eq!(s.lesen(0).satz.as_deref(), Some(SATZ_NOCH_NICHTS));
+        drop(platz);
+        let platz = s.beginnen().expect("frei");
+        assert!(s.ablegen(&platz, abruf(None)), "ohne Verwerfen wird abgelegt");
     }
 }

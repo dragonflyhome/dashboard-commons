@@ -792,6 +792,9 @@ async fn entscheiden(state: &AppState, inhaber: Option<Extension<Inhaber>>, id: 
     let wer = freigeber(&inhaber_aus(inhaber)?);
     let jetzt = jetzt();
     let (p, ereignisse) = hintergrund(state, move |s| s.passkey_entscheiden(&id, &was, &wer, &jetzt)).await?;
+    // Ein Widerruf beendet eine Sitzung, deren Post sonst bis zu ihrem Ende bliebe;
+    // bei jeder Entscheidung verwerfen ist einfacher und kostet nur einen neuen Klick.
+    state.postfach.verwerfen();
     melden(state, &ereignisse);
     tracing::info!("Passkey entschieden: {:?}", p.status);
     Ok(Json(PasskeyZeile::from(&p)))
@@ -1219,12 +1222,14 @@ pub(crate) mod tests {
         let res = anders.clone().oneshot(get("/api/events", Some(&ausweis))).await.unwrap();
         assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
 
-        // Widerruf: ebenso.
+        // Widerruf: ebenso, und der Postfach-Stand wird verworfen (A2).
         let (_, ausweis) = anmelden(&anders, &mut a, HERKUNFT).await;
         let ausweis = ausweis.unwrap();
         let body = kanal_auf(&anders, &ausweis).await;
+        let generation = state.postfach.generation();
         let (s, _, _) = schicke(&haupt, post(&format!("/api/schluessel/passkeys/{id}/widerrufen"), serde_json::json!({}), None)).await;
         assert_eq!(s, StatusCode::OK);
+        assert!(state.postfach.generation() > generation, "Widerruf verwirft das Postfach");
         let rest = kanal_rest(body).await;
         assert!(rest.trim_end().ends_with("event: anmeldung\ndata: {\"stand\":\"nicht_angemeldet\"}"), "{rest}");
         let res = anders.clone().oneshot(get("/api/events", Some(&ausweis))).await.unwrap();
