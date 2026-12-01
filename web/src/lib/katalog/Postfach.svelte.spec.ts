@@ -1,13 +1,25 @@
 /**
  * Postfach: Beim Anlegen nur `GET /api/postfach` (der Stand im
  * Arbeitsspeicher), abgerufen wird nur über den Knopf. Zeilen als Text,
- * ungelesene mit dem Wort „neu“. Alle Mails erfunden.
+ * ungelesene mit dem Wort „neu“. Fehler als Alarm, nach dem Abmelden leer.
+ * Alle Mails erfunden.
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import type { PostfachAntwort } from '$vertrag';
-import { Postfach } from './index.ts';
 import quelle from './Postfach.svelte?raw';
+
+// Der freie Kanal als Platzhalter: die Hörer von `onAbgemeldet` stehen in `abgemeldet`.
+const { abgemeldet } = vi.hoisted(() => ({ abgemeldet: new Set<() => void>() }));
+vi.mock('#lib/freikanal.svelte.ts', () => ({
+	freierKanal: {
+		onAbgemeldet: (l: () => void) => {
+			abgemeldet.add(l);
+			return () => abgemeldet.delete(l);
+		}
+	}
+}));
+const { default: Postfach } = await import('./Postfach.svelte');
 
 const STAND: PostfachAntwort = {
 	abgerufen: '2026-11-30T09:00:00+01:00',
@@ -98,5 +110,65 @@ describe('Postfach', () => {
 		render(Postfach, { stand: STAND, fetchFn });
 		expect(screen.getByText('post@example.org')).toBeInTheDocument();
 		expect(fetchFn).not.toHaveBeenCalled();
+	});
+
+	it('POST mit 502: der Satz als Alarm', async () => {
+		const fetchFn = vi.fn<typeof fetch>((_url, init) =>
+			Promise.resolve(
+				init?.method === 'POST'
+					? new Response('', { status: 502 })
+					: new Response(JSON.stringify(LEER), { status: 200 })
+			)
+		);
+		render(Postfach, { fetchFn });
+		await fireEvent.click(screen.getByRole('button', { name: 'Postfach jetzt abrufen' }));
+		await waitFor(() => {
+			expect(screen.getByRole('alert')).toHaveTextContent('nicht erreichbar');
+		});
+		expect(screen.getByRole('alert')).toHaveClass('block-error');
+	});
+
+	it('ein Konto mit Fehler: der Satz als Alarm', () => {
+		const stand: PostfachAntwort = {
+			...STAND,
+			konten: [{ name: 'Beispiel', fehler: 'Anmeldung abgelehnt.', zeilen: [] }]
+		};
+		render(Postfach, { stand, fetchFn: netz() });
+		expect(screen.getByRole('alert')).toHaveTextContent('Anmeldung abgelehnt.');
+	});
+
+	it('während des Abrufs aria-busy, der Knopf bleibt fokussierbar', async () => {
+		let fertig: (r: Response) => void = () => undefined;
+		const fetchFn = vi.fn<typeof fetch>((_url, init) =>
+			init?.method === 'POST'
+				? new Promise<Response>((r) => {
+						fertig = r;
+					})
+				: Promise.resolve(new Response(JSON.stringify(LEER), { status: 200 }))
+		);
+		render(Postfach, { fetchFn });
+		const knopf = screen.getByRole('button', { name: 'Postfach jetzt abrufen' });
+		await fireEvent.click(knopf);
+		await waitFor(() => {
+			expect(knopf).toHaveAttribute('aria-busy', 'true');
+		});
+		expect(knopf).not.toBeDisabled();
+		fertig(new Response(JSON.stringify(STAND), { status: 200 }));
+		await waitFor(() => {
+			expect(knopf).toHaveAttribute('aria-busy', 'false');
+		});
+	});
+
+	it('nach dem Abmelden sind die Zeilen weg', async () => {
+		const fetchFn = netz();
+		render(Postfach, { fetchFn });
+		await fireEvent.click(screen.getByRole('button', { name: 'Postfach jetzt abrufen' }));
+		await waitFor(() => {
+			expect(screen.getByText('jemand@example.org')).toBeInTheDocument();
+		});
+		for (const l of abgemeldet) l();
+		await waitFor(() => {
+			expect(screen.queryByText('jemand@example.org')).toBeNull();
+		});
 	});
 });
