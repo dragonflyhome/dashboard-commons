@@ -90,6 +90,7 @@ impl PostfachStand {
     }
 
     /// Belegt den einzigen Platz für einen Abruf; `None`, wenn schon einer läuft.
+    /// shortcut: Ein Abmelden zwischen der Anmeldeprüfung des Wegs und diesem Aufruf bleibt unbemerkt (Fenster von Mikrosekunden), aufrüsten mit der Generation schon in der Anmeldeprüfung, falls es je zählt
     fn beginnen(&self) -> Option<Laeuft<'_>> {
         self.laeuft
             .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)

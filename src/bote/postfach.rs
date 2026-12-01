@@ -438,7 +438,10 @@ fn zeile(mail: &Value) -> PostfachZeile {
 /// Richtungs- und Nullbreite-Zeichen: U+202E etwa zeigt eine Absenderadresse
 /// verdreht, und am Absender beurteilt der Inhaber die Mail.
 fn unsichtbar(c: char) -> bool {
-    matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
+    matches!(
+        c,
+        '\u{061C}' | '\u{180E}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{FEFF}'
+    )
 }
 
 /// Leerraum zu einem Leerzeichen, ohne Steuer-, Richtungs- und Nullbreite-Zeichen,

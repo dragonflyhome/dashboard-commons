@@ -142,6 +142,16 @@ export function vorlageAnwenden(v: Vorlage, doc: Document = document): void {
 	else wurzel.removeAttribute('data-kopf-lage');
 	if (istRuhig(v)) wurzel.setAttribute('data-ruhig', 'ja');
 	else wurzel.removeAttribute('data-ruhig');
+	// Die Merker fürs erste Bild (Skript in app.html) bei jedem Anwenden nachziehen, auch beim
+	// Start: Wer eine Vorlage vor diesen Merkern gewählt hat, hat sie sonst nie.
+	try {
+		if (vorlageDaten(v).kopf === 'unten') localStorage.setItem(KOPF_LAGE_SCHLUESSEL, 'unten');
+		else localStorage.removeItem(KOPF_LAGE_SCHLUESSEL);
+		if (istRuhig(v)) localStorage.setItem(RUHIG_SCHLUESSEL, 'ja');
+		else localStorage.removeItem(RUHIG_SCHLUESSEL);
+	} catch {
+		// Speicher gesperrt: gilt nur bis zum Neuladen.
+	}
 	doc.defaultView?.dispatchEvent(new CustomEvent(GESTALTUNG_EREIGNIS, { detail: v }));
 }
 
@@ -150,10 +160,6 @@ export function vorlageSetzen(v: Vorlage, doc: Document = document): void {
 	try {
 		if (v === 'standard') localStorage.removeItem(VORLAGE_SCHLUESSEL);
 		else localStorage.setItem(VORLAGE_SCHLUESSEL, v);
-		if (vorlageDaten(v).kopf === 'unten') localStorage.setItem(KOPF_LAGE_SCHLUESSEL, 'unten');
-		else localStorage.removeItem(KOPF_LAGE_SCHLUESSEL);
-		if (istRuhig(v)) localStorage.setItem(RUHIG_SCHLUESSEL, 'ja');
-		else localStorage.removeItem(RUHIG_SCHLUESSEL);
 	} catch {
 		// Speicher gesperrt: gilt nur bis zum Neuladen.
 	}
