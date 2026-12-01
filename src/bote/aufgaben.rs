@@ -405,6 +405,8 @@ async fn ausfuehren_ohne_frist(anfrage: Anfrage, k: &Kontext, client_sid: Option
         }
         // Zweig C: nur Zahlen, über eine zweite Verbindung neben dem Bau.
         Anfrage::Fortschritt => Antwort::Fortschritt(super::bau::FORTSCHRITT.jetzt()),
+        // Platzhalter, bis das Postfach im Boten gebaut ist.
+        Anfrage::Postfach => Antwort::fehler("Dieser Bote kann das Postfach noch nicht lesen."),
         Anfrage::Oeffnen { pfad } => {
             let k = k.clone();
             match tokio::task::spawn_blocking(move || super::oeffnen::oeffnen(&pfad, &k, client_sid.as_deref())).await {

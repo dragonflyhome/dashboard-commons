@@ -132,6 +132,7 @@ fn alle_dateien(cfg: &Config) -> Result<BTreeMap<String, String>, Vec<String>> {
         PcBenutzer,
         Verlauf,
         KeyList,
+        PostfachAntwort,
         // Datenspeicher
         DatenBericht,
         PcVerlaufAntwort,

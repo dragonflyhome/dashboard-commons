@@ -97,6 +97,32 @@ pub enum Anfrage {
     /// zweite Verbindung neben `Bau`. Ein älterer Bote kennt die Anfrage nicht
     /// und antwortet mit `Fehler`; für den Dienst heißt das „kein Fortschritt“.
     Fortschritt,
+    /// Postfach lesen (JMAP, RFC 8620/8621, nur lesen). Ohne Felder: Welche Server und
+    /// welche Tresor-Einträge gelten, liest der Bote selbst aus data/postfach.toml der
+    /// Inhaltsquelle. Der Dienst gibt bewusst keine Adresse vor, sonst könnte ein
+    /// übernommener Dienst das Passwort an einen fremden Host lenken. Ein älterer Bote
+    /// antwortet mit `Fehler`.
+    Postfach,
+}
+
+/// Postfach: eine Mail aus dem Posteingang, nur als Text (nie HTML, keine Bilder,
+/// keine Anhänge), gekürzt. `datum` ist RFC 3339 wie vom Mailserver (receivedAt).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct PostfachZeile {
+    pub von: String,
+    pub betreff: String,
+    pub datum: String,
+    pub vorschau: String,
+    pub ungelesen: bool,
+}
+
+/// Postfach: ein Konto mit den Mails seines Posteingangs, neueste zuerst; `fehler`
+/// (ein fester Satz, nie Adresse oder Zugang) statt Zeilen, wenn nur dieses Konto nicht ging.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct PostfachKonto {
+    pub name: String,
+    pub zeilen: Vec<PostfachZeile>,
+    pub fehler: Option<String>,
 }
 
 impl Anfrage {
@@ -115,6 +141,7 @@ impl Anfrage {
             Anfrage::Bau => "bau",
             Anfrage::Oeffnen { .. } => "oeffnen",
             Anfrage::Fortschritt => "fortschritt",
+            Anfrage::Postfach => "postfach",
         }
     }
 }
@@ -289,6 +316,8 @@ pub enum Antwort {
     /// Stand des laufenden Baus; `None`: es läuft keiner.
     Fortschritt(Option<BauFortschritt>),
     /// Ging nicht; ein Satz für den Inhaber.
+    /// Postfach: je Konto die Zeilen oder ein fester Satz, warum dieses Konto nicht ging.
+    Postfach(Vec<PostfachKonto>),
     Fehler {
         satz: String,
     },
@@ -309,6 +338,7 @@ impl Antwort {
             Antwort::Bau(_) => "bau",
             Antwort::Geoeffnet => "geoeffnet",
             Antwort::Fortschritt(_) => "fortschritt",
+            Antwort::Postfach(_) => "postfach",
             Antwort::Fehler { .. } => "fehler",
         }
     }
@@ -337,6 +367,7 @@ mod tests {
             Anfrage::Bau,
             Anfrage::Oeffnen { pfad: "C:/Users/beispiel/x.pdf".into() },
             Anfrage::Fortschritt,
+            Anfrage::Postfach,
         ];
         for a in alle {
             let zeile = serde_json::to_string(&a).unwrap();
@@ -386,6 +417,7 @@ mod tests {
             }),
             Antwort::Geoeffnet,
             Antwort::Fortschritt(None),
+            Antwort::Postfach(vec![PostfachKonto { name: "Beispiel".into(), zeilen: vec![], fehler: None }]),
             Antwort::Fortschritt(Some(BauFortschritt { schritt: FortschrittSchritt::Pruefung, fertig: 7, gesamt: 21 })),
             Antwort::Fehler { satz: "Ging nicht.".into() },
         ];
