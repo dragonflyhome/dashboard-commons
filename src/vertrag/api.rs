@@ -354,6 +354,18 @@ pub struct KeyStatus {
     pub stand: TresorStand,
 }
 
+/// Postfach (Katalog-Baustein): der letzte Abruf, nur im Arbeitsspeicher des Dienstes,
+/// verworfen beim Abmelden. `abgerufen` fehlt, solange in dieser Sitzung nichts abgerufen
+/// wurde; `satz` sagt, warum nichts da ist (Quelle fehlt, Bote fehlt, Server nicht
+/// erreichbar), ohne Adresse und ohne Zugangsdaten.
+#[derive(Debug, Clone, Serialize, TS)]
+pub struct PostfachAntwort {
+    #[ts(type = "string | null")]
+    pub abgerufen: Option<chrono::DateTime<chrono::Local>>,
+    pub konten: Vec<crate::vertrag::bote::PostfachKonto>,
+    pub satz: Option<String>,
+}
+
 /// Ob ein Schlüssel im Windows-Tresor steht.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "kebab-case")]

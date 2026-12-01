@@ -54,6 +54,9 @@ pub const FRIST_BAU: Duration = Duration::from_secs(super::aufgaben::BAU_HOECHST
 /// Zeitlimit für `Fortschritt` (Zweig C): Der Dienst fragt alle 1,5 s, eine
 /// spätere Antwort braucht niemand.
 pub const FRIST_FORTSCHRITT: Duration = Duration::from_secs(2);
+/// Zeitlimit für das Postfach: die eigene Frist des Boten (`postfach::HOECHSTENS`)
+/// und etwas mehr, damit sein fester Satz noch ankommt.
+pub const FRIST_POSTFACH: Duration = Duration::from_secs(super::postfach::HOECHSTENS.as_secs() + 5);
 /// So viele Verbindungen sind höchstens offen (aktive und ruhende zusammen).
 pub const PLAETZE: usize = 8;
 /// Ruhende Verbindungen, die länger nicht benutzt wurden, werden verworfen,
@@ -169,6 +172,7 @@ pub fn frist(a: &Anfrage) -> Duration {
         Anfrage::Winget | Anfrage::Inventar { .. } | Anfrage::Werkzeuge | Anfrage::GitStatus { .. } => FRIST_LANG,
         Anfrage::Bau => FRIST_BAU,
         Anfrage::Fortschritt => FRIST_FORTSCHRITT,
+        Anfrage::Postfach => FRIST_POSTFACH,
         _ => FRIST_KURZ,
     }
 }
@@ -604,6 +608,7 @@ mod tests {
         assert_eq!(frist(&Anfrage::Bau), FRIST_BAU);
         assert_eq!(FRIST_BAU, Duration::from_secs(7 * 60));
         assert_eq!(frist(&Anfrage::Fortschritt), FRIST_FORTSCHRITT);
+        assert_eq!(frist(&Anfrage::Postfach), FRIST_POSTFACH);
         assert!(RUHEND_HOECHSTENS < super::super::LEERLAUF);
     }
 

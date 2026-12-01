@@ -341,6 +341,7 @@ pub mod tests {
             profil: p.profil.clone(),
             quellen: vec![p.quelle.clone()],
             ausschluss: Some(p.liste.clone()),
+            postfach: None,
             repo: None,
             bau_zeitlimit: crate::bote::bau::ZEITLIMIT,
             verboten: vec![p.dienst.clone()],

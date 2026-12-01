@@ -35,6 +35,9 @@ pub struct Kontext {
     /// Daten-Ordner des Inhalts). `None` oder unlesbar: Das Inventar zählt
     /// nicht (geschlossen scheitern).
     pub ausschluss: Option<PathBuf>,
+    /// `data/postfach.toml` des Inhalts (Zugänge des Postfachs).
+    /// `None`: Die Quelle fehlt.
+    pub postfach: Option<PathBuf>,
     /// Das Repo (`repo` aus dienst.toml): nur dort baut der Bote die
     /// Oberfläche (`Anfrage::Bau`). `None`: kein Bau.
     pub repo: Option<PathBuf>,
@@ -64,6 +67,7 @@ impl Kontext {
             profil: inventory::home_dir(),
             quellen: Vec::new(),
             ausschluss: None,
+            postfach: None,
             repo: None,
             bau_zeitlimit: super::bau::ZEITLIMIT,
             verboten: crate::oeffnen::ordner_des_dienstes(None),
@@ -83,6 +87,7 @@ impl Kontext {
         Kontext {
             quellen: e.projekt_quellen(),
             ausschluss: Some(e.ausschluss_datei()),
+            postfach: Some(e.postfach_datei()),
             repo: Some(e.repo.clone()),
             verboten: crate::oeffnen::ordner_des_dienstes(Some(e)),
             dienst_sid: Some(e.konten.dienst_sid.clone()).filter(|s| !s.trim().is_empty()),
@@ -318,6 +323,7 @@ pub async fn ausfuehren(anfrage: Anfrage, k: &Kontext) -> Antwort {
 pub async fn ausfuehren_von(anfrage: Anfrage, k: &Kontext, client_sid: Option<String>) -> Antwort {
     let frist = match anfrage {
         Anfrage::Bau => k.bau_zeitlimit + Duration::from_secs(60),
+        Anfrage::Postfach => super::postfach::HOECHSTENS,
         _ => HOECHSTENS,
     };
     match tokio::time::timeout(frist, ausfuehren_ohne_frist(anfrage, k, client_sid)).await {
@@ -405,6 +411,22 @@ async fn ausfuehren_ohne_frist(anfrage: Anfrage, k: &Kontext, client_sid: Option
         }
         // Zweig C: nur Zahlen, über eine zweite Verbindung neben dem Bau.
         Anfrage::Fortschritt => Antwort::Fortschritt(super::bau::FORTSCHRITT.jetzt()),
+        // Nur auf Knopfdruck (der Dienst fragt nie von sich aus); WinHTTP blockiert.
+        // Der Merker bleibt im blockierenden Teil, bis dieser endet, auch nach der Frist.
+        Anfrage::Postfach => {
+            let Some(belegt) = super::postfach::belegen(&super::postfach::LAEUFT_MERKER) else {
+                return Antwort::fehler(super::postfach::LAEUFT);
+            };
+            let datei = k.postfach.clone();
+            let abruf = move || {
+                let _belegt = belegt;
+                super::postfach::abrufen(datei.as_deref(), &schluessel::cred_geheimnis, &*super::postfach::standard_transport())
+            };
+            match tokio::task::spawn_blocking(abruf).await {
+                Ok(a) => a,
+                Err(_) => Antwort::fehler("Das Postfach wurde nicht gelesen (abgebrochen)."),
+            }
+        }
         Anfrage::Oeffnen { pfad } => {
             let k = k.clone();
             match tokio::task::spawn_blocking(move || super::oeffnen::oeffnen(&pfad, &k, client_sid.as_deref())).await {
@@ -426,6 +448,7 @@ mod tests {
             profil: PathBuf::from(env!("CARGO_MANIFEST_DIR")),
             quellen: vec![PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests").join("beispiel").join("projects")],
             ausschluss: None,
+            postfach: None,
             repo: None,
             bau_zeitlimit: super::super::bau::ZEITLIMIT,
             verboten: Vec::new(),

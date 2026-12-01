@@ -18,7 +18,7 @@ import {
 } from './thema.ts';
 import { BEWEGUNG_SCHLUESSEL } from './bewegung.ts';
 import { FARBSETS, FARBSET_SCHLUESSEL } from './farbset.ts';
-import { KOPF_LAGE_SCHLUESSEL, VORLAGEN, VORLAGE_SCHLUESSEL } from './vorlage.ts';
+import { KOPF_LAGE_SCHLUESSEL, RUHIG_SCHLUESSEL, VORLAGEN, VORLAGE_SCHLUESSEL } from './vorlage.ts';
 
 const APP_HTML = readFileSync(join(import.meta.dirname, '..', 'app.html'), 'utf8');
 
@@ -51,6 +51,7 @@ afterEach(() => {
 	document.documentElement.removeAttribute('data-farbset');
 	document.documentElement.removeAttribute('data-vorlage');
 	document.documentElement.removeAttribute('data-kopf-lage');
+	document.documentElement.removeAttribute('data-ruhig');
 	vi.restoreAllMocks();
 });
 
@@ -122,7 +123,8 @@ describe('Skript in app.html (kein Aufblitzen)', () => {
 	it.each([
 		...FARBSETS.map((f) => [FARBSET_SCHLUESSEL, 'data-farbset', f.wert] as const),
 		...VORLAGEN.map((v) => [VORLAGE_SCHLUESSEL, 'data-vorlage', v.wert] as const),
-		[KOPF_LAGE_SCHLUESSEL, 'data-kopf-lage', 'unten'] as const
+		[KOPF_LAGE_SCHLUESSEL, 'data-kopf-lage', 'unten'] as const,
+		[RUHIG_SCHLUESSEL, 'data-ruhig', 'ja'] as const
 	])('%s = „%s“ … das Skript setzt das Attribut (außer für standard)', (schluessel, attr, wert) => {
 		localStorage.setItem(schluessel, wert);
 		vorlageAusfuehren();

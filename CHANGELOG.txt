@@ -14,6 +14,34 @@ Eine Fassung heißt „x.y.z - JJJJ-MM-TT“, ganz oben steht immer Unreleased.
 Unreleased
 ----------
 
+Hinzugefügt
+- Postfach lesen (JMAP, nur lesen) als Katalog-Baustein: Auf Knopfdruck holt der
+  Bote je eingerichtetem Konto die letzten 50 Mails des Posteingangs (Absender,
+  Betreff, Datum, Vorschau, ungelesen), nur als Text. Server und Tresor-Eintrag
+  liest der Bote selbst aus data/postfach.toml der Inhaltsquelle; das Passwort
+  verlässt ihn nie. Kein Abruf ohne Klick, nichts auf der Platte, der Stand
+  verfällt beim Abmelden.
+
+Geändert
+- Zielbild: Die Entscheidungen liegen im Inhaltsbereich; die Verweise darauf
+  nennen jetzt die Seite „Entscheidungen“.
+- Ruhige Vorlagen halten Bewegung über ein eigenes Merkmal still, das schon
+  vor dem ersten Bild gilt; die Regel nennt keine Vorlage mehr beim Namen, eine
+  weitere ruhige Vorlage braucht nur ihren Eintrag. Die Wahl „Bewegung“ bleibt
+  davon getrennt.
+
+Behoben
+- Ein Beispiel der Tests hatte einen geplanten Eintrag im November 2026; seit
+  Dezember galt er als vorbei, und die Prüfung der Beispiele schlug an. Er
+  liegt jetzt in der Zukunft wie die anderen.
+- Postfach (vor der ersten Freigabe nachgebessert): Ein Abruf, der während des
+  Abmeldens oder eines Passkey-Widerrufs endet, legt die Post nicht mehr ab;
+  der Baustein leert sich beim Abmelden und zeigt Fehler als Alarm.
+- Postfach im Boten (ebenso): unsichtbare Richtungs- und Nullbreite-Zeichen
+  werden entfernt, Tresor-Namen nur mit der Vorsilbe „postfach-“, ein Abruf zur
+  Zeit, das Hauptkonto zuerst, und der Satz bei einer Weiterleitung nennt die
+  endgültige Sitzungsadresse.
+
 0.42.0 - 2026-11-30
 -------------------
 

@@ -355,6 +355,11 @@ impl Einstellungen {
         self.inhalt.daten.join("pc.toml")
     }
 
+    /// `postfach.toml` im Daten-Ordner des Inhalts: Zugänge des Postfachs, nur der Bote liest sie.
+    pub fn postfach_datei(&self) -> PathBuf {
+        self.inhalt.daten.join(crate::bote::postfach::DATEI)
+    }
+
     /// `schluessel.toml` im Daten-Ordner des Inhalts.
     pub fn schluessel_datei(&self) -> PathBuf {
         self.inhalt.daten.join("schluessel.toml")

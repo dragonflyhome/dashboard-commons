@@ -10,7 +10,14 @@ import {
 	istBewegung,
 	wenigBewegung
 } from './bewegung.ts';
-import { VORLAGEN } from './vorlage.ts';
+import {
+	RUHIG_SCHLUESSEL,
+	VORLAGEN,
+	VORLAGE_SCHLUESSEL,
+	vorlageAnwenden,
+	vorlageLesen,
+	vorlageSetzen
+} from './vorlage.ts';
 
 function systemRuhig(ruhig: boolean): void {
 	vi.stubGlobal('matchMedia', (q: string) => ({ matches: ruhig && q.includes('reduce') }));
@@ -20,6 +27,8 @@ afterEach(() => {
 	localStorage.clear();
 	document.documentElement.removeAttribute('data-bewegung');
 	document.documentElement.removeAttribute('data-vorlage');
+	document.documentElement.removeAttribute('data-ruhig');
+	document.documentElement.removeAttribute('data-kopf-lage');
 	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
 });
@@ -63,9 +72,19 @@ describe('bewegung.ts', () => {
 		expect(wenigBewegung()).toBe(true);
 		bewegungSetzen('system');
 		for (const v of VORLAGEN) {
-			document.documentElement.setAttribute('data-vorlage', v.wert);
+			vorlageAnwenden(v.wert);
 			expect(wenigBewegung()).toBe((v.faehigkeiten as readonly string[]).includes('ruhig'));
 		}
+	});
+
+	it('eine früher gewählte ruhige Vorlage bekommt beim Start ihren Merker fürs erste Bild', () => {
+		localStorage.setItem(VORLAGE_SCHLUESSEL, 'klar');
+		expect(localStorage.getItem(RUHIG_SCHLUESSEL)).toBeNull();
+		// So startet die Hülle: die gemerkte Vorlage anwenden.
+		vorlageAnwenden(vorlageLesen());
+		expect(localStorage.getItem(RUHIG_SCHLUESSEL)).toBe('ja');
+		vorlageSetzen('papier');
+		expect(localStorage.getItem(RUHIG_SCHLUESSEL)).toBeNull();
 	});
 
 	it('ohne matchMedia (jsdom): keine Ausnahme, nur Wahl und Vorlage zählen', () => {

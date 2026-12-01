@@ -1065,7 +1065,7 @@ select {
 
 /* Freundliche Bewegung, aber nur wenn erwünscht: aus bei „weniger Bewegung“
    im System, bei der Wahl „Bewegung: Aus“ (data-bewegung, #lib/bewegung.ts)
-   und in einer ruhigen Vorlage (Fähigkeit ruhig). */
+   und in einer ruhigen Vorlage (Fähigkeit ruhig, data-ruhig). */
 /* stylelint-disable declaration-no-important -- Bewegung abschalten muss jede Animation überstimmen, auch die in Bausteinen */
 @media (prefers-reduced-motion: reduce) {
 	*,
@@ -1079,9 +1079,9 @@ select {
 :root[data-bewegung='aus'] *,
 :root[data-bewegung='aus'] *::before,
 :root[data-bewegung='aus'] *::after,
-:root[data-vorlage='klar'] *,
-:root[data-vorlage='klar'] *::before,
-:root[data-vorlage='klar'] *::after {
+:root[data-ruhig] *,
+:root[data-ruhig] *::before,
+:root[data-ruhig] *::after {
 	animation-duration: 0.01ms !important;
 	animation-iteration-count: 1 !important;
 	transition-duration: 0.01ms !important;

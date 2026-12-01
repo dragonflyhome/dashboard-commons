@@ -27,6 +27,14 @@ export const VORLAGE_SCHLUESSEL = 'dashboard-vorlage';
  */
 export const KOPF_LAGE_SCHLUESSEL = 'dashboard-kopf-lage';
 
+/**
+ * Fähigkeit „ruhig“, gemerkt beim Wählen der Vorlage: Das Skript in app.html setzt damit
+ * `data-ruhig` vor dem ersten Bild. app.css hält bei `data-ruhig` jede Bewegung still,
+ * wie bei „Bewegung: Aus“; die Regel kennt keinen Namen einer Vorlage, eine weitere ruhige
+ * Vorlage braucht also nur ihren Eintrag hier.
+ */
+export const RUHIG_SCHLUESSEL = 'dashboard-ruhig';
+
 /** Ereignis am window, wenn sich Vorlage oder Vorlesen im selben Tab ändern. */
 export const GESTALTUNG_EREIGNIS = 'dashboard-gestaltung';
 
@@ -113,6 +121,10 @@ export function vorlageLesen(): Vorlage {
 	}
 }
 
+function istRuhig(v: Vorlage): boolean {
+	return vorlageDaten(v).faehigkeiten.includes('ruhig');
+}
+
 /** Hat die gerade gewählte Vorlage diese Fähigkeit? */
 export function vorlageKann(f: Faehigkeit): boolean {
 	return vorlageDaten(vorlageLesen()).faehigkeiten.includes(f);
@@ -128,6 +140,18 @@ export function vorlageAnwenden(v: Vorlage, doc: Document = document): void {
 	else wurzel.setAttribute('data-vorlage', v);
 	if (vorlageDaten(v).kopf === 'unten') wurzel.setAttribute('data-kopf-lage', 'unten');
 	else wurzel.removeAttribute('data-kopf-lage');
+	if (istRuhig(v)) wurzel.setAttribute('data-ruhig', 'ja');
+	else wurzel.removeAttribute('data-ruhig');
+	// Die Merker fürs erste Bild (Skript in app.html) bei jedem Anwenden nachziehen, auch beim
+	// Start: Wer eine Vorlage vor diesen Merkern gewählt hat, hat sie sonst nie.
+	try {
+		if (vorlageDaten(v).kopf === 'unten') localStorage.setItem(KOPF_LAGE_SCHLUESSEL, 'unten');
+		else localStorage.removeItem(KOPF_LAGE_SCHLUESSEL);
+		if (istRuhig(v)) localStorage.setItem(RUHIG_SCHLUESSEL, 'ja');
+		else localStorage.removeItem(RUHIG_SCHLUESSEL);
+	} catch {
+		// Speicher gesperrt: gilt nur bis zum Neuladen.
+	}
 	doc.defaultView?.dispatchEvent(new CustomEvent(GESTALTUNG_EREIGNIS, { detail: v }));
 }
 
@@ -136,8 +160,6 @@ export function vorlageSetzen(v: Vorlage, doc: Document = document): void {
 	try {
 		if (v === 'standard') localStorage.removeItem(VORLAGE_SCHLUESSEL);
 		else localStorage.setItem(VORLAGE_SCHLUESSEL, v);
-		if (vorlageDaten(v).kopf === 'unten') localStorage.setItem(KOPF_LAGE_SCHLUESSEL, 'unten');
-		else localStorage.removeItem(KOPF_LAGE_SCHLUESSEL);
 	} catch {
 		// Speicher gesperrt: gilt nur bis zum Neuladen.
 	}

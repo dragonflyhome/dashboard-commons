@@ -20,6 +20,7 @@
 //! - `server`: die Schleife des Boten
 //! - `aufgaben`: was der Bote auf eine Anfrage tut
 //! - `bau`: die Oberfläche bauen (`npm run build` in einen neuen Ordner, Etappe 4v)
+//! - `postfach`: Postfach lesen (JMAP über WinHTTP), nur auf Knopfdruck
 //! - `client`: die Seite des Dienstes, mit `BoteStand`
 //! - `sammler`: die Sammler des Dienstes, die über den Boten holen
 //! - `waechter`: startet den Boten neu, wenn er abstürzt (`--waechter`)
@@ -32,6 +33,7 @@ pub mod aufgaben;
 pub mod bau;
 pub mod client;
 pub mod oeffnen;
+pub mod postfach;
 pub mod sammler;
 #[cfg(windows)]
 pub mod server;

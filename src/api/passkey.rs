@@ -310,6 +310,7 @@ pub async fn abmelden(State(state): State<AppState>, inhaber: Option<Extension<I
     if let Some(Extension(Inhaber::Passkey(s))) = inhaber {
         let (jti, bis, jetzt) = (s.ausweis.jti.clone(), s.ausweis.sitzung_ende(), jetzt());
         hintergrund(&state, move |sp| Ok(sp.ausweis_sperren(&jti, bis, &jetzt)?)).await?;
+        state.postfach.verwerfen();
         tracing::info!("Anmeldung mit Passkey: abgemeldet");
     }
     let mut res = StatusCode::NO_CONTENT.into_response();
@@ -791,6 +792,9 @@ async fn entscheiden(state: &AppState, inhaber: Option<Extension<Inhaber>>, id: 
     let wer = freigeber(&inhaber_aus(inhaber)?);
     let jetzt = jetzt();
     let (p, ereignisse) = hintergrund(state, move |s| s.passkey_entscheiden(&id, &was, &wer, &jetzt)).await?;
+    // Ein Widerruf beendet eine Sitzung, deren Post sonst bis zu ihrem Ende bliebe;
+    // bei jeder Entscheidung verwerfen ist einfacher und kostet nur einen neuen Klick.
+    state.postfach.verwerfen();
     melden(state, &ereignisse);
     tracing::info!("Passkey entschieden: {:?}", p.status);
     Ok(Json(PasskeyZeile::from(&p)))
@@ -824,6 +828,7 @@ pub async fn sitzungen_beenden(State(state): State<AppState>, inhaber: Option<Ex
     let inhaber = inhaber_aus(inhaber)?;
     let jetzt = jetzt();
     hintergrund(&state, move |s| Ok(s.alle_sitzungen_beenden(&jetzt)?)).await?;
+    state.postfach.verwerfen();
     tracing::info!("Alle Sitzungen mit Passkey beendet");
     let mut res = StatusCode::NO_CONTENT.into_response();
     if matches!(inhaber, Inhaber::Passkey(_)) {
@@ -835,6 +840,7 @@ pub async fn sitzungen_beenden(State(state): State<AppState>, inhaber: Option<Ex
 /// Jede Minute (aus `aufgaben::spawn_ablauf`): abgelaufene Anträge schließen,
 /// alte Challenges und Sperren entfernen.
 pub async fn ablauf_lauf(state: &AppState, jetzt: Zeit) -> Result<(), AppError> {
+    state.postfach.ablaufen(jetzt.timestamp());
     let ereignisse = hintergrund(state, move |s| Ok(s.passkey_aufraeumen(&jetzt)?)).await?;
     if !ereignisse.is_empty() {
         melden(state, &ereignisse);
@@ -1216,12 +1222,14 @@ pub(crate) mod tests {
         let res = anders.clone().oneshot(get("/api/events", Some(&ausweis))).await.unwrap();
         assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
 
-        // Widerruf: ebenso.
+        // Widerruf: ebenso, und der Postfach-Stand wird verworfen (A2).
         let (_, ausweis) = anmelden(&anders, &mut a, HERKUNFT).await;
         let ausweis = ausweis.unwrap();
         let body = kanal_auf(&anders, &ausweis).await;
+        let generation = state.postfach.generation();
         let (s, _, _) = schicke(&haupt, post(&format!("/api/schluessel/passkeys/{id}/widerrufen"), serde_json::json!({}), None)).await;
         assert_eq!(s, StatusCode::OK);
+        assert!(state.postfach.generation() > generation, "Widerruf verwirft das Postfach");
         let rest = kanal_rest(body).await;
         assert!(rest.trim_end().ends_with("event: anmeldung\ndata: {\"stand\":\"nicht_angemeldet\"}"), "{rest}");
         let res = anders.clone().oneshot(get("/api/events", Some(&ausweis))).await.unwrap();
