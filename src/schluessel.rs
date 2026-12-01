@@ -272,6 +272,37 @@ pub fn cred_info(target: &str) -> Option<CredInfo> {
     Some(CredInfo { saved_at: Local.timestamp_opt(secs, 0).single(), username })
 }
 
+/// Liest den Wert eines Eintrags (UTF-16, wie `cred_write` ihn schreibt). Nur der
+/// Bote ruft das auf, für das Postfach und erst nach der Prüfung der Adresse; der
+/// Wert geht nie in eine Antwort, ein Protokoll oder einen Fehlertext.
+#[cfg(windows)]
+pub fn cred_geheimnis(target: &str) -> Option<zeroize::Zeroizing<String>> {
+    let t = win::wide(target);
+    let mut p: *mut win::CREDENTIALW = std::ptr::null_mut();
+    // SAFETY: nullterminierter Zielname; der Ausgabezeiger wird geprüft und mit CredFree freigegeben.
+    let ok = unsafe { win::CredReadW(t.as_ptr(), win::CRED_TYPE_GENERIC, 0, &mut p) };
+    if ok == 0 || p.is_null() {
+        return None;
+    }
+    // SAFETY: blob zeigt auf blob_size Bytes der von der API gefüllten Struktur, bis CredFree.
+    // Vorab groß genug (höchstens 3 Bytes UTF-8 je UTF-16-Einheit), damit kein Umzug eine Kopie zurücklässt.
+    let wert = unsafe {
+        let bytes = if (*p).blob.is_null() { &[][..] } else { std::slice::from_raw_parts((*p).blob, (*p).blob_size as usize) };
+        let mut s = zeroize::Zeroizing::new(String::with_capacity(bytes.len() / 2 * 3));
+        let einheiten = bytes.as_chunks::<2>().0.iter().map(|b| u16::from_le_bytes(*b));
+        let gut = char::decode_utf16(einheiten).all(|c| c.map(|c| s.push(c)).is_ok());
+        std::ptr::write_bytes((*p).blob, 0, (*p).blob_size as usize);
+        gut.then_some(s)
+    };
+    unsafe { win::CredFree(p as *mut _) };
+    wert
+}
+
+#[cfg(not(windows))]
+pub fn cred_geheimnis(_target: &str) -> Option<zeroize::Zeroizing<String>> {
+    None
+}
+
 /// Schreibt den Wert als Generic Credential (UTF-16, wie cmdkey und
 /// PowerShell es erwarten). Die Puffer werden danach überschrieben.
 #[cfg(windows)]
@@ -382,7 +413,9 @@ mod tests {
         assert!((Local::now() - when).num_seconds().abs() < 120);
         let info = cred_info(target).expect("nach dem Schreiben vorhanden");
         assert_eq!(info.username.as_deref(), Some("Test des Dashboards"));
+        assert_eq!(cred_geheimnis(target).as_deref().map(String::as_str), Some("nur-ein-test"));
         cred_delete(target).unwrap();
+        assert!(cred_geheimnis(target).is_none());
         assert!(cred_exists(target).is_none());
     }
 }

@@ -112,7 +112,8 @@ windows-service = "=0.8.1"
 # Features für Dienst, Pipe (Bote), Tresor, SSPI (7b), exklusives Binden (WinSock)
 # DPAPI für die Links der Aufgaben (5a) und WTS-Sitzungen (A3, „Bote fehlt“ nur bei Anmeldung).
 # Shell und WindowsAndMessaging: ShellExecuteW und AssocQueryStringW für „Öffnen“ im Boten
-# (Entscheidung lokal-oeffnen).
+# (Entscheidung lokal-oeffnen). Networking_WinHttp: Postfach lesen im Boten (HTTPS über Schannel,
+# keine neue Kiste).
 windows-sys = { version = "=0.61.2", features = [
     "Win32_Foundation", "Win32_Security", "Win32_Security_Authorization",
     "Win32_Security_Authentication_Identity", "Win32_Security_Credentials",
@@ -120,7 +121,7 @@ windows-sys = { version = "=0.61.2", features = [
     "Win32_Storage_FileSystem", "Win32_System_Memory", "Win32_System_Diagnostics_Debug",
     "Win32_System_Console", "Win32_Networking_WinSock", "Win32_System_JobObjects",
     "Win32_Security_Cryptography", "Win32_System_RemoteDesktop",
-    "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Networking_WinHttp",
 ] }
 
 [dev-dependencies]
