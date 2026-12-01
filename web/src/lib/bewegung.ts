@@ -9,7 +9,6 @@
  * Bausteine, die Bewegung im Skript machen (Konfetti, Zähler, Rollen zum
  * Ziel), fragen `wenigBewegung()` statt selbst nach dem System.
  */
-import { VORLAGEN } from './vorlage.ts';
 
 /** Schlüssel im localStorage, derselbe wie im Skript in app.html. */
 export const BEWEGUNG_SCHLUESSEL = 'dashboard-bewegung';
@@ -57,9 +56,8 @@ export function bewegungSetzen(b: Bewegung, doc: Document = document): void {
 export function wenigBewegung(doc: Document = document): boolean {
 	const wurzel = doc.documentElement;
 	if (wurzel.getAttribute('data-bewegung') === 'aus') return true;
-	const vorlage = wurzel.getAttribute('data-vorlage');
-	const ruhig: readonly string[] = VORLAGEN.find((v) => v.wert === vorlage)?.faehigkeiten ?? [];
-	if (ruhig.includes('ruhig')) return true;
+	// Eine ruhige Vorlage setzt data-ruhig (#lib/vorlage.ts).
+	if (wurzel.hasAttribute('data-ruhig')) return true;
 	// jsdom kennt matchMedia nicht.
 	return (
 		typeof window.matchMedia === 'function' &&

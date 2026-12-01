@@ -14,6 +14,12 @@ Eine Fassung heißt „x.y.z - JJJJ-MM-TT“, ganz oben steht immer Unreleased.
 Unreleased
 ----------
 
+Geändert
+- Ruhige Vorlagen halten Bewegung über ein eigenes Merkmal still, das schon
+  vor dem ersten Bild gilt; die Regel nennt keine Vorlage mehr beim Namen, eine
+  weitere ruhige Vorlage braucht nur ihren Eintrag. Die Wahl „Bewegung“ bleibt
+  davon getrennt.
+
 0.42.0 - 2026-11-30
 -------------------
 

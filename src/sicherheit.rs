@@ -1069,7 +1069,7 @@ mod tests {
     /// neue Prüfsumme aus der Fehlermeldung hier eintragen.
     #[test]
     fn thema_skript_der_vorlage() {
-        const THEMA_SKRIPT_SHA256: &str = "VVyI52pXz0GHO71aRjcMhO0dYEv6Hu5jRW3jTEe01xM=";
+        const THEMA_SKRIPT_SHA256: &str = "wp3rXuXs7g/fn/Zf+DbQKqvHSmVjS+Jg8fDl/B49+Y0=";
         let pfad = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("web/src/app.html");
         let html = std::fs::read_to_string(&pfad).unwrap();
         let h = inline_skript_hashes(&html);
@@ -1078,7 +1078,7 @@ mod tests {
         let script_src = csp.split(';').find(|d| d.trim_start().starts_with("script-src")).unwrap();
         assert_eq!(script_src.trim(), format!("script-src 'self' 'sha256-{THEMA_SKRIPT_SHA256}'"));
         assert!(!script_src.contains("unsafe"), "{script_src}");
-        // Das Skript liest nur seine sechs Schlüssel und setzt nur data-theme, data-farbset, data-vorlage, data-kopf-lage und data-bewegung.
+        // Das Skript liest nur seine sieben Schlüssel und setzt nur data-theme, data-farbset, data-vorlage, data-kopf-lage, data-ruhig und data-bewegung.
         let skript = &html[html.find("<script>").unwrap()..html.find("</script>").unwrap()];
         for verboten in ["fetch", "http", "import", "eval", "innerHTML", "src="] {
             assert!(!skript.contains(verboten), "{verboten} im Thema-Skript");

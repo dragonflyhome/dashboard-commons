@@ -798,12 +798,13 @@ describe('Farbsets', () => {
 		);
 		expect(regel.replace(/\s+/g, ' ')).toBe(imSystem.replace(/\s+/g, ' '));
 		const kopf = /^(:root\[data-bewegung='aus'\] \*,[^{]*)\{/m.exec(CSS)?.[1] ?? '';
-		const ruhige = VORLAGEN.filter((v) => (v.faehigkeiten as readonly string[]).includes('ruhig'));
-		expect(ruhige.length).toBeGreaterThan(0);
-		for (const v of ruhige) {
-			for (const teil of ['*', '*::before', '*::after']) {
-				expect(kopf).toContain(`:root[data-vorlage='${v.wert}'] ${teil}`);
-			}
+		// Ruhige Vorlagen setzen data-ruhig; die Regel nennt keinen Namen einer Vorlage.
+		expect(VORLAGEN.some((v) => (v.faehigkeiten as readonly string[]).includes('ruhig'))).toBe(
+			true
+		);
+		for (const teil of ['*', '*::before', '*::after']) {
+			expect(kopf).toContain(`:root[data-ruhig] ${teil}`);
 		}
+		expect(kopf).not.toContain('data-vorlage');
 	});
 });
