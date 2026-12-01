@@ -31,6 +31,7 @@
 		Liste,
 		Marke,
 		Orte,
+		Postfach,
 		Plan,
 		Klappfeld,
 		Menue,
@@ -104,6 +105,7 @@
 		ganttDaten,
 		tagIso,
 		orte,
+		postfach,
 		verlauf,
 		widgetBeispiel
 	} from './beispiele.ts';
@@ -115,6 +117,15 @@
 				JSON.stringify({ fehler: 'Im Katalog wird nichts geöffnet.', art: 'ort-abgelehnt' }),
 				{ status: 422, headers: { 'content-type': 'application/json' } }
 			)
+		);
+
+	/** Postfach im Katalog: der Knopf erreicht nie den Server, die Antwort ist nur ein Satz. */
+	const postfachFetch: typeof fetch = () =>
+		Promise.resolve(
+			new Response(JSON.stringify({ ...postfach(), satz: 'Im Katalog wird nichts abgerufen.' }), {
+				status: 200,
+				headers: { 'content-type': 'application/json' }
+			})
 		);
 
 	// Grundteile: Zustand der Beispiele (nur hier, nichts wird gespeichert).
@@ -661,6 +672,14 @@
 				code={SCHNIPSEL.orte}
 			>
 				<Orte daten={orte()} projekt="beispiel" fetchFn={katalogFetch} />
+			</Beispiel>
+			<Beispiel
+				id="postfach"
+				name="Postfach"
+				beschreibung="Posteingang je Konto als Text (Von, Betreff, Datum, Vorschau), ungelesene mit „neu“. Beim Laden nur der letzte Abruf aus dem Arbeitsspeicher des Dienstes; abgerufen wird nur über den Knopf. Im Katalog erfundene Mails, der Knopf ruft nichts ab."
+				code={SCHNIPSEL.postfach}
+			>
+				<Postfach stand={postfach()} fetchFn={postfachFetch} />
 			</Beispiel>
 			<Beispiel
 				id="gantt"

@@ -78,7 +78,8 @@ pub const BELEG_WEG: &str = "/api/passkey/code/beleg";
 
 /// Pfade, die absichtlich lange offen bleiben: kein Zeitlimit.
 pub fn ohne_zeitlimit(pfad: &str) -> bool {
-    pfad == "/api/events" || pfad == FREIER_KANAL || pfad == "/api/vorgaenge/warten"
+    // Der Postfach-Abruf endet spätestens mit der Frist des Boten (`FRIST_POSTFACH`, 30 s).
+    pfad == "/api/events" || pfad == FREIER_KANAL || pfad == "/api/vorgaenge/warten" || pfad == "/api/postfach/abruf"
 }
 
 /// Der freie Live-Kanal (Kopfleiste, Fassung 2): liegt unter `/api/events`,
@@ -1094,6 +1095,7 @@ mod tests {
         assert!(ohne_zeitlimit("/api/vorgaenge/warten"));
         assert!(!ohne_zeitlimit("/api/vorgaenge/wartenx"), "nur genau der Warte-Weg");
         assert!(!ohne_zeitlimit("/api/vorgaenge/warten/x"));
+        assert!(ohne_zeitlimit("/api/postfach/abruf") && !ohne_zeitlimit("/api/postfach"));
     }
 
     #[test]
