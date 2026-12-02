@@ -104,11 +104,18 @@
 			})
 		)
 	);
-	// Einmal je Seite (samt ihren Orten): ein neuer Stand der Liste oder eine zweite Leiste
-	// klappt nicht wieder auf, was auf dieser Seite selbst zugeklappt wurde.
+	// Einmal je Seite (samt Unterseite und Orten): ein neuer Stand der Liste oder eine zweite
+	// Leiste klappt nicht wieder auf, was auf dieser Seite selbst zugeklappt wurde. Ohne Liste
+	// (Ladefehler, Neustart) nichts: sonst klappte ihre Rückkehr alles wieder auf.
 	$effect(() => {
+		if (projekte === null) return;
 		const orte = hierOrte;
-		const seite = JSON.stringify([markiert.projekt, markiert.gruppe ?? null, orte]);
+		const seite = JSON.stringify([
+			markiert.projekt,
+			markiert.unterseite,
+			markiert.gruppe ?? null,
+			orte
+		]);
 		untrack(() => {
 			hierAufklappen(seite, orte);
 		});

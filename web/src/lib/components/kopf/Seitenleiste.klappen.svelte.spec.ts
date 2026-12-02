@@ -163,6 +163,41 @@ describe('Seitenleiste: Kategorien und Gruppen aufklappen', () => {
 		expect(screen.queryByRole('link', { name: 'Stock' })).toBeNull();
 	});
 
+	it('Wechsel auf eine Unterseite klappt den Ort wieder auf; eine kurz leere Liste nicht', async () => {
+		const r = render(Seitenleiste, {
+			projekte: LISTE,
+			gruppen: GRUPPEN,
+			markiert: { seite: null, projekt: 'honig', unterseite: null },
+			daten: null
+		});
+		flushSync();
+		knopf('Bienen').click();
+		flushSync();
+		// Ladefehler oder Neustart: die Liste fehlt kurz und kommt wieder; zu bleibt zu.
+		await r.rerender({ projekte: null });
+		flushSync();
+		await r.rerender({ projekte: LISTE });
+		flushSync();
+		expect(knopf('Bienen')).toHaveAttribute('aria-expanded', 'false');
+		// Auf eine Unterseite desselben Projekts: die Markierung ist wieder zu sehen.
+		await r.rerender({ markiert: { seite: null, projekt: 'honig', unterseite: 'notizen' } });
+		flushSync();
+		expect(knopf('Bienen')).toHaveAttribute('aria-expanded', 'true');
+		expect(screen.getByRole('link', { name: 'Honig' })).toHaveClass('hier');
+	});
+
+	it('zwei Leisten gleichzeitig (feste Leiste und Schublade): jede zeigt auf ihre eigene Liste', () => {
+		render(Seitenleiste, { projekte: LISTE, gruppen: GRUPPEN, markiert: KEINE, daten: null });
+		render(Seitenleiste, { projekte: LISTE, gruppen: GRUPPEN, markiert: KEINE, daten: null });
+		const ziele = screen
+			.getAllByRole('button', { name: 'Bienen' })
+			.map((b) => b.getAttribute('aria-controls'));
+		expect(ziele).toHaveLength(2);
+		expect(new Set(ziele).size).toBe(2);
+		const ids = [...document.querySelectorAll('[id]')].map((e) => e.id);
+		expect(ids.length).toBe(new Set(ids).size);
+	});
+
 	it('Wechsel zwischen zwei Projekten derselben zugeklappten Kategorie: sie klappt wieder auf', async () => {
 		const r = render(Seitenleiste, {
 			projekte: LISTE,
