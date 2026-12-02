@@ -418,7 +418,9 @@ fn bauliste(dir: &Path, repo: &Path, svelte: bool, quellen: Vec<PathBuf>) -> (St
         zeilen(&mut text, fehler);
     }
     let eintraege: Vec<(String, std::path::PathBuf)> = gruen.iter().map(|s| (s.clone(), dir.join(s))).collect();
-    for (slug, satz) in scanner::kopfteile_ohne_platz(&eintraege, &Default::default()) {
+    for (slug, satz) in
+        scanner::kopfteile_ohne_platz(&eintraege, &scanner::alle_slugs(&eintraege)).into_iter().chain(scanner::kopfteile_anders_geschrieben(&eintraege))
+    {
         text.push_str(&format!("HINWEIS {slug}: {satz}\n"));
     }
     let liste = if gruen.is_empty() { "keins".to_string() } else { gruen.join(", ") };
@@ -465,7 +467,8 @@ pub(crate) fn einspiel_text(ort: &bau::BauOrt, v: bau::Vorbereitet) -> (String, 
     zeilen(&mut text, &v.stil);
     // Kopfteile: aus weiteren Quellen nicht gezeigt, über die Höchstzahl ohne Platz.
     let q = ort.alle_quellen();
-    for (slug, satz) in q.kopfteile.iter().cloned().chain(scanner::kopfteile_ohne_platz(&v.eintraege, &q.ohne_kopfteil())) {
+    let kopf_hinweise = scanner::kopfteile_ohne_platz(&v.eintraege, &q.mit_kopfteil()).into_iter().chain(scanner::kopfteile_anders_geschrieben(&v.eintraege));
+    for (slug, satz) in q.kopfteile.iter().cloned().chain(kopf_hinweise) {
         text.push_str(&format!("HINWEIS {slug}: {satz}\n"));
     }
     let namen = |l: Vec<&str>| if l.is_empty() { "keins".to_string() } else { l.join(", ") };
