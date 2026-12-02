@@ -201,11 +201,7 @@
 					}}
 					><span class="pfeil" aria-hidden="true">{zu ? '▸' : '▾'}</span><span class="name"
 						>{g.name}</span
-					>{#if zu}{@render zahl(
-							g.projekte.reduce((n, p) => n + p.wartet, 0),
-							'warten auf dich',
-							'wartet'
-						)}{/if}</button
+					>{#if zu}{@render zahl(g.wartet, 'warten auf dich', 'wartet')}{/if}</button
 				>
 			</h3>
 			{#if !zu}

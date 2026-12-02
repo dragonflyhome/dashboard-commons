@@ -1272,7 +1272,7 @@ async function kopfleiste3Pruefen(cdp, mitAnmeldung, unterseite, gruppenseite = 
         // Himmel: gibt zuerst nach (unter 64rem nur das Symbol); der Name bleibt ganz.
         pruefe(k.krumenBreite > 0, `${t}: die Brotkrumen behalten Platz`, `${k.krumenBreite} px`);
         const h = k.himmel;
-        pruefe(h !== null && h.ortVoll !== "" && (h.name ?? "").includes(`Ort: ${h.ortVoll}. Zum Kalender`) && /^Mond: /.test(h.name ?? ""), `${t}: Himmel mit vollem Namen samt Ort`, JSON.stringify(h));
+        pruefe(h !== null && h.ortVoll !== "" && (h.name ?? "").includes(`Ort: ${h.ortVoll}. Zu Heute`) && /^Mond: /.test(h.name ?? ""), `${t}: Himmel mit vollem Namen samt Ort`, JSON.stringify(h));
         pruefe(h !== null && h.ortSichtbar === breite >= 1024 && h.zeitenSichtbar === breite >= 1024, `${t}: Himmel zeigt ${breite >= 1024 ? "Zeiten und Ort" : "nur das Symbol (Schublade)"}`, JSON.stringify(h));
         pruefe(h !== null && h.rand !== "none" && h.rand !== "", `${t}: die Mondscheibe hat einen Rand`, h?.rand ?? "");
         if (h !== null && phaseGrad !== null) {

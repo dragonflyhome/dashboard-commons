@@ -392,6 +392,8 @@ export interface LeistenProjekt {
 export interface LeistenGruppe {
 	name: string;
 	projekte: LeistenProjekt[];
+	/** Summe „wartet“ der Einträge (eine Gruppe zählt mit der Summe ihrer Teile); zeigt eine zugeklappte Kategorie. */
+	wartet: number;
 }
 
 /** Schwerpunkt ohne Zuordnung (wie der Server, `vertrag::schwerpunkte::SONSTIGES`). */
@@ -458,7 +460,8 @@ export function leistenGruppen(
 					];
 				})
 		}))
-		.filter((g) => g.projekte.length > 0);
+		.filter((g) => g.projekte.length > 0)
+		.map((g) => ({ ...g, wartet: g.projekte.reduce((n, p) => n + p.wartet, 0) }));
 }
 
 /** Wohin eine Unterseite in der Leiste führt; die Adresse baut die Komponente. */
