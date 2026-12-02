@@ -21,6 +21,11 @@ Hinzugefügt
   Zeichen in einem festen Feld vor den Teilen des Kerns, unter 64rem keines,
   bis unter 80rem eines, ab 80rem höchstens drei; nur mit Anmeldung.
 
+Behoben
+- Kopfteile der Projekte (vor der ersten Freigabe nachgebessert): Jedes steht in
+  einer eigenen Fehlergrenze und kennt sein Projekt; der Fokusring bleibt
+  sichtbar; ohne Anmeldung wird nichts geladen.
+
 0.43.0 - 2026-12-02
 -------------------
 
