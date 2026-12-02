@@ -160,6 +160,59 @@ describe('Dauerprobe der öffentlichen Bau-Dateien', () => {
 		expect(baulisteLesen(text.split('export const projektKopfEnde')[0] ?? '').kopf).toEqual([]);
 	});
 
+	it('Texte der Kopfteile sind Suchbegriffe, auch kurze; in die gesehenen Texte gehen sie nicht ein', () => {
+		const geschuetzt = `export const s = "${SATZ} mit";`;
+		/** Hängt ein Kopfteil an die Bauliste aus `aufbau`. */
+		const mitKopfteil = (a: { bau: string; bauliste: string; web: string }, inhalt?: string) => {
+			const datei = join(a.web, 'zqxprojekt', 'kopf', 'Ende.svelte').replaceAll('\\', '/');
+			if (inhalt !== undefined) {
+				mkdirSync(join(a.web, 'zqxprojekt', 'kopf'));
+				writeFileSync(datei, inhalt);
+			}
+			writeFileSync(
+				a.bauliste,
+				readFileSync(a.bauliste, 'utf8').replace(
+					'export const projektKopfEnde: Record<string, Laden> = {};',
+					`export const projektKopfEnde: Record<string, Laden> = {\n\tzqxprojekt: () => import('${datei}')\n};`
+				)
+			);
+			return a;
+		};
+		const kopfteil = '<span title="Briefkasten zqxpost öffnen">Wurzelpostfach</span>\n';
+		// Nur im geschützten Teil: grün, das Kopfteil ist gezählt, die gesehenen Texte bleiben die der Seite.
+		const gut = mitKopfteil(
+			aufbau('export const a = 1;', `${geschuetzt} "Wurzelpostfach"`),
+			kopfteil
+		);
+		const e = probe({ ...gut, huelle: HUELLE });
+		expect(e.stufe).toBe(0);
+		expect([e.kopfteile, e.kopfBegriffe, e.kopfFehlend]).toEqual([1, 2, 0]);
+		expect([e.texte, e.gesehen]).toEqual([1, 1]);
+		// Ein Wort aus dem Text des Kopfteils in einer öffentlichen Datei: rot, nur Zahlen.
+		const wort = mitKopfteil(aufbau('export const a = "Wurzelpostfach";', geschuetzt), kopfteil);
+		const rot = probe({ ...wort, huelle: HUELLE });
+		expect(rot.stufe).toBe(1);
+		expect(rot.funde).toEqual([{ datei: '_app/immutable/chunks/oeffentlich.js', anzahl: 1 }]);
+		expect(JSON.stringify(rot)).not.toContain('Wurzelpostfach');
+		// Ebenso ein kurzes Stück aus einem Attribut.
+		const attribut = mitKopfteil(
+			aufbau('export const a = "Briefkasten zqxpost öffnen";', geschuetzt),
+			kopfteil
+		);
+		expect(probe({ ...attribut, huelle: HUELLE }).stufe).toBe(1);
+		// Steht der Text in der Hülle, ist er frei.
+		expect(probe({ ...wort, huelle: `${HUELLE} 'Wurzelpostfach'` }).stufe).toBe(0);
+		// Ein Kopfteil, dessen Datei fehlt oder sich nicht lesen lässt: nicht prüfbar.
+		const fehlt = probe({
+			...mitKopfteil(aufbau('export const a = 1;', geschuetzt)),
+			huelle: HUELLE
+		});
+		expect([fehlt.stufe, fehlt.kopfFehlend]).toEqual([2, 1]);
+		expect(fehlt.satz).toContain('Kopfteile der Bauliste fehlen');
+		const kaputt = mitKopfteil(aufbau('export const a = 1;', geschuetzt), '<span>{#if}</span>\n');
+		expect(probe({ ...kaputt, huelle: HUELLE }).stufe).toBe(2);
+	});
+
 	it('grün, wenn Slug und Text nur in geschützten Dateien stehen; ein Wort der Hülle ist frei', () => {
 		const { bau, bauliste } = aufbau(
 			'export const a = "/pc";',
