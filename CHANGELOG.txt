@@ -14,6 +14,13 @@ Eine Fassung heißt „x.y.z - JJJJ-MM-TT“, ganz oben steht immer Unreleased.
 Unreleased
 ----------
 
+Hinzugefügt
+- Symbol „briefkasten“ im gemeinsamen Baustein Symbol, etwa für das Kopfteil
+  einer Post-Seite in der oberen Leiste.
+- Die Kopfleiste zeigt die Kopfteile der Projekte (kopf/Ende.svelte): je ein
+  Zeichen in einem festen Feld vor den Teilen des Kerns, unter 64rem keines,
+  bis unter 80rem eines, ab 80rem höchstens drei; nur mit Anmeldung.
+
 0.43.0 - 2026-12-02
 -------------------
 

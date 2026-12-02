@@ -84,6 +84,8 @@ vi.mock('#lib/freikanal.svelte.ts', () => ({
 			abgemeldet.add(l);
 			return () => abgemeldet.delete(l);
 		},
+		// Die Kopfteile der Projekte laden bei „bereit“; hier ohne Bedeutung.
+		onBereit: () => () => undefined,
 		zustand: 'angemeldet',
 		aktiv: 'geschuetzt'
 	}
@@ -161,6 +163,21 @@ vi.mock('#lib/bau.svelte.ts', () => ({
 }));
 vi.mock('#lib/components/LiveBadge.svelte', () => ({ default: vi.fn() }));
 vi.mock('#lib/components/FassungWache.svelte', () => ({ default: vi.fn() }));
+// Kopfteile der Projekte: eine nachgebildete Bauliste mit einem Kopfteil statt der echten Liste.
+vi.mock('#lib/components/projekt/bauliste-laden.ts', async () => {
+	const { createRawSnippet } = await import('svelte');
+	const zeichen = createRawSnippet(() => ({ render: () => '<span>Probe-Kopfteil</span>' }));
+	return {
+		bauliste: () =>
+			Promise.resolve({
+				projektSeiten: {},
+				projektUnterseiten: {},
+				projektKopfEnde: {
+					probe: () => Promise.resolve({ default: zeichen })
+				}
+			})
+	};
+});
 
 const { default: Layout } = await import('./+layout.svelte');
 
@@ -239,6 +256,20 @@ describe('Kopfleiste im Layout (Fassung 3)', () => {
 		// Kein Band mehr: die Glocke trägt die Zahl.
 		expect(document.querySelector('.band')).toBeNull();
 		expect(glocke).toHaveAccessibleName('Meldungen: 1 ungelesen');
+	});
+
+	it('ein Kopfteil eines Projekts steht in .rechts vor den Teilen aus KOPF_ENDE', async () => {
+		const kopf = zeige('/');
+		const rechts = kopf.querySelector('.rechts');
+		if (rechts === null) throw new Error('rechts fehlt');
+		const teil = await vi.waitFor(() => {
+			const t = rechts.querySelector('[data-kopfteil="probe"]');
+			if (t === null) throw new Error('Kopfteil fehlt');
+			return t;
+		});
+		expect(teil).toHaveTextContent('Probe-Kopfteil');
+		const himmel = within(rechts as HTMLElement).getByRole('link', { name: /^Mond: abnehmend/ });
+		expect(teil.compareDocumentPosition(himmel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 	});
 
 	it('Unterseite: Symbol › Projekte › Projekt › Unterseite; in der Leiste Projekt und Unterseite markiert', () => {
@@ -392,7 +423,8 @@ describe('Live-Lücken im Layout: gezielt statt refreshAll', () => {
 
 	it('Abmelden, Widerruf, Ablauf: lädt Benutzer-Daten, die geschützt geladenen Seiten und die Projektliste neu (deren 401 leitet zur Anmeldung); nach dem Schließen nichts mehr', () => {
 		zeige('/daten');
-		expect(abgemeldet.size).toBe(1);
+		// Zwei Hörer: das Layout und die Kopfteile der Projekte (leeren sich beim Abmelden).
+		expect(abgemeldet.size).toBe(2);
 		nav.invalidate.mockClear();
 		for (const l of abgemeldet) l();
 		expect(nav.refreshAll).not.toHaveBeenCalled();

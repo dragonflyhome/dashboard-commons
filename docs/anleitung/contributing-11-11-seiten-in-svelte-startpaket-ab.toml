@@ -21,7 +21,7 @@ zeilen = [
 [[block]]
 titel = 'Das Kopfteil (kopf/Ende.svelte)'
 text = '''
-Der Ordner kopf/ hat damit eine Bedeutung: Die Datei kopf/Ende.svelte ist das Kopfteil des Projekts. Wer kopf/ schon für Hilfsdateien nutzt, lässt sie dort; nur der Name Ende.svelte ist vergeben. Höchstens ein Kopfteil je Projekt. Die Bauliste führt es in der Tabelle projektKopfEnde. In dieser Fassung zeichnet die Kopfleiste Kopfteile noch nicht; das folgt im nächsten Schritt.
+Der Ordner kopf/ hat damit eine Bedeutung: Die Datei kopf/Ende.svelte ist das Kopfteil des Projekts. Wer kopf/ schon für Hilfsdateien nutzt, lässt sie dort; nur der Name Ende.svelte ist vergeben. Höchstens ein Kopfteil je Projekt. Die Bauliste führt es in der Tabelle projektKopfEnde. Die Kopfleiste zeichnet es vor den Teilen des Kerns in einem festen Feld von 2.75rem: unter 64rem Breite keines, bis unter 80rem eines, ab 80rem höchstens drei, nur mit Anmeldung.
 
 Ein Kopfteil setzt eine eigene Seite voraus: In die Bauliste kommen nur Projekte mit Seite.svelte. Ein Projekt, das nur kopf/Ende.svelte hat, wird nicht geprüft und nicht aufgenommen.
 
