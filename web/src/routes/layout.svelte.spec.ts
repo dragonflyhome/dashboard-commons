@@ -84,6 +84,8 @@ vi.mock('#lib/freikanal.svelte.ts', () => ({
 			abgemeldet.add(l);
 			return () => abgemeldet.delete(l);
 		},
+		// Die Kopfteile der Projekte laden bei „bereit“; hier ohne Bedeutung.
+		onBereit: () => () => undefined,
 		zustand: 'angemeldet',
 		aktiv: 'geschuetzt'
 	}
@@ -392,7 +394,8 @@ describe('Live-Lücken im Layout: gezielt statt refreshAll', () => {
 
 	it('Abmelden, Widerruf, Ablauf: lädt Benutzer-Daten, die geschützt geladenen Seiten und die Projektliste neu (deren 401 leitet zur Anmeldung); nach dem Schließen nichts mehr', () => {
 		zeige('/daten');
-		expect(abgemeldet.size).toBe(1);
+		// Zwei Hörer: das Layout und die Kopfteile der Projekte (leeren sich beim Abmelden).
+		expect(abgemeldet.size).toBe(2);
 		nav.invalidate.mockClear();
 		for (const l of abgemeldet) l();
 		expect(nav.refreshAll).not.toHaveBeenCalled();

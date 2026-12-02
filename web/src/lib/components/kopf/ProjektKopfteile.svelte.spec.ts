@@ -20,7 +20,8 @@ function teil(name: string): () => Promise<{ default: unknown }> {
 	return () =>
 		import('./ProjektKopfteile.svelte').then(() => ({
 			default: ($$anchor: Comment) => {
-				zeichen($$anchor);
+				// Im Test genügt die innere Form eines Bausteins: eine Funktion, die an den Anker zeichnet.
+				(zeichen as unknown as (anker: Comment) => void)($$anchor);
 			}
 		}));
 }

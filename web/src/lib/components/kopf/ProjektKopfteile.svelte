@@ -5,7 +5,7 @@
 	 * Die Bauliste führt sie in `projektKopfEnde`, schon nach dem Namen des
 	 * Projektordners geordnet; gezeigt werden höchstens drei.
 	 *
-	 * - Jedes steht in einem festen Feld von 2.75rem mit `contain: strict`: Es kann die
+	 * - Jedes steht in einem festen Feld von 2.75rem mit `contain: layout paint`: Es kann die
 	 *   Kopfleiste weder verschieben noch über Schloss und Live-Punkt zeichnen.
 	 * - Nach der Breite: unter 64rem keines, bis unter 80rem eines, ab 80rem drei (die
 	 *   Kopfleiste ist eng; die Seite des Projekts bleibt über die Liste erreichbar).
@@ -75,7 +75,7 @@
 		width: 2.75rem;
 		height: 2.75rem;
 		overflow: hidden;
-		contain: strict;
+		contain: layout paint;
 	}
 	@media (min-width: 64rem) {
 		.kopfteil:nth-child(-n + 1) {
