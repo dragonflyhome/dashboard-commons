@@ -16,6 +16,12 @@
 	 * Projektgruppen (Entscheidung projektgruppe): ein Eintrag mit
 	 * dem Titel der Gruppe (führt zur Gruppenseite), darunter eingerückt die
 	 * Teile, an der Stelle des ersten Teils.
+	 *
+	 * Aufklappen: Jede Kategorie (Schwerpunkt) klappt über einen Knopf in ihrer Überschrift,
+	 * jede Gruppe über einen Knopf neben ihrem Eintrag ihre Teile; zu stehen die Einträge
+	 * nicht im Dokument. Gemerkt je Gerät in #lib/zugeklappt.svelte.ts, anfangs ist alles
+	 * offen. Liegt die aktuelle Seite in etwas Zugeklapptem, klappt es auf (und bleibt so),
+	 * sonst wäre die Markierung unsichtbar.
 	 */
 	import { resolve } from '$app/paths';
 	import StatusDot from '#lib/components/StatusDot.svelte';
@@ -30,6 +36,14 @@
 		type LeistenUnterseite
 	} from '#lib/projekte.ts';
 	import type { GruppeAnzeige, ProjectSummary } from '$vertrag';
+	import { untrack } from 'svelte';
+	import {
+		hierAufklappen,
+		klappGruppe,
+		klappKategorie,
+		umklappen,
+		zugeklappt
+	} from '#lib/zugeklappt.svelte.ts';
 
 	interface Props {
 		/** Die Projektliste (frei); `null`: ließ sich nicht laden. */
@@ -76,6 +90,29 @@
 				return resolve('/projects/[slug]/vorschau', { slug });
 		}
 	}
+
+	const kennung = $props.id();
+
+	/** Kategorie und Gruppe der aktuellen Seite (Schlüssel aus #lib/zugeklappt.svelte.ts). */
+	const hierOrte = $derived(
+		gruppen.flatMap((g) =>
+			g.projekte.flatMap((p) => {
+				const teilHier = p.teile?.some((t) => t.slug === markiert.projekt) ?? false;
+				const hier = teilHier || (p.teile ? markiert.gruppe : markiert.projekt) === p.slug;
+				if (!hier) return [];
+				return teilHier ? [klappKategorie(g.name), klappGruppe(p.slug)] : [klappKategorie(g.name)];
+			})
+		)
+	);
+	// Einmal je Seite (samt ihren Orten): ein neuer Stand der Liste oder eine zweite Leiste
+	// klappt nicht wieder auf, was auf dieser Seite selbst zugeklappt wurde.
+	$effect(() => {
+		const orte = hierOrte;
+		const seite = JSON.stringify([markiert.projekt, markiert.gruppe ?? null, orte]);
+		untrack(() => {
+			hierAufklappen(seite, orte);
+		});
+	});
 
 	const zahlen = $derived<Record<string, { n: number; text: string }>>({
 		anstehend: { n: jetztZahl, text: 'jetzt anstehend' },
@@ -150,36 +187,76 @@
 	{#if projekte === null}
 		<p class="muted small leer">Die Projekte lassen sich gerade nicht laden.</p>
 	{/if}
-	{#each gruppen as g (g.name)}
+	{#each gruppen as g, gi (g.name)}
+		{@const zu = zugeklappt.has(klappKategorie(g.name))}
 		<section class="gruppe" aria-label={g.name}>
-			<h3 class="gruppe-name">{g.name}</h3>
-			<ul class="plain">
-				<!-- Gruppen mit eigenem Schlüssel: nie gleich einem Projekt-Slug. -->
-				{#each g.projekte as p (p.teile ? gruppenSchluessel(p.slug) : p.slug)}
-					{#if p.teile}
-						<!-- Projektgruppe: ein Eintrag zur Gruppenseite, die Teile eingerückt darunter. -->
-						<li>
-							<a
-								class="eintrag projekt"
-								class:hier={markiert.gruppe === p.slug ||
-									p.teile.some((t) => t.slug === markiert.projekt)}
-								href={resolve('/gruppen/[slug]', { slug: p.slug })}
-								aria-current={markiert.gruppe === p.slug ? 'page' : undefined}
-								onclick={() => ongewaehlt?.()}
-								><StatusDot bedeutung={p.bedeutung} decorative /><span class="name">{p.titel}</span
-								>{@render zahl(p.wartet, 'warten auf dich', 'wartet')}</a
-							>
-							<ul class="plain unter" aria-label="Teile von {p.titel}">
-								{#each p.teile as t (t.slug)}
-									{@render projektEintrag(t)}
-								{/each}
-							</ul>
-						</li>
-					{:else}
-						{@render projektEintrag(p)}
-					{/if}
-				{/each}
-			</ul>
+			<h3 class="gruppe-name">
+				<button
+					type="button"
+					class="klapp kategorie"
+					aria-expanded={!zu}
+					aria-controls={zu ? undefined : `${kennung}-k${String(gi)}`}
+					onclick={() => {
+						umklappen(klappKategorie(g.name));
+					}}
+					><span class="pfeil" aria-hidden="true">{zu ? '▸' : '▾'}</span><span class="name"
+						>{g.name}</span
+					>{#if zu}{@render zahl(
+							g.projekte.reduce((n, p) => n + p.wartet, 0),
+							'warten auf dich',
+							'wartet'
+						)}{/if}</button
+				>
+			</h3>
+			{#if !zu}
+				<ul class="plain" id="{kennung}-k{gi}">
+					<!-- Gruppen mit eigenem Schlüssel: nie gleich einem Projekt-Slug. -->
+					{#each g.projekte as p (p.teile ? gruppenSchluessel(p.slug) : p.slug)}
+						{#if p.teile}
+							{@const teileZu = zugeklappt.has(klappGruppe(p.slug))}
+							<!-- Projektgruppe: ein Eintrag zur Gruppenseite, daneben der Knopf für die Teile, sie eingerückt darunter. -->
+							<li>
+								<div class="mit-klapp">
+									<a
+										class="eintrag projekt"
+										class:hier={markiert.gruppe === p.slug ||
+											p.teile.some((t) => t.slug === markiert.projekt)}
+										href={resolve('/gruppen/[slug]', { slug: p.slug })}
+										aria-current={markiert.gruppe === p.slug ? 'page' : undefined}
+										onclick={() => ongewaehlt?.()}
+										><StatusDot bedeutung={p.bedeutung} decorative /><span class="name"
+											>{p.titel}</span
+										>{@render zahl(p.wartet, 'warten auf dich', 'wartet')}</a
+									>
+									<button
+										type="button"
+										class="klapp teile"
+										aria-label="Teile von {p.titel}"
+										aria-expanded={!teileZu}
+										aria-controls={teileZu ? undefined : `${kennung}-g-${p.slug}`}
+										onclick={() => {
+											umklappen(klappGruppe(p.slug));
+										}}><span class="pfeil" aria-hidden="true">{teileZu ? '▸' : '▾'}</span></button
+									>
+								</div>
+								{#if !teileZu}
+									<ul
+										class="plain unter"
+										id="{kennung}-g-{p.slug}"
+										aria-label="Teile von {p.titel}"
+									>
+										{#each p.teile as t (t.slug)}
+											{@render projektEintrag(t)}
+										{/each}
+									</ul>
+								{/if}
+							</li>
+						{:else}
+							{@render projektEintrag(p)}
+						{/if}
+					{/each}
+				</ul>
+			{/if}
 		</section>
 	{/each}
 
@@ -221,10 +298,48 @@
 		border-top: 1px solid var(--line);
 	}
 	.gruppe-name {
-		margin: 0.625rem 0.625rem 0.125rem;
+		margin: 0.375rem 0 0;
 		font-size: var(--text-xs);
 		font-weight: 600;
+	}
+	/* Knöpfe zum Auf- und Zuklappen: Ziel 44 px hoch wie die Einträge, Pfeil wie im Verlauf. */
+	.klapp {
+		display: flex;
+		align-items: center;
+		gap: 0.375rem;
+		min-height: 2.75rem;
+		border: 0;
+		border-radius: 0.5rem;
+		background: transparent;
 		color: var(--muted);
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	.klapp:hover {
+		background: var(--accent-soft);
+		color: var(--text);
+	}
+	.klapp.kategorie {
+		width: 100%;
+		padding: 0.25rem 0.625rem;
+	}
+	.klapp.teile {
+		flex: none;
+		justify-content: center;
+		min-width: 2.75rem;
+	}
+	.pfeil {
+		flex: none;
+		width: 1em;
+	}
+	.mit-klapp {
+		display: flex;
+		align-items: stretch;
+	}
+	.mit-klapp > .eintrag {
+		flex: 1 1 auto;
+		min-width: 0;
 	}
 	.leer {
 		margin: 0.25rem 0.625rem;

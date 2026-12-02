@@ -14,6 +14,13 @@ Eine Fassung heißt „x.y.z - JJJJ-MM-TT“, ganz oben steht immer Unreleased.
 Unreleased
 ----------
 
+Hinzugefügt
+- Seitenleiste: Jede Kategorie und die Teile jeder Projektgruppe lassen sich
+  auf- und zuklappen (Knopf mit Pfeil, Tastatur und Vorlesehilfe). Der Stand
+  bleibt je Gerät gemerkt, anfangs ist alles offen; zugeklappt nennt die
+  Kategorie, wie viel auf dich wartet. Liegt die aktuelle Seite darin, klappt
+  sie auf.
+
 0.44.0 - 2026-12-02
 -------------------
 
