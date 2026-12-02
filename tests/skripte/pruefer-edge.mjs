@@ -1272,7 +1272,7 @@ async function kopfleiste3Pruefen(cdp, mitAnmeldung, unterseite, gruppenseite = 
         // Himmel: gibt zuerst nach (unter 64rem nur das Symbol); der Name bleibt ganz.
         pruefe(k.krumenBreite > 0, `${t}: die Brotkrumen behalten Platz`, `${k.krumenBreite} px`);
         const h = k.himmel;
-        pruefe(h !== null && h.ortVoll !== "" && (h.name ?? "").includes(`Ort: ${h.ortVoll}. Zum Kalender`) && /^Mond: /.test(h.name ?? ""), `${t}: Himmel mit vollem Namen samt Ort`, JSON.stringify(h));
+        pruefe(h !== null && h.ortVoll !== "" && (h.name ?? "").includes(`Ort: ${h.ortVoll}. Zu Heute`) && /^Mond: /.test(h.name ?? ""), `${t}: Himmel mit vollem Namen samt Ort`, JSON.stringify(h));
         pruefe(h !== null && h.ortSichtbar === breite >= 1024 && h.zeitenSichtbar === breite >= 1024, `${t}: Himmel zeigt ${breite >= 1024 ? "Zeiten und Ort" : "nur das Symbol (Schublade)"}`, JSON.stringify(h));
         pruefe(h !== null && h.rand !== "none" && h.rand !== "", `${t}: die Mondscheibe hat einen Rand`, h?.rand ?? "");
         if (h !== null && phaseGrad !== null) {
@@ -1386,6 +1386,43 @@ async function kopfleiste3Pruefen(cdp, mitAnmeldung, unterseite, gruppenseite = 
           pruefe(k.knopf === null && k.festSichtbar, `${t}: feste Leiste, kein Knopf der Schublade`);
           pruefe(/^Anstehend/.test(k.festLinks[0] ?? "") && k.festLinks.some((l) => l.startsWith("Entscheidungen")) && !k.festLinks.some((l) => /^PC\b/.test(l)), `${t}: Leiste oben Anstehend, unten Entscheidungen, kein PC`, k.festLinks.slice(0, 4).join(", "));
           pruefe(k.festAktuell.length === 1 && /^Anstehend/.test(k.festAktuell[0]), `${t}: in der Leiste ist „Anstehend“ markiert`, JSON.stringify(k.festAktuell));
+          // Aufklappen: Kategorien und Gruppen der festen Leiste (mit Anmeldung, hell, 1280 px).
+          if (mitAnmeldung && thema === "light" && breite === 1280) try {
+            const klapp = await cdp.rufe(() => {
+              const nav = document.querySelector('.leiste-fest nav[aria-label="Seiten"]');
+              const knoepfe = [...(nav?.querySelectorAll("button.klapp") ?? [])].map((b) => {
+                const r = b.getBoundingClientRect();
+                return { name: b.textContent.trim() || b.getAttribute("aria-label"), gruppe: b.classList.contains("teile"), breite: Math.round(r.width), hoehe: Math.round(r.height), offen: b.getAttribute("aria-expanded"), liste: document.getElementById(b.getAttribute("aria-controls") ?? "") !== null };
+              });
+              return { knoepfe, seitlich: nav ? nav.scrollWidth - nav.clientWidth : -1 };
+            });
+            const kat = klapp.knoepfe.filter((x) => !x.gruppe);
+            const grp = klapp.knoepfe.filter((x) => x.gruppe);
+            pruefe(kat.length > 0 && klapp.knoepfe.every((x) => x.offen === "true" && x.liste), `${t}: jede Kategorie und Gruppe hat einen offenen Knopf, der auf seine Liste zeigt`, JSON.stringify(klapp.knoepfe.slice(0, 4)));
+            pruefe(kat.every((x) => x.hoehe >= 44) && grp.every((x) => x.hoehe >= 44 && x.breite >= 44), `${t}: Knöpfe zum Aufklappen mindestens 44 px`, JSON.stringify(klapp.knoepfe.map((x) => `${x.breite}×${x.hoehe}`)));
+            pruefe(klapp.seitlich <= 0, `${t}: die Leiste rollt mit den Knöpfen nicht seitlich`, `${klapp.seitlich} px`);
+            if (grp.length === 0) hinweise.push(`kopfleiste-3 (${wer}): keine Projektgruppe im Bau, der Knopf für die Teile ist nur in den Komponententests geprüft.`);
+            // Tastatur: Tab für :focus-visible, Enter klappt zu (Liste fehlt), Leertaste wieder auf.
+            await cdp.taste("Tab", { vk: 9 });
+            await cdp.rufe(() => document.querySelector('.leiste-fest nav[aria-label="Seiten"] button.klapp')?.focus());
+            await cdp.taste("Enter", { vk: 13, text: "\r" });
+            const zu = await bisWahr(cdp, () => document.querySelector('.leiste-fest nav[aria-label="Seiten"] button.klapp')?.getAttribute("aria-expanded") === "false");
+            const nachZu = await cdp.rufe(() => {
+              const b = document.querySelector('.leiste-fest nav[aria-label="Seiten"] button.klapp');
+              const s = getComputedStyle(b);
+              return { fokus: document.activeElement === b, ring: (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) >= 1) || (s.boxShadow !== "none" && s.boxShadow !== ""), steuert: b.getAttribute("aria-controls"), gemerkt: localStorage.getItem("dashboard-zugeklappt") };
+            });
+            pruefe(zu && nachZu.fokus && nachZu.ring && nachZu.steuert === null && (nachZu.gemerkt ?? "").startsWith('["kategorie:'), `${t}: Enter klappt die erste Kategorie zu, Fokus mit Ring bleibt, gemerkt`, JSON.stringify(nachZu));
+            await cdp.taste(" ", { code: "Space", vk: 32, text: " " });
+            const auf = await bisWahr(cdp, () => {
+              const b = document.querySelector('.leiste-fest nav[aria-label="Seiten"] button.klapp');
+              return b?.getAttribute("aria-expanded") === "true" && document.getElementById(b.getAttribute("aria-controls") ?? "") !== null;
+            });
+            pruefe(auf && (await cdp.rufe(() => localStorage.getItem("dashboard-zugeklappt"))) === null, `${t}: die Leertaste klappt sie wieder auf, nichts mehr gemerkt`);
+          } finally {
+            // Scheitert ein Schritt, bleibt sonst eine Kategorie im Profil zu und stört spätere Prüfungen.
+            await cdp.rufe(() => localStorage.removeItem("dashboard-zugeklappt"));
+          }
         }
 
         // Glocke: Klappfeld ohne Seitensperre, Escape schließt.
