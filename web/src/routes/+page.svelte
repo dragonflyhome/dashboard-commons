@@ -189,7 +189,7 @@
 	{/if}
 
 	<!-- Entscheidung archiv-status: der einzige Weg ins Archiv, ohne Zahl und ohne Namen. -->
-	<p class="archiv-link"><a href={resolve('/projekte/archiviert')}>Archiv</a></p>
+	<p class="archiv-link"><a href={resolve('/projekte/archiviert')}>Projektarchiv</a></p>
 </section>
 
 <div class="two">

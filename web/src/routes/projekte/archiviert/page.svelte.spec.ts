@@ -22,7 +22,7 @@ describe('/projekte/archiviert (Entscheidung archiv-status)', () => {
 			},
 			fehler: null
 		});
-		expect(screen.getByRole('heading', { level: 1, name: 'Archiv' })).toBeInTheDocument();
+		expect(screen.getByRole('heading', { level: 1, name: 'Projektarchiv' })).toBeInTheDocument();
 		const links = screen.getAllByRole('link');
 		expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
 			['Alter Umzug', '/projects/alter-umzug'],

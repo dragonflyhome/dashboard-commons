@@ -17,10 +17,10 @@
 </script>
 
 <svelte:head>
-	<title>{seitenTitel('Archiv')}</title>
+	<title>{seitenTitel('Projektarchiv')}</title>
 </svelte:head>
 
-<h1>Archiv</h1>
+<h1>Projektarchiv</h1>
 <p class="muted">Ruhende Projekte. Sie melden sich nirgends; ihre Seiten bleiben, wie sie sind.</p>
 
 {#if data.fehler !== null}

@@ -176,7 +176,7 @@ export function kopfleiste(
 	// Entscheidung archiv-status: die Archivansicht unter der Projektübersicht,
 	// ohne Eintrag in der Seitenleiste.
 	if (routeId === '/projekte/archiviert') {
-		return fertig([{ text: 'Projekte', ziel: { art: 'projekte' } }], 'Archiv', KEINE);
+		return fertig([{ text: 'Projekte', ziel: { art: 'projekte' } }], 'Projektarchiv', KEINE);
 	}
 
 	if (erstes === 'katalog' && teile.length > 2) {
