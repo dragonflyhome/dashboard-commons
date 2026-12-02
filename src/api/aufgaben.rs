@@ -85,12 +85,12 @@ pub const SATZ_KNOPF_ETWAS_ANDERES: &str = "„Etwas anderes …“ setzt das Da
 
 const MUSTER_NEU: &str = r#"{"projekt": "dashboard", "von": "chat:dashboard", "titel": "…", "link": "https://…", "knopf": ["ja", "nein"], "frist": "2026-10-30", "ablauf": "2026-10-28T18:00:00+01:00", "prioritaet": "bald"} (nur projekt und titel sind Pflicht; statt frist eine bewegliche Frist: "frist_bezug": {"ereignis": "zusage-da", "abstand": "+14 Tage"})"#;
 const MUSTER_HAKEN: &str = r#"{"antwort": "ja"} (nur bei Aufgaben mit Knöpfen; sonst leer; eigene Worte: {"antwort": "etwas-anderes", "eigene": "…"})"#;
-const MUSTER_AENDERN: &str = r#"{"titel": "…", "knopf": ["ja", "nein"], "frist": "2026-11-10", "von": "chat:beispiel"} (mindestens eines von titel, knopf, frist, frist_bezug; knopf null: nur der Haken; frist null: ohne Frist; beweglich: "frist_bezug": {"ereignis": "zusage-da", "abstand": "+1 Monat"})"#;
+const MUSTER_AENDERN: &str = r#"{"titel": "…", "knopf": ["ja", "nein"], "frist": "2026-11-10", "von": "chat:beispiel"} (mindestens eines von titel, knopf, frist, frist_bezug, link; knopf null: nur der Haken; frist null: ohne Frist; link null: ohne Link; beweglich: "frist_bezug": {"ereignis": "zusage-da", "abstand": "+1 Monat"})"#;
 pub const SATZ_AENDERN_NUR_CHAT: &str = "Eine Aufgabe ändert nur der Chat ihres Projekts (per curl), nicht der Browser.";
 pub const SATZ_AENDERN_EIGENER_CHAT: &str = "Eine Aufgabe ändert nur der Chat ihres Projekts: `von` weglassen oder `chat:<projekt>` der Aufgabe angeben.";
 pub const SATZ_AENDERN_NICHT_OFFEN: &str =
     "Diese Aufgabe ist nicht mehr offen (erledigt, abgelaufen, zurückgezogen oder im Archiv); ändern geht nur bei offenen. Bitte eine neue anlegen.";
-pub const SATZ_AENDERN_NICHTS: &str = "Es fehlt, was sich ändern soll: `titel`, `knopf`, `frist` oder `frist_bezug`.";
+pub const SATZ_AENDERN_NICHTS: &str = "Es fehlt, was sich ändern soll: `titel`, `knopf`, `frist`, `frist_bezug` oder `link`.";
 pub const SATZ_FRIST_UND_BEZUG: &str = "Eine Frist ist entweder fest (`frist`) oder beweglich (`frist_bezug` mit `ereignis` und `abstand`), nicht beides.";
 const MUSTER_ZURUECK: &str = r#"{"von": "chat:dashboard"} (freiwillig, leerer Inhalt geht auch)"#;
 
@@ -141,6 +141,9 @@ struct AenderungKoerper {
     /// Etappe B3: `null` nimmt die bewegliche Frist weg.
     #[serde(default, deserialize_with = "doppelt")]
     frist_bezug: Option<Option<FristBezug>>,
+    /// Zielbild wartet-brauchbar: `null` entfernt den Link; die Kennung bleibt, Verweise darauf auch.
+    #[serde(default, deserialize_with = "doppelt")]
+    link: Option<Option<String>>,
     #[serde(default)]
     von: Option<String>,
 }
@@ -593,7 +596,7 @@ pub async fn aendern(State(state): State<AppState>, Path(id): Path<String>, kopf
     if aus_browser(&kopf) {
         return Err(AppError::unlesbar(SATZ_AENDERN_NUR_CHAT));
     }
-    if k.titel.is_none() && k.knopf.is_none() && k.frist.is_none() && k.frist_bezug.is_none() {
+    if k.titel.is_none() && k.knopf.is_none() && k.frist.is_none() && k.frist_bezug.is_none() && k.link.is_none() {
         return Err(AppError::unlesbar(SATZ_AENDERN_NICHTS));
     }
     let titel = match k.titel {
@@ -618,6 +621,16 @@ pub async fn aendern(State(state): State<AppState>, Path(id): Path<String>, kopf
         Some(None) => Some(None),
         Some(Some(f)) => Some(Some(frist_pruefen(f.trim())?)),
     };
+    // Derselbe Link-Check wie beim Anlegen; der Link bleibt im Speicher, nie im Protokoll.
+    let link = match k.link {
+        None => None,
+        Some(None) => Some(None),
+        Some(Some(l)) => {
+            let l = Zeroizing::new(l);
+            link_pruefen(&l)?;
+            Some(Some(l))
+        }
+    };
     let von = angegeben(k.von).map(|v| herkunft_pruefen(&v, false).map(|()| v)).transpose()?;
     if matches!(frist, Some(Some(_))) && matches!(k.frist_bezug, Some(Some(_))) {
         return Err(AppError::unlesbar(SATZ_FRIST_UND_BEZUG));
@@ -635,7 +648,11 @@ pub async fn aendern(State(state): State<AppState>, Path(id): Path<String>, kopf
     };
     let aenderung = AufgabeAenderung { titel, knopf, frist, frist_bezug, von };
     let id2 = id.clone();
-    let ergebnis = Speicher::im_hintergrund(state.speicher()?, move |s| s.aufgabe_aendern(&id2, &aenderung, &jetzt)).await.map_err(aufgabenfehler)?;
+    let ergebnis = Speicher::im_hintergrund(state.speicher()?, move |s| {
+        s.aufgabe_aendern(&id2, &aenderung, link.as_ref().map(|l| l.as_ref().map(|l| l.as_bytes())), &jetzt)
+    })
+    .await
+    .map_err(aufgabenfehler)?;
     let geaendert = match ergebnis {
         Aendern::Geaendert(a) => {
             tracing::info!("Aufgabe {} geändert ({} Einträge im Verlauf)", a.id, a.verlauf.len());
@@ -643,7 +660,7 @@ pub async fn aendern(State(state): State<AppState>, Path(id): Path<String>, kopf
             true
         }
         Aendern::Unveraendert(_) => false,
-        Aendern::NichtOffen(_) => return Err(AppError::unlesbar(SATZ_AENDERN_NICHT_OFFEN)),
+        Aendern::NichtOffen(_) => return Err(AppError::konflikt(SATZ_AENDERN_NICHT_OFFEN)),
         Aendern::FremderChat => return Err(AppError::abgelehnt(SATZ_AENDERN_EIGENER_CHAT)),
     };
     Ok(Json(AufgabeGeaendert { aufgabe: ansicht(&state, id, jetzt).await?, geaendert }))
@@ -1391,10 +1408,12 @@ mod tests {
         // Der Haken geht mit der neuen Form (ohne Knöpfe).
         let (status, v) = schicke(&state, post_browser(&format!("/api/aufgaben/{id}/erledigt"), "")).await;
         assert_eq!((status, v["aufgabe"]["zustand"].as_str()), (StatusCode::OK, Some("erledigt")), "{v}");
-        // Danach: nicht mehr offen, 422.
-        let (status, v) = schicke(&state, post(&format!("/api/aufgaben/{id}"), r#"{"titel": "zu spät"}"#)).await;
-        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{v}");
-        assert_eq!(v["fehler"], SATZ_AENDERN_NICHT_OFFEN);
+        // Danach: nicht mehr offen, 409 (auch für den Link).
+        for koerper in [r#"{"titel": "zu spät"}"#, r#"{"link": "https://beispiel.invalid/neu"}"#] {
+            let (status, v) = schicke(&state, post(&format!("/api/aufgaben/{id}"), koerper)).await;
+            assert_eq!(status, StatusCode::CONFLICT, "{koerper}: {v}");
+            assert_eq!(v["fehler"], SATZ_AENDERN_NICHT_OFFEN);
+        }
     }
 
     /// Nur der Chat des Projekts, nie der Browser; falsche Felder 422; nichts geschrieben.
@@ -1421,7 +1440,8 @@ mod tests {
             (r#"{"titel": "Unter\u200blagen"}"#, SATZ_FORMATZEICHEN),
             (r#"{"knopf": ["Etwas\u200danderes"]}"#, SATZ_FORMATZEICHEN),
             (r#"{"knopf": ["ja\u202e", "nein"]}"#, SATZ_FORMATZEICHEN),
-            (r#"{"link": "https://x.invalid"}"#, "kein passendes JSON"),
+            (r#"{"link": "javascript:alert(1)"}"#, "Link"),
+            (r#"{"link": ""}"#, "Link"),
         ] {
             let (status, v) = schicke(&state, post(&format!("/api/aufgaben/{id}"), koerper)).await;
             assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{koerper}: {v}");
@@ -1513,5 +1533,40 @@ mod tests {
             let soll = if cfg!(windows) { (StatusCode::SERVICE_UNAVAILABLE, Some("speicher-fehlt")) } else { (StatusCode::UNAUTHORIZED, Some("anmeldung")) };
             assert_eq!((status, v["art"].as_str()), soll, "{v}");
         }
+    }
+
+    /// Zielbild wartet-brauchbar: Den Link einer offenen Aufgabe ändert der Chat unter derselben
+    /// Kennung (Verweise darauf bleiben); setzen, ändern, entfernen stehen im Verlauf, der Link
+    /// selbst nie; ein unsicherer Link wird abgelehnt wie beim Anlegen.
+    #[tokio::test]
+    async fn link_nachtraeglich_aendern() {
+        let state = zustand();
+        let id = neu(&state, r#"{"projekt": "beispiel", "titel": "Im Portal bestätigen"}"#).await;
+        async fn link(state: &AppState, id: String) -> (Option<String>, Option<bool>) {
+            let (_, l) = schicke(state, get("/api/aufgaben?projekt=beispiel")).await;
+            let a = l["aufgaben"].as_array().unwrap().iter().find(|a| a["id"] == id.as_str()).unwrap().clone();
+            (a["link"].as_str().map(str::to_string), a["hat_link"].as_bool())
+        }
+        let neu_link = "https://portal.beispiel.invalid/bestaetigen?t=erfunden-neu";
+        for (koerper, soll, text) in [
+            (format!(r#"{{"link": "{LINK}"}}"#), Some(LINK), "Link gesetzt"),
+            (format!(r#"{{"link": "{neu_link}"}}"#), Some(neu_link), "Link geändert"),
+            (r#"{"link": null}"#.to_string(), None, "Link entfernt"),
+        ] {
+            let (status, v) = schicke(&state, post(&format!("/api/aufgaben/{id}"), &koerper)).await;
+            assert_eq!((status, v["geaendert"].as_bool(), v["aufgabe"]["id"].as_str()), (StatusCode::OK, Some(true), Some(id.as_str())), "{v}");
+            let letzter = v["aufgabe"]["verlauf"].as_array().unwrap().last().unwrap().clone();
+            assert_eq!((letzter["art"].as_str(), letzter["text"].as_str()), (Some("link"), Some(text)), "{v}");
+            assert_eq!((&letzter["alt"], &letzter["neu"]), (&serde_json::Value::Null, &serde_json::Value::Null), "der Link steht nie im Verlauf");
+            assert!(!v["aufgabe"]["verlauf"].to_string().contains("erfunden"), "{v}");
+            assert_eq!(link(&state, id.clone()).await, (soll.map(str::to_string), Some(soll.is_some())));
+        }
+        // Ohne Link noch einmal entfernen: nichts geändert.
+        let (status, v) = schicke(&state, post(&format!("/api/aufgaben/{id}"), r#"{"link": null}"#)).await;
+        assert_eq!((status, v["geaendert"].as_bool()), (StatusCode::OK, Some(false)), "{v}");
+        // Unsicher: abgelehnt, nichts geschrieben.
+        let (status, v) = schicke(&state, post(&format!("/api/aufgaben/{id}"), r#"{"link": "http://beispiel.invalid"}"#)).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{v}");
+        assert_eq!(link(&state, id.clone()).await, (None, Some(false)));
     }
 }

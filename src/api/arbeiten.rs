@@ -56,6 +56,8 @@ pub const SATZ_NUR_CHATS: &str = "Arbeiten melden nur die Chats (per curl); der 
 pub const SATZ_STAND: &str = "„stand“ ist laeuft, wartet, als-naechstes oder fertig.";
 pub const SATZ_WARTET_AUF: &str = "„wartet_auf“ ist inhaber, extern oder chat:<name> (etwa chat:dashboard).";
 pub const SATZ_VERWEIS: &str = "„verweis“ ist die Kennung einer Frage oder Aufgabe, etwa a-20261029-0001 oder schlusssatz.";
+/// Zielbild wartet-brauchbar: der Weg zur Antwort, wenn eine Arbeit oder ein Schritt auf den Inhaber wartet.
+pub const SATZ_INHABER_OHNE_WEG: &str = "Wer auf den Inhaber wartet, braucht einen Weg zur Antwort: Lege zuerst eine Aufgabe an (POST /api/aufgaben, mit „knopf“) oder stelle eine Frage in projects/<slug>/daten/fragen.toml, dann setze „verweis“ auf ihre Kennung.";
 const SATZ_NICHT_DA: &str = "Diese Arbeit gibt es nicht.";
 const SATZ_SCHRITT_NICHT_DA: &str = "Diesen Schritt gibt es in dieser Arbeit nicht.";
 /// `von` fehlt oder hat nicht die Form `chat:<name>` (`wer_ruft`).
@@ -255,6 +257,25 @@ fn etappe_pruefen(state: &AppState, wert: &str) -> Result<String, AppError> {
     }
 }
 
+/// Schranke (Zielbild wartet-brauchbar): Steht nach der Änderung `wartet` und `inhaber`, muss
+/// `verweis` auf eine offene Aufgabe oder eine unbeantwortete Frage desselben Projekts zeigen
+/// (`anstehend::offener_verweis`, dieselbe Regel wie in Anstehend); sonst 422 mit dem Weg.
+async fn weg_pruefen(state: &AppState, projekt: &str, stand: ArbeitsStand, wartet_auf: Option<&str>, verweis: Option<&str>) -> Result<(), AppError> {
+    if stand != ArbeitsStand::Wartet || wartet_auf != Some(crate::anstehend::INHABER) {
+        return Ok(());
+    }
+    let Some(v) = verweis else {
+        return Err(AppError::unlesbar(SATZ_INHABER_OHNE_WEG));
+    };
+    let inhalt = super::anstehend::inhalt_sammeln(state).await?;
+    if crate::anstehend::offener_verweis(&inhalt, projekt, v).is_some() {
+        return Ok(());
+    }
+    Err(AppError::unlesbar(format!(
+        "„verweis“ {v} zeigt auf keine offene Aufgabe und keine unbeantwortete Frage im Projekt {projekt} (beantwortet, erledigt, beim Chat oder unbekannt). {SATZ_INHABER_OHNE_WEG}"
+    )))
+}
+
 /// Ein leerbares Feld: `Some(None)` und `Some(Some(""))` leeren, sonst prüfen.
 fn leerbar(wert: Option<Option<String>>, pruefen: impl Fn(&str) -> Result<String, AppError>) -> Result<Option<Option<String>>, AppError> {
     match wert {
@@ -392,6 +413,7 @@ pub async fn anlegen(State(state): State<AppState>, kopf: HeaderMap, koerper: By
     let frist = angegeben(neu.frist).map(|f| frist_pruefen(&f)).transpose()?;
     let notiz = angegeben(neu.notiz).map(|n| notiz_pruefen(&n)).transpose()?;
     let etappe = angegeben(neu.etappe).map(|e| etappe_pruefen(&state, &e)).transpose()?;
+    weg_pruefen(&state, &neu.projekt, stand, wartet_auf.as_deref(), verweis.as_deref()).await?;
     let n = NeueArbeit { projekt: neu.projekt, von, titel, stand, wartet_auf, verweis, prioritaet, frist, notiz, etappe };
     let jetzt = aufgaben::jetzt();
     let a = Speicher::im_hintergrund(state.speicher()?, move |s| s.arbeit_anlegen(n, &jetzt)).await.map_err(arbeitsfehler)?;
@@ -445,6 +467,20 @@ pub async fn fortschreiben(
         notiz: leerbar(k.notiz, notiz_pruefen)?,
         etappe: leerbar(k.etappe, |e| etappe_pruefen(&state, e))?,
     };
+    // Nur wenn die Änderung das Warten berührt: Eine Notiz an einem alten Eintrag bleibt möglich.
+    // shortcut: Prüfen und Schreiben in zwei Zügen; wird die Frage dazwischen beantwortet, steht die Arbeit danach in `fehlbelegungen`. Bei Bedarf im Speicher prüfen.
+    if aenderung.stand.is_some() || aenderung.wartet_auf.is_some() || aenderung.verweis.is_some() {
+        let i = id.clone();
+        // Mit Schritten kommen Stand, Warten und Verweis aus ihnen (der Speicher lehnt das hier ab).
+        if let Some(v) =
+            Speicher::im_hintergrund(state.speicher()?, move |s| s.arbeit(&i)).await.map_err(ArbeitsFehler::arbeit)?.filter(|v| v.schritte.is_empty())
+        {
+            let stand = aenderung.stand.unwrap_or(v.stand);
+            let wartet_auf = aenderung.wartet_auf.clone().unwrap_or(v.wartet_auf);
+            let verweis = aenderung.verweis.clone().unwrap_or(v.verweis);
+            weg_pruefen(&state, &v.projekt, stand, wartet_auf.as_deref(), verweis.as_deref()).await?;
+        }
+    }
     let jetzt = aufgaben::jetzt();
     // Der Stand vorher: Die Meldung „fertig“ kommt nur beim Wechsel auf fertig,
     // nicht bei jeder Notiz an einer fertigen Arbeit (sonst käme sie nach dem
@@ -576,6 +612,17 @@ pub async fn schritt_aendern(
         freigeben: k.freigeben,
     };
     let nr = schritt_nr(&nr)?;
+    // Schranke wie bei der Arbeit, für den Stand des Schritts nach der Änderung (siehe fortschreiben).
+    if aenderung.stand.is_some() || aenderung.wartet_auf.is_some() || aenderung.verweis.is_some() {
+        let i = id.clone();
+        let arbeit = Speicher::im_hintergrund(state.speicher()?, move |s| s.arbeit(&i)).await.map_err(ArbeitsFehler::arbeit)?;
+        if let Some((a, s)) = arbeit.as_ref().and_then(|a| a.schritte.iter().find(|s| s.nr == nr).map(|s| (a, s))) {
+            let stand = aenderung.stand.unwrap_or(s.stand);
+            let wartet_auf = aenderung.wartet_auf.clone().unwrap_or_else(|| s.wartet_auf.clone());
+            let verweis = aenderung.verweis.clone().unwrap_or_else(|| s.verweis.clone());
+            weg_pruefen(&state, &a.projekt, stand, wartet_auf.as_deref(), verweis.as_deref()).await?;
+        }
+    }
     let jetzt = aufgaben::jetzt();
     let r = Speicher::im_hintergrund(state.speicher()?, move |s| s.schritt_aendern(&id, nr, &von, &aenderung, &jetzt)).await?;
     schritt_gemeldet(&state, &r, jetzt).await;

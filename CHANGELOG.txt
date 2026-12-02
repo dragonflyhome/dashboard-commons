@@ -14,6 +14,22 @@ Eine Fassung heißt „x.y.z - JJJJ-MM-TT“, ganz oben steht immer Unreleased.
 Unreleased
 ----------
 
+Hinzugefügt
+- Was auf den Inhaber wartet, führt zur Antwort: Eine Arbeit, die auf eine
+  offene Frage oder Aufgabe wartet, verlinkt dorthin (Anstehend, Startseite,
+  Projektseite), und die Frage bleibt sichtbar, auch hinter Platz 1.
+- /api/anstehend nennt in fehlbelegungen die Arbeiten, die auf den Inhaber
+  warten, ohne offene Frage oder Aufgabe (grund fehlt, leer, beantwortet,
+  erledigt); sie stehen beim Chat, nicht als „wartet auf dich“.
+- Den Link einer offenen Aufgabe ändert der Chat unter derselben Kennung
+  (link, null entfernt ihn); der Verlauf sagt es, ohne den Link.
+
+Geändert
+- Bruch: Wartet eine Arbeit oder ein Schritt auf den Inhaber, muss verweis auf
+  eine offene Aufgabe oder unbeantwortete Frage desselben Projekts zeigen,
+  sonst 422 mit dem Weg (nur wenn stand, wartet_auf oder verweis sich ändern).
+- Bruch: Eine nicht mehr offene Aufgabe zu ändern gibt 409 statt 422.
+
 0.44.0 - 2026-12-02
 -------------------
 

@@ -83,6 +83,8 @@ fn spalte_von(e: &AnstehendEintrag) -> Option<BacklogSpaltenArt> {
 fn karte(inhalt: &Inhalt, e: &AnstehendEintrag, spalte: BacklogSpaltenArt) -> BacklogKarte {
     let arbeit = (e.art == EintragsArt::Arbeit).then(|| inhalt.speicher.arbeiten.iter().find(|a| a.id == e.id)).flatten();
     let wartet_auf = match spalte {
+        // Ohne Weg zur Antwort liegt sie beim Chat (Zielbild wartet-brauchbar): nicht „wartet auf dich“, der Vermerk sagt es.
+        _ if e.vermerk.as_deref() == Some(crate::anstehend::VERMERK_OHNE_WEG) => None,
         BacklogSpaltenArt::FuerDich | BacklogSpaltenArt::Wartet => e.wartet_auf.clone(),
         _ => None,
     };

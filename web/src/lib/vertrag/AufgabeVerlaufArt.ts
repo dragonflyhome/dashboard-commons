@@ -3,4 +3,4 @@
 /**
  * Was ein Eintrag im Verlauf einer Aufgabe festhält (Etappe B2).
  */
-export type AufgabeVerlaufArt = "titel" | "knopf" | "frist" | "wieder-offen";
+export type AufgabeVerlaufArt = "titel" | "knopf" | "frist" | "wieder-offen" | "link";

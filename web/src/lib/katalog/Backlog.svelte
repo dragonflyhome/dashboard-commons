@@ -60,7 +60,9 @@
 {#snippet zeile(k: BacklogKarte)}
 	{@const angaben = zeilenAngaben(k, etappen)}
 	{@const id = k.art === 'arbeit' ? `arbeit-${k.id}` : undefined}
-	{@const href = k.art === 'arbeit' ? null : zielHref(k.ziel)}
+	<!-- Eine Arbeit, die auf deine Antwort wartet, führt zur Frage oder Aufgabe (ihr Ziel); sonst ist die Zeile selbst das Ziel. Mit Schritten verlinken diese. -->
+	{@const href =
+		k.schritte.length > 0 || k.ziel.endsWith(`#arbeit-${k.id}`) ? null : zielHref(k.ziel)}
 	{#snippet kopf()}
 		{#if href !== null}
 			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- zielHref baut mit resolve() -->

@@ -667,6 +667,9 @@ export function weitereFragenSatz(n: number): string {
  * Frist-Meldungen und das Backlog. Fehlt der
  * Platz (Beispieldaten von vor B2), gilt die alte Regel: höchste wirksame
  * Stufe, dann die älteste (`gestellt`), dann nach Kennung.
+ *
+ * Zielbild wartet-brauchbar: Wartet eine Arbeit auf eine Frage (`offene_verweise`), bleibt
+ * auch diese Frage, wo sie in der Schlange steht; sonst führte der Weg der Arbeit ins Leere.
  */
 export function auswaehlen(eintraege: readonly AnstehendEintrag[]): AnstehendEintrag[] {
 	const erste = new Map<string, AnstehendEintrag>();
@@ -687,10 +690,18 @@ export function auswaehlen(eintraege: readonly AnstehendEintrag[]): AnstehendEin
 		if (bisher?.warteschlange !== undefined) continue;
 		if (bisher === undefined || vor(f, bisher)) erste.set(f.projekt, f);
 	}
+	// Fragen, auf die eine Arbeit wartet (Projekt und Kennung).
+	const gebraucht = new Set(
+		eintraege
+			.filter((e) => e.art === 'arbeit')
+			.flatMap((e) => (e.offene_verweise ?? []).map((v) => `${e.projekt}/${v}`))
+	);
 	const aus: AnstehendEintrag[] = [];
 	for (const e of eintraege) {
 		if (e.art !== 'frage') aus.push(e);
-		else if (erste.get(e.projekt) === e) {
+		else if (erste.get(e.projekt) !== e) {
+			if (gebraucht.has(`${e.projekt}/${e.id}`)) aus.push(e);
+		} else {
 			const weitere = (e.warteschlange?.offen ?? anzahl.get(e.projekt) ?? 1) - 1;
 			aus.push(weitere > 0 ? { ...e, vermerk: weitereFragenSatz(weitere) } : e);
 		}
@@ -703,7 +714,7 @@ export interface AnstehendZaehler {
 	jetzt: number;
 	bald: number;
 	irgendwann: number;
-	/** Nach dem Fakt `wartet_auf_dich`; je Projekt zählt höchstens eine Frage (nach `auswaehlen`). */
+	/** Nach dem Fakt `wartet_auf_dich`; je Projekt eine Frage, dazu die, auf die eine Arbeit wartet (nach `auswaehlen`). */
 	wartet_auf_dich: number;
 }
 
@@ -990,7 +1001,8 @@ export function standAnsicht(
 	const art = (a: EintragsArt): AnstehendEintrag[] => auswahl.filter((e) => e.art === a);
 	const zustand = (w: string): AnstehendEintrag[] =>
 		auswahl.filter((e) => e.art === 'arbeit' && e.zustand === w);
-	const aktuell = art('frage')[0] ?? null;
+	// Die vorderste der Schlange; Fragen, auf die eine Arbeit wartet, stehen nur zusätzlich da.
+	const aktuell = art('frage').find((f) => f.warteschlange?.platz === 1) ?? art('frage')[0] ?? null;
 	const frage = { aktuell, weitere: aktuell === null ? 0 : z.fragen - 1 };
 	const offen = art('aufgabe');
 	const aufgaben = {
