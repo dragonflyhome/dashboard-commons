@@ -1260,6 +1260,10 @@ async function kopfleiste3Pruefen(cdp, mitAnmeldung, unterseite, gruppenseite = 
         pruefe(k.klein.length === 0, `${t}: Ziele mindestens 44 px`, k.klein.join(", "));
         pruefe(k.seitlich <= 0, `${t}: kein seitliches Scrollen`, `${k.seitlich} px`);
         pruefe(k.reihenfolge, `${t}: rechts Himmel, PC, Glocke, Live-Punkt, Schloss in dieser Reihenfolge`);
+        // Kopfteile der Projekte (Ticket 21): unter 64rem keines, bis unter 80rem eines, ab 80rem höchstens drei; jedes in seinem festen Feld.
+        const kopfteile = await cdp.rufe(() => [...document.querySelectorAll("header .kopfteil")].filter((e) => getComputedStyle(e).display !== "none").map((e) => Math.round(e.getBoundingClientRect().width)));
+        const erlaubt = breite < 1024 ? 0 : breite < 1280 ? 1 : 3;
+        pruefe(kopfteile.length <= erlaubt && kopfteile.every((b) => b === 44), `${t}: höchstens ${erlaubt} Kopfteile sichtbar, je 44 px breit`, JSON.stringify(kopfteile));
         // Himmel: gibt zuerst nach (unter 64rem nur das Symbol); der Name bleibt ganz.
         pruefe(k.krumenBreite > 0, `${t}: die Brotkrumen behalten Platz`, `${k.krumenBreite} px`);
         const h = k.himmel;

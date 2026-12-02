@@ -18,6 +18,7 @@
 	import Brotkrumen from '#lib/components/kopf/Brotkrumen.svelte';
 	import Seitenleiste from '#lib/components/kopf/Seitenleiste.svelte';
 	import { KOPF_ENDE } from '#lib/huelle.ts';
+	import ProjektKopfteile from '#lib/components/kopf/ProjektKopfteile.svelte';
 	import { themaAnwenden, themaLesen } from '#lib/thema.ts';
 	import FassungWache from '#lib/components/FassungWache.svelte';
 	import FassungFuss from '#lib/components/FassungFuss.svelte';
@@ -227,8 +228,9 @@
 			onblatt={() => aktualitaet.pruefen(nachziehen)}
 		/>
 	</div>
-	<!-- Rechts: die Teile aus KOPF_ENDE (huelle.ts), in der Reihenfolge der Liste. -->
+	<!-- Rechts: zuerst die Kopfteile der Projekte (höchstens drei, nach Breite), dann die Teile aus KOPF_ENDE (huelle.ts), in der Reihenfolge der Liste. -->
 	<div class="rechts">
+		<ProjektKopfteile />
 		{#each KOPF_ENDE as t (t.id)}
 			<t.teil />
 		{/each}
