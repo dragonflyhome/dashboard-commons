@@ -2,19 +2,25 @@
 	/**
 	 * Kopfteile der Projekte (Ticket 21, Bereich kopf.ende der Hülle): je Projekt mit
 	 * `kopf/Ende.svelte` ein Zeichen am Ende der Kopfleiste, vor den Teilen des Kerns.
-	 * Die Bauliste führt sie in `projektKopfEnde`, schon nach dem Namen des
-	 * Projektordners geordnet; gezeigt werden höchstens drei.
+	 * Die Bauliste führt sie in `projektKopfEnde`, schon vom Scanner nach dem Namen des
+	 * Projektordners geordnet (hier wird nicht sortiert, siehe anstehend.grenze.spec.ts;
+	 * Slugs, die wie Zahlen aussehen, stellt JavaScript in Objekten nach vorn); gezeigt
+	 * werden höchstens drei, weitere werden nie geladen.
 	 *
 	 * - Jedes steht in einem festen Feld von 2.75rem mit `contain: layout paint`: Es kann die
-	 *   Kopfleiste weder verschieben noch über Schloss und Live-Punkt zeichnen.
+	 *   Kopfleiste weder verschieben noch über Schloss und Live-Punkt zeichnen. Den Fokusring
+	 *   zeichnet das Feld selbst, weil es den des Kindes abschneidet.
+	 * - Jedes hat seinen Projekt-Kontext und eine Fehlergrenze (Kopfteil.svelte); ein Teil,
+	 *   das nicht lädt oder beim Zeichnen wirft, fehlt allein.
 	 * - Nach der Breite: unter 64rem keines, bis unter 80rem eines, ab 80rem drei (die
 	 *   Kopfleiste ist eng; die Seite des Projekts bleibt über die Liste erreichbar).
-	 * - Die Bauliste gibt es nur mit Anmeldung. Ohne sie bleibt der Bereich leer, ohne
-	 *   Meldung; nach der Anmeldung lädt er, beim Abmelden leert er sich.
+	 * - Die Bauliste gibt es nur mit Anmeldung: Gefragt wird erst, wenn der geschützte Kanal
+	 *   gilt, sonst nach `onBereit('geschuetzt')`; beim Abmelden leert sich der Bereich.
 	 */
-	import type { Component } from 'svelte';
+	import { untrack, type Component } from 'svelte';
 	import { bauliste } from '#lib/components/projekt/bauliste-laden.ts';
 	import { freierKanal } from '#lib/freikanal.svelte.ts';
+	import Kopfteil from './Kopfteil.svelte';
 
 	/** Mehr zeichnet die Kopfleiste nie, auch auf breiten Schirmen. */
 	const HOECHSTENS = 3;
@@ -29,17 +35,26 @@
 			const geladen = await Promise.all(
 				Object.entries(liste.projektKopfEnde)
 					.slice(0, HOECHSTENS)
-					.map(async ([slug, lade]) => ({ slug, teil: (await lade()).default }))
+					.map(([slug, lade]) =>
+						lade().then(
+							(m) => ({ slug, teil: m.default }),
+							(e: unknown) => {
+								console.error(`Kopfteil von ${slug} lädt nicht:`, e);
+								return null;
+							}
+						)
+					)
 			);
-			if (meine === nr) teile = geladen;
+			if (meine === nr) teile = geladen.filter((t) => t !== null);
 		} catch {
-			// Ohne Anmeldung oder bei einem alten Bau: keine Kopfteile, die Kopfleiste bleibt wie sie ist.
+			// Abgelaufene Anmeldung oder ein alter Bau: keine Kopfteile, die Kopfleiste bleibt wie sie ist.
 			if (meine === nr) teile = [];
 		}
 	}
 
 	$effect(() => {
-		void laden();
+		// Nur beim Einhängen gelesen; Wechsel melden onBereit und onAbgemeldet.
+		if (untrack(() => freierKanal.aktiv) === 'geschuetzt') void laden();
 		const ab = [
 			freierKanal.onBereit((k) => {
 				if (k === 'geschuetzt') void laden();
@@ -57,15 +72,17 @@
 
 {#if teile.length > 0}
 	<div class="kopfteile">
+		<!-- shortcut: nach Breite versteckte Kopfteile laufen trotzdem (Effekte, Laden), bei schweren Teilen per matchMedia nur Sichtbares einhängen. -->
 		{#each teile as t (t.slug)}
-			<div class="kopfteil" data-kopfteil={t.slug}><t.teil /></div>
+			<div class="kopfteil" data-kopfteil={t.slug}><Kopfteil slug={t.slug} teil={t.teil} /></div>
 		{/each}
 	</div>
 {/if}
 
 <style>
+	/* Unter 64rem ist kein Teil sichtbar: auch der Behälter nicht, sonst bliebe sein Abstand. */
 	.kopfteile {
-		display: flex;
+		display: none;
 		align-items: center;
 		gap: 0.25rem;
 	}
@@ -78,6 +95,9 @@
 		contain: layout paint;
 	}
 	@media (min-width: 64rem) {
+		.kopfteile {
+			display: flex;
+		}
 		.kopfteil:nth-child(-n + 1) {
 			display: grid;
 		}

@@ -44,7 +44,7 @@ export const SYMBOLE = {
 		'M4 16V10.5A3.5 3.5 0 0 1 7.5 7h9a3.5 3.5 0 0 1 3.5 3.5V16z',
 		'M7.5 7A3.5 3.5 0 0 1 11 10.5V16',
 		'M12 16v5',
-		'M20 10V3.5h-3.5V6H20'
+		'M21.5 12V3h-3.5v2.5h3.5'
 	]
 } as const satisfies Record<string, readonly string[]>;
 
