@@ -235,6 +235,16 @@ bestaetigen ist der „Konzept bestätigen“-Knopf. Beantwortet wird in „Anst
 Immer auch „Etwas anderes“: Wo der Benutzer eine von mehreren vorgegebenen Antworten anklickt (Fragen, Aufgaben mit Knöpfen, Abstimmungen), steht als letzter Knopf „Etwas anderes …“. Ein Klick klappt darunter ein Feld für eigene Worte auf. Die Antwort geht denselben Weg wie ein Klick (Antwort und Vorgang mit Zeit) und weckt den Assistenten genauso. Den Knopf setzt die Oberfläche selbst, ein Assistent kann ihn nicht abschalten. Nicht gemeint ist die Bedienung des Dashboards (Navigation, Anmelden, Bauen, Sicherheitsbestätigungen)."""
 
 [[block]]
+titel = "Was auf den Inhaber wartet, lässt sich dort erledigen, wo es steht"
+punkte = [
+  "Jeder Eintrag, der dem Inhaber zeigt, dass etwas auf ihn wartet (Frage, Aufgabe, Arbeit oder Schritt mit wartet_auf inhaber, Meldung mit Bitte um eine Handlung), bietet an derselben Stelle einen Weg: antworten, einen Knopf drücken, eine Run-Zeile ausführen oder einen Link zu genau der Frage oder Aufgabe, die das erledigt. Ein bloßer Text „wartet auf dich“ ohne solchen Weg ist ein Fehler.",
+  "Wo kein Weg möglich ist, weil der Inhaber etwas außerhalb des Dashboards tun muss (etwa an einem anderen Gerät), sagt der Eintrag in einem Satz, was zu tun ist und wo, und hat einen Knopf „erledigt“. Der Klick geht als Antwort an den Chat, der den Eintrag angelegt hat.",
+  "Der Server nimmt einen solchen Eintrag ohne Weg nicht an (bei Arbeiten und Schritten mit wartet_auf inhaber ist der Verweis auf die Frage oder Aufgabe Pflicht und muss auf etwas Offenes zeigen). Was schon im Bestand liegt und keinen Weg mehr hat (Verweis ins Leere, Frage beantwortet, Aufgabe geschlossen), zeigt die Oberfläche als Fehlbelegung beim Chat, dem der Eintrag gehört, nicht beim Inhaber.",
+  "Erledigt der Inhaber etwas, verschwindet der Hinweis überall, wo er stand; der Chat wird über den Vorgang geweckt. Ein Eintrag, der nach seiner Antwort weiter auf ihn wartet, braucht eine neue Frage.",
+  "Wartet ein Chat auf einen anderen Chat oder auf jemanden außerhalb, steht der Eintrag nicht beim Inhaber, sondern als wartet_auf schritt oder extern beim Chat selbst.",
+]
+
+[[block]]
 titel = "Farben sind Bedeutungen"
 text = """
 Im JSON stehen Bedeutungen (ok, laeuft, wartet, problem, info, neutral), keine CSS-Klassen. Die deutschen Farbwörter in TOML (grün, fertig, rot …) übersetzt der Server in diese Bedeutungen."""
