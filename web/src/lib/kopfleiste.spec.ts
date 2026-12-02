@@ -70,12 +70,12 @@ describe('Kopfleiste, Fassung 3: Route zu Brotkrumen und Markierung der Seitenle
 		expect(k.markiert.seite).toBeNull();
 	});
 
-	it('Archivansicht (archiv-status): Projekte › Archiv, in der Leiste nichts markiert', () => {
+	it('Archivansicht (archiv-status): Projekte › Projektarchiv, in der Leiste nichts markiert', () => {
 		const k = kopfleiste('/projekte/archiviert', {}, {});
-		expect(weg(k)).toEqual(['Projekte', 'Archiv']);
+		expect(weg(k)).toEqual(['Projekte', 'Projektarchiv']);
 		expect(k.glieder[0]?.ziel).toEqual({ art: 'projekte' });
 		expect(k.markiert).toEqual({ seite: null, projekt: null, unterseite: null });
-		expect(SEITEN.some((s) => s.label === 'Archiv')).toBe(false);
+		expect(SEITEN.some((s) => s.label === 'Projektarchiv')).toBe(false);
 	});
 
 	it('Hallo bleibt „Hallo“, auch wenn der Brief einen eigenen Titel hat', () => {
