@@ -1698,13 +1698,15 @@ fn kopfteil_nur_in_genauer_schreibweise() {
         std::fs::create_dir_all(o.join("woanders")).unwrap();
         std::fs::write(o.join("Seite.svelte"), "<p>x</p>\n").unwrap();
         std::fs::write(o.join("woanders").join("Ende.svelte"), "<span>1</span>\n").unwrap();
-        let ok = std::process::Command::new("cmd")
-            .args(["/C", "mklink", "/J"])
+        use dashboard::dienst::programme::{self, Werkzeug};
+        let ok = programme::befehl(Werkzeug::Cmd)
+            .unwrap()
+            .args(["/c", "mklink", "/J"])
             .arg(o.join("kopf"))
             .arg(o.join("woanders"))
-            .stdout(std::process::Stdio::null())
-            .status()
+            .output()
             .unwrap()
+            .status
             .success();
         assert!(ok && o.join("kopf").join("Ende.svelte").is_file(), "Abzweigungspunkt ließ sich nicht anlegen");
         eintraege.push(("link".to_string(), o));
