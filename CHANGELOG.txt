@@ -14,6 +14,9 @@ Eine Fassung heißt „x.y.z - JJJJ-MM-TT“, ganz oben steht immer Unreleased.
 Unreleased
 ----------
 
+0.49.1 - 2026-12-03
+-------------------
+
 Behoben
 - Die Meldung „Der Bau der Oberfläche ist rot“ mit dem Grund, dass ein neuer
   Bau erst nach dem Neustart gilt, ist nach dem Neustart behoben; bisher
