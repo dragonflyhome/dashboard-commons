@@ -1698,18 +1698,11 @@ fn kopfteil_nur_in_genauer_schreibweise() {
         std::fs::create_dir_all(o.join("woanders")).unwrap();
         std::fs::write(o.join("Seite.svelte"), "<p>x</p>\n").unwrap();
         std::fs::write(o.join("woanders").join("Ende.svelte"), "<span>1</span>\n").unwrap();
-        use dashboard::dienst::programme::{self, Werkzeug};
-        let ok = programme::befehl(Werkzeug::Cmd)
-            .unwrap()
-            .args(["/c", "mklink", "/J"])
-            .arg(o.join("kopf"))
-            .arg(o.join("woanders"))
-            .output()
-            .unwrap()
-            .status
-            .success();
-        assert!(ok && o.join("kopf").join("Ende.svelte").is_file(), "Abzweigungspunkt ließ sich nicht anlegen");
-        eintraege.push(("link".to_string(), o));
+        if junction(&o.join("kopf"), &o.join("woanders")) && o.join("kopf").join("Ende.svelte").is_file() {
+            eintraege.push(("link".to_string(), o));
+        } else {
+            dashboard::ueberspringen("Abzweigungspunkt ließ sich nicht anlegen.");
+        }
     }
     for (slug, o) in &eintraege {
         assert_eq!(scanner::hat_kopfteil(o), slug == "gut", "{slug}");
@@ -1772,5 +1765,29 @@ fn date_am_dateiende_ohne_klammer() {
     // `new Date(` als letztes Stück: vorher eine leere, verkehrte Spanne und ein Absturz.
     for text in ["const d = new Date(", "const d = Date.UTC("] {
         assert!(scanner::pruefe_datei("projects/t/x.ts", text).is_empty(), "{text}");
+    }
+}
+
+/// S1 der Abnahme zu Ticket 21: `:root`, `:host` und `::view-transition` begrenzt Svelte nicht
+/// auf die Datei; sie sind in jeder Projektseite verboten, unter kopf/ dazu `@font-face` und
+/// `@property`. Dazu: ein `\` außerhalb von Text umginge mit `\u…` jede Namenssperre.
+#[test]
+fn seitenweiter_stil_und_escape_sind_rot() {
+    let hat = |datei: &str, text: &str, satz: &str| scanner::pruefe_datei(datei, text).iter().any(|b| b.ist_fehler() && b.text == satz);
+    let stil = |css: &str| format!("<p>x</p>\n\n<style>\n\t{css}\n</style>\n");
+    for css in [":root { visibility: hidden; }", ":host { color: red; }", "::view-transition-old(root) { animation: none; }", "p:root { color: red; }"] {
+        assert!(hat("projects/t/Seite.svelte", &stil(css), scanner::SATZ_SEITENWEIT), "{css}");
+        assert!(hat("projects/t/kopf/Ende.svelte", &stil(css), scanner::SATZ_SEITENWEIT), "kopf: {css}");
+    }
+    for css in ["@font-face { font-family: X; src: local(Arial); }", "@property --x { syntax: '<length>'; inherits: false; initial-value: 0px; }"] {
+        assert!(hat("projects/t/kopf/Ende.svelte", &stil(css), scanner::SATZ_KOPF_SEITENWEIT), "{css}");
+        assert!(!hat("projects/t/Seite.svelte", &stil(css), scanner::SATZ_KOPF_SEITENWEIT), "außerhalb von kopf/ frei: {css}");
+    }
+    assert!(!hat("projects/t/Seite.svelte", &stil("p { color: red; } .root { margin: 0; }"), scanner::SATZ_SEITENWEIT));
+    let skript = |zeile: &str| format!("<script lang=\"ts\">\n\t{zeile}\n</script>\n");
+    assert!(hat("projects/t/Seite.svelte", &skript("const d = \\u0064ocument;"), scanner::SATZ_ESCAPE));
+    assert!(hat("projects/t/kopf/Ende.svelte", &skript("const f = \\u{66}etch;"), scanner::SATZ_ESCAPE));
+    for frei in ["const z = 'a\\nb';", "const r = /\\d+/.test('1');", "const v = `\\u0041`;", "const w = \"\\\\\";"] {
+        assert!(!hat("projects/t/Seite.svelte", &skript(frei), scanner::SATZ_ESCAPE), "{frei}");
     }
 }

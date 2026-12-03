@@ -21,7 +21,7 @@ zeilen = [
 [[block]]
 titel = 'Das Kopfteil (kopf/Ende.svelte)'
 text = '''
-Der Ordner kopf/ hat damit eine Bedeutung: Die Datei kopf/Ende.svelte ist das Kopfteil des Projekts. Wer kopf/ schon für Hilfsdateien nutzt, lässt sie dort; nur der Name Ende.svelte ist vergeben. Höchstens ein Kopfteil je Projekt. Die Bauliste führt es in der Tabelle projektKopfEnde. Die Kopfleiste zeichnet es vor den Teilen des Kerns in einem festen Feld von 2.75rem: unter 64rem Breite keines, bis unter 80rem eines, ab 80rem höchstens drei, nur mit Anmeldung.
+Der Ordner kopf/ hat damit eine Bedeutung: Die Datei kopf/Ende.svelte ist das Kopfteil des Projekts. Hilfsdateien unter kopf/ gehören zum Kopfteil und stehen unter seinen strengeren Regeln (unten); was nicht zum Kopfteil gehört, liegt außerhalb von kopf/. Höchstens ein Kopfteil je Projekt. Die Bauliste führt es in der Tabelle projektKopfEnde. Die Kopfleiste zeichnet es vor den Teilen des Kerns in einem festen Feld von 2.75rem: unter 64rem Breite keines, bis unter 80rem eines, ab 80rem höchstens drei, nur mit Anmeldung.
 
 Ein Kopfteil setzt eine eigene Seite voraus: In die Bauliste kommen nur Projekte mit Seite.svelte. Ein Projekt, das nur kopf/Ende.svelte hat, wird nicht geprüft und nicht aufgenommen.
 
@@ -35,7 +35,8 @@ Ordner und Datei heißen genau kopf/Ende.svelte, auch in Groß- und Kleinschreib
 
 Für kopf/Ende.svelte und jede Datei, die es unter kopf/ mitbringt, gelten alle Regeln der Projektseiten und dazu eigene, weil das Kopfteil neben Schloss und Live-Punkt steht:
 - keine Eigenschaften ($props) in kopf/Ende.svelte selbst; eine Hilfsdatei daneben darf welche haben;
-- nichts, was sich über die Seite legt: kein <dialog>, kein popover (auch nicht über setAttribute oder als Eigenschaft), kein showModal, showPopover, togglePopover oder requestFullscreen, keine Bausteine Dialog, Schublade und Menü. Ein Klappfeld geht, wenn es beim Laden nicht offen steht;
+- nichts, was sich über die Seite legt: kein <dialog>, kein popover (auch nicht über setAttribute oder als Eigenschaft), kein showModal, showPopover, togglePopover oder requestFullscreen, keine Bausteine Dialog, Schublade und Menü. Ein Klappfeld geht, wenn es beim Laden nicht offen steht (kein offen={true}; das prüft der Scanner nicht), ebenso eine Kurzinfo;
+- im Stil nichts, was für das ganze Dashboard gilt: kein @font-face und kein @property (für alle Projektseiten gilt schon: kein :global, :root, :host und ::view-transition, weil Svelte sie nicht auf die Datei begrenzt);
 - kein Zugriff auf document, auch nicht über ownerDocument, getRootNode oder als Text in eckigen Klammern (['document'], ebenso für jede gesperrte Eigenschaft), und kein closest: Ein Kopfteil greift nicht in die Seite um sich herum;
 - an Bausteinen keine Eigenschaften projekt und fetchFn, auch nicht mit bind: oder in der Kurzform {projekt}, und nirgends {...werte}: Ein Kopfteil liest nur die Daten seines eigenen Projekts;
 - Importe nur aus kopf/, $katalog, $projekt, $vertrag und svelte, und ohne Umbenennen (kein as, kein import * as).

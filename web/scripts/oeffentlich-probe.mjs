@@ -1,7 +1,8 @@
 // Schritt E2b, Dauerprobe auf der Platte: Nach jedem Bau (package.json, „build“)
 // durchsucht sie jede öffentliche Datei (außerhalb von _app/ alle, unter _app/
 // die aus _app/oeffentlich.json) nach allen Slugs der Bauliste und nach den
-// Texten der eigenen Projektseiten, in Fenstern von vier Wörtern.
+// Texten der eigenen Projektseiten, in Fenstern von vier Wörtern; die Texte der
+// Kopfteile (Tabelle projektKopfEnde) immer mit der Regel für kurze Stücke.
 //
 // Frei sind nur Begriffe, die auch in den Quellen der Hülle stehen (web/src
 // ohne Bauliste), etwa ein Slug, der zugleich ein Weg ist: Sie stehen ohnehin

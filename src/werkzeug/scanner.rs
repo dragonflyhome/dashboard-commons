@@ -115,6 +115,11 @@ const SATZ_CSS_DATEI: &str = "CSS-Importe sind verboten. Stil gehört ins <style
 const SATZ_IMPORT_META: &str = "`import.meta` ist verboten (etwa `import.meta.glob` bindet beliebige Dateien ein). Erlaubt ist nur `import.meta.env`.";
 const SATZ_GLOBAL: &str =
     "`:global` ist verboten. Stil gilt nur in der eigenen Datei; `:global(nav) { display: none }` bliebe sonst auf allen Seiten des Dashboards aktiv.";
+pub const SATZ_ESCAPE: &str =
+    "Ein `\\` im Skript außerhalb von Text ist verboten: Mit `\\u…` ließe sich ein gesperrter Name wie `fetch`, `eval` oder `document` unkenntlich schreiben.";
+pub const SATZ_SEITENWEIT: &str = "`:root`, `:host` und `::view-transition` sind verboten. Svelte begrenzt sie nicht auf die eigene Datei; `:root { visibility: hidden }` wirkte auf jeder Seite des Dashboards.";
+pub const SATZ_KOPF_SEITENWEIT: &str =
+    "Unter kopf/ sind `@font-face` und `@property` verboten: Sie gelten für das ganze Dashboard, auch außerhalb des Felds des Kopfteils.";
 const SATZ_SVELTE_FENSTER: &str =
     "ist verboten. Eine Projektseite hängt nichts an Fenster oder Dokument des Dashboards; Ereignisse gehören an eigene Elemente.";
 const SATZ_SVELTE_HEAD: &str = "`<svelte:head>` ist verboten. Titel und Kopf der Seite gehören dem Dashboard.";
@@ -955,6 +960,10 @@ fn js_regeln(s: &mut Sammler, t: &[Tok]) {
     while i < t.len() {
         let k = t[i];
         let nach_punkt = i > 0 && zeichen(i - 1, b'.');
+        // `document` ist `document`: Ein `\` außerhalb von Text, Vorlage und Regex umginge jede Namenssperre.
+        if k.art == Art::Zeichen(b'\\') {
+            s.fehler(k.von, SATZ_ESCAPE);
+        }
         // Unter kopf/: `x['document']` ist `x.document`, ebenso mit Backticks und für jede gesperrte
         // Eigenschaft. Nur als Zugriff (vor `[` ein Name, `)`, `]` oder `?.`), nicht in einer Liste.
         let zugriff = i > 1 && zeichen(i - 1, b'[') && (art(i - 2) == Some(Art::Name) || zeichen(i - 2, b')') || zeichen(i - 2, b']') || zeichen(i - 2, b'.'));
@@ -1598,6 +1607,20 @@ fn url_und_global(s: &mut Sammler, off: usize, css: &str) {
     for muster in [":global", "-global-"] {
         for (p, _) in klein.match_indices(muster) {
             s.fehler(off + p, SATZ_GLOBAL);
+        }
+    }
+    // Svelte begrenzt diese Wähler nicht auf die Datei: Sie wirkten wie :global auf jeder Seite.
+    for muster in [":root", ":host", "::view-transition"] {
+        for (p, _) in klein.match_indices(muster) {
+            s.fehler(off + p, SATZ_SEITENWEIT);
+        }
+    }
+    // Unter kopf/ auch, was ohnehin für das ganze Dashboard gilt; der Behälter hilft dagegen nicht.
+    if s.im_kopf() {
+        for muster in ["@font-face", "@property"] {
+            for (p, _) in klein.match_indices(muster) {
+                s.fehler(off + p, SATZ_KOPF_SEITENWEIT);
+            }
         }
     }
 }
