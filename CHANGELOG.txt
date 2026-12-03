@@ -14,6 +14,9 @@ Eine Fassung heißt „x.y.z - JJJJ-MM-TT“, ganz oben steht immer Unreleased.
 Unreleased
 ----------
 
+0.46.0 - 2026-12-03
+-------------------
+
 Hinzugefügt
 - Was auf den Inhaber wartet, führt zur Antwort: Eine Arbeit, die auf eine
   offene Frage oder Aufgabe wartet, verlinkt dorthin (Anstehend und
