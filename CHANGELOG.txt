@@ -30,6 +30,24 @@ Geändert
   sonst 422 mit dem Weg (nur wenn stand, wartet_auf oder verweis sich ändern).
 - Bruch: Eine nicht mehr offene Aufgabe zu ändern gibt 409 statt 422.
 
+0.45.0 - 2026-12-03
+-------------------
+
+Hinzugefügt
+- Seitenleiste: Jede Kategorie und die Teile jeder Projektgruppe lassen sich
+  auf- und zuklappen (Knopf mit Pfeil, Tastatur und Vorlesehilfe). Der Stand
+  bleibt je Gerät gemerkt, anfangs ist alles offen; zugeklappt nennt die
+  Kategorie, wie viel auf dich wartet. Liegt die aktuelle Seite darin, klappt
+  sie auf.
+
+Geändert
+- Die Seite der ruhenden Projekte heißt „Projektarchiv“: Link auf der
+  Übersicht, Überschrift, Titel und Brotkrumen.
+
+Behoben
+- Die Prüfung der Kopfleiste in Edge erwartet beim Himmel die Beschriftung
+  der Oberfläche („Zu Heute“); sie war seit Stufe 7b rot.
+
 0.44.0 - 2026-12-02
 -------------------
 
