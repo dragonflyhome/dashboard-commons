@@ -120,7 +120,9 @@ async fn eintraege_fuer(state: &AppState, projekt: &str) -> (String, String, Str
     let r = angelegt(
         state,
         "/api/arbeiten",
-        &format!(r#"{{"projekt": "{projekt}", "von": "chat:{projekt}", "titel": "Kisten auspacken", "stand": "wartet", "wartet_auf": "inhaber"}}"#),
+        &format!(
+            r#"{{"projekt": "{projekt}", "von": "chat:{projekt}", "titel": "Kisten auspacken", "stand": "wartet", "wartet_auf": "inhaber", "verweis": "{a}"}}"#
+        ),
     )
     .await;
     let m = angelegt(state, "/api/meldungen", &format!(r#"{{"projekt": "{projekt}", "art": "info", "titel": "Nachsendeauftrag bestätigt"}}"#)).await;
@@ -226,7 +228,7 @@ async fn arbeit_ohne_frist_nirgends_gezaehlt_auf_der_projektseite_sichtbar() {
     let r = angelegt(
         &state,
         "/api/arbeiten",
-        r#"{"projekt": "ruhig", "von": "chat:ruhig", "titel": "Übergabeprotokoll lesen", "stand": "wartet", "wartet_auf": "inhaber", "prioritaet": "jetzt"}"#,
+        r#"{"projekt": "ruhig", "von": "chat:ruhig", "titel": "Übergabeprotokoll lesen", "stand": "wartet", "wartet_auf": "extern", "prioritaet": "jetzt"}"#,
     )
     .await;
     let (v, text) = lies(&state, "/api/anstehend").await;

@@ -180,7 +180,7 @@
       "wartet_auf": "inhaber",
       "verweis": "schlusssatz",
       "vermerk": "wartet auf deine Antwort",
-      "ziel": "/projects/beispiel#arbeit-ar-20261029-0009",
+      "ziel": "/projects/beispiel#frage-schlusssatz",
       "ziel_da": true,
       "quelle": "datenspeicher:arbeiten",
       "hat_link": false,
@@ -189,7 +189,10 @@
       "frage": null,
       "meldung": null,
       "von": "chat:beispiel",
-      "erstellt": "2026-10-29T11:00:00+01:00"
+      "erstellt": "2026-10-29T11:00:00+01:00",
+      "offene_verweise": [
+        "schlusssatz"
+      ]
     },
     {
       "art": "meldung",
@@ -575,7 +578,7 @@
       "projekt_titel": "Projekt dashboard",
       "schwerpunkt": "PC",
       "schwerpunkt_reihenfolge": 5,
-      "wartet_auf_dich": true,
+      "wartet_auf_dich": false,
       "titel": "Arbeit ar-20261029-0006",
       "stufe": {
         "vorschlag": "jetzt",
@@ -589,7 +592,7 @@
       "zustand": "wartet",
       "wartet_auf": "inhaber",
       "verweis": null,
-      "vermerk": null,
+      "vermerk": "liegt beim Chat: die Frage oder Aufgabe dazu fehlt",
       "ziel": "/projects/dashboard#arbeit-ar-20261029-0006",
       "ziel_da": true,
       "quelle": "datenspeicher:arbeiten",
@@ -641,7 +644,7 @@
       "projekt_titel": "Projekt dashboard",
       "schwerpunkt": "PC",
       "schwerpunkt_reihenfolge": 5,
-      "wartet_auf_dich": true,
+      "wartet_auf_dich": false,
       "titel": "Arbeit ar-20261029-0008",
       "stufe": {
         "vorschlag": "jetzt",
@@ -655,7 +658,7 @@
       "zustand": "wartet",
       "wartet_auf": "inhaber",
       "verweis": null,
-      "vermerk": null,
+      "vermerk": "liegt beim Chat: die Frage oder Aufgabe dazu fehlt",
       "ziel": "/projects/dashboard#arbeit-ar-20261029-0008",
       "ziel_da": true,
       "quelle": "datenspeicher:arbeiten",
@@ -1083,5 +1086,21 @@
   ],
   "hinweise": [],
   "aktualisierungen": [],
-  "archiv_fristen": []
+  "archiv_fristen": [],
+  "fehlbelegungen": [
+    {
+      "id": "ar-20261029-0006",
+      "projekt": "dashboard",
+      "besitzer": "chat:dashboard",
+      "verweis": null,
+      "grund": "fehlt"
+    },
+    {
+      "id": "ar-20261029-0008",
+      "projekt": "dashboard",
+      "besitzer": "chat:dashboard",
+      "verweis": null,
+      "grund": "fehlt"
+    }
+  ]
 }

@@ -901,25 +901,11 @@ pub fn fertig_7_tage(inhalt: &Inhalt, slug: &str) -> u64 {
         .count() as u64
 }
 
-/// Etappe B8: seit wann ein Eintrag auf den Inhaber wartet. Aufgaben seit
-/// `erstellt`, Fragen seit `gestellt`; Arbeiten mit Schritten seit dem
-/// frühesten `seit` der Schritte, die auf den Inhaber warten; ohne Schritte
-/// seit dem letzten Verlaufseintrag `stand` auf wartet (auch beim Wechsel von
-/// `wartet_auf` geschrieben), ohne ihn seit der letzten Bewegung
-/// ([`crate::plan::letzte_bewegung`], nicht `geaendert`: Pflege kürzt das Warten nicht).
-/// shortcut: `seit` eines Schritts rückt auch bei einer Notiz vor, das Warten wirkt dann kürzer; eigener Zeitpunkt am Schritt, sobald das eine Ampel verschluckt.
+/// Etappe B8: seit wann ein Eintrag auf den Inhaber wartet: Aufgaben seit `erstellt`, Fragen
+/// seit `gestellt`.
 fn wartet_seit(inhalt: &Inhalt, e: &AnstehendEintrag) -> Option<NaiveDate> {
-    if e.art != EintragsArt::Arbeit {
-        return tag_von(inhalt, &e.erstellt);
-    }
-    let a = inhalt.speicher.arbeiten.iter().find(|a| a.id == e.id)?;
-    if !a.schritte.is_empty() {
-        let beim_inhaber = a.schritte.iter().filter(|s| s.stand == ArbeitsStand::Wartet && s.wartet_auf.as_deref() == Some(INHABER));
-        return beim_inhaber.filter_map(|s| tag_von(inhalt, &s.seit)).min();
-    }
-    let wartet = ArbeitsStand::Wartet.wort();
-    let seit = a.verlauf.iter().rev().find(|v| v.art == crate::vertrag::anstehend::ArbeitVerlaufArt::Stand && v.neu == wartet);
-    tag_von(inhalt, seit.map_or_else(|| crate::plan::letzte_bewegung(a), |v| &v.zeit))
+    // Arbeiten warten nie selbst auf den Inhaber (Zielbild wartet-brauchbar): Frage und Aufgabe zählen.
+    tag_von(inhalt, &e.erstellt)
 }
 
 /// Etappe B8: Tage seit der letzten Änderung an einer Arbeit des Projekts,
@@ -1419,7 +1405,7 @@ zeitzone = \"Australia/Sydney\"
     }
 
     /// Eine Arbeit, die mit Verweis auf eine offene Frage auf den Inhaber wartet,
-    /// wartet nicht doppelt und trägt den Vermerk; ohne passenden Verweis wartet sie.
+    /// wartet nicht doppelt und trägt den Vermerk; ohne passenden Verweis liegt sie beim Chat.
     #[test]
     fn arbeit_mit_verweis_wartet_nicht_doppelt() {
         let mut i = inhalt();
@@ -1432,7 +1418,7 @@ zeitzone = \"Australia/Sydney\"
         i.speicher.arbeiten.last_mut().unwrap().verweis = Some("gibt-es-nicht".into());
         let l = alle_eintraege(&i);
         let e = l.iter().find(|e| e.id == a.id).unwrap();
-        assert_eq!((e.vermerk.clone(), e.wartet_auf_dich), (None, true));
+        assert_eq!((e.vermerk.as_deref(), e.wartet_auf_dich), (Some(VERMERK_OHNE_WEG), false));
     }
 
     fn schritt(nr: u32, stand: ArbeitsStand, besitzer: Option<&str>, wartet_auf: Option<&str>, verweis: Option<&str>) -> crate::vertrag::api::Schritt {
@@ -1469,18 +1455,22 @@ zeitzone = \"Australia/Sydney\"
         let z = zahlen_wie_oberflaeche(&stand(&i, "hallo").unwrap());
         assert_eq!((z.laeuft, z.wartet, z.wartet_auf_dich), (1, 0, 0));
 
-        // Schritt 2 wartet auf den Inhaber, Schritt 1 läuft weiter: die Arbeit wartet auf dich.
+        // Schritt 2 wartet auf den Inhaber ohne Weg (Verweis ins Leere), Schritt 1 läuft weiter:
+        // die Arbeit wartet, liegt aber beim Chat (Zielbild wartet-brauchbar), nicht bei dir.
         a.schritte[1] = schritt(2, ArbeitsStand::Wartet, Some("chat:architektur"), Some(INHABER), Some("gibt-es-nicht"));
         crate::speicher::schritte::stand_ableiten(&mut a);
         *i.speicher.arbeiten.last_mut().unwrap() = a.clone();
         let l = anstehend(&i, &Filter { nur_fuer_mich: true, ..Default::default() });
-        let e = l.eintraege.iter().find(|e| e.id == a.id).expect("wartet auf dich");
+        assert!(!l.eintraege.iter().any(|e| e.id == a.id), "liegt beim Chat");
+        let l = anstehend(&i, &Filter::default());
+        let e = l.eintraege.iter().find(|e| e.id == a.id).unwrap();
         assert_eq!((e.zustand.as_str(), e.wartet_auf.as_deref(), e.verweis.as_deref()), ("wartet", Some(INHABER), Some("gibt-es-nicht")));
-        assert_eq!(e.schritte.len(), 2);
+        assert_eq!((e.schritte.len(), e.vermerk.as_deref()), (2, Some(VERMERK_OHNE_WEG)));
+        assert_eq!(l.fehlbelegungen.iter().map(|f| (f.id.as_str(), f.grund)).collect::<Vec<_>>(), [(a.id.as_str(), FehlGrund::Leer)]);
         let s = stand(&i, "hallo").unwrap();
-        assert_eq!((s.gesamt.ampel, s.gesamt.grund), (StandAmpel::Gelb, AmpelGrund::Wartet));
+        assert_ne!(s.gesamt.grund, AmpelGrund::Wartet);
         let z = zahlen_wie_oberflaeche(&s);
-        assert_eq!((z.laeuft, z.wartet, z.wartet_auf_dich), (0, 1, 1), "die Arbeit zählt einmal, mit ihrem abgeleiteten Stand");
+        assert_eq!((z.laeuft, z.wartet, z.wartet_auf_dich), (0, 1, 0), "die Arbeit zählt einmal, mit ihrem abgeleiteten Stand, nicht für dich");
 
         // Verweist der Schritt auf eine offene Aufgabe, zählt jene (nicht doppelt) und die Arbeit trägt den Vermerk.
         i.speicher.aufgaben.push(aufgabe("hallo", "a-20261029-0020", None, None, "2026-10-29T09:00:00+01:00"));
@@ -1521,28 +1511,30 @@ zeitzone = \"Australia/Sydney\"
         assert_eq!(e.offene_verweise, ["schlusssatz", auf]);
         assert_eq!(zahlen_wie_oberflaeche(&stand(&i, "beispiel").unwrap()).wartet_auf_dich, vorher, "die Arbeit zählt nicht zusätzlich");
 
-        // (i) erste Frage beantwortet: Schritt 1 zeigt auf nichts Offenes mehr, darum
-        // kein Vermerk und die Arbeit zählt selbst (Auflage aus T5); der Link an Schritt 2 bleibt.
+        // (i) erste Frage beantwortet: Schritt 1 zeigt auf nichts Offenes mehr. Die Arbeit liegt
+        // beim Chat (Fehlbelegung „beantwortet“), sie zählt nie selbst (Zielbild wartet-brauchbar);
+        // der Link an Schritt 2 bleibt, die Aufgabe zählt weiter, die Frage nicht mehr.
         i.speicher.beantwortet.insert(antwort_schluessel("beispiel", "schlusssatz", "2026-10-25"));
         let e = finde(&i);
         assert_eq!(e.verweis.as_deref(), Some("schlusssatz"), "die Arbeit trägt weiter den Verweis des ersten Schritts");
-        assert_eq!((e.vermerk.as_deref(), e.wartet_auf_dich, e.offene_verweise.clone()), (None, true, vec![auf.to_string()]));
-        assert_eq!(zahlen_wie_oberflaeche(&stand(&i, "beispiel").unwrap()).wartet_auf_dich, vorher + 1, "die Arbeit zählt");
+        assert_eq!((e.vermerk.as_deref(), e.wartet_auf_dich, e.offene_verweise.clone()), (Some(VERMERK_OHNE_WEG), false, vec![auf.to_string()]));
+        assert_eq!(fehlbelegungen(&i, Some("beispiel")).iter().map(|f| f.grund).collect::<Vec<_>>(), [FehlGrund::Beantwortet]);
+        assert_eq!(zahlen_wie_oberflaeche(&stand(&i, "beispiel").unwrap()).wartet_auf_dich, vorher, "je Projekt zählt eine Frage, die Arbeit nie selbst");
 
-        // Ein wartender Schritt ohne Verweis (alter Schritt 1 mit übernommenem Warten) neben einem offenen: die Arbeit zählt.
+        // Ein wartender Schritt ohne Verweis (alter Schritt 1 mit übernommenem Warten) neben einem offenen: beim Chat.
         i.speicher.arbeiten.last_mut().unwrap().schritte[0].verweis = None;
         let e = finde(&i);
-        assert_eq!((e.vermerk.as_deref(), e.wartet_auf_dich, e.offene_verweise.clone()), (None, true, vec![auf.to_string()]));
+        assert_eq!((e.vermerk.as_deref(), e.wartet_auf_dich, e.offene_verweise.clone()), (Some(VERMERK_OHNE_WEG), false, vec![auf.to_string()]));
         i.speicher.arbeiten.last_mut().unwrap().schritte[0].verweis = Some("schlusssatz".into());
 
         // Zwei Schritte auf dieselbe Aufgabe: sie steht einmal da.
         i.speicher.arbeiten.last_mut().unwrap().schritte[0].verweis = Some(auf.into());
         assert_eq!(finde(&i).offene_verweise, [auf]);
 
-        // Keiner offen: kein Vermerk, die Arbeit wartet selbst auf dich; das Feld fehlt im JSON.
+        // Keiner offen: beim Chat (Grund erledigt), nicht bei dir; das Feld fehlt im JSON.
         i.speicher.aufgaben.retain(|x| x.id != auf);
         let e = finde(&i);
-        assert_eq!((e.vermerk.clone(), e.wartet_auf_dich), (None, true));
+        assert_eq!((e.vermerk.as_deref(), e.wartet_auf_dich), (Some(VERMERK_OHNE_WEG), false));
         assert!(serde_json::to_value(&e).unwrap().get("offene_verweise").is_none());
     }
 
@@ -1613,18 +1605,18 @@ zeitzone = \"Australia/Sydney\"
         i.speicher.aufgaben.retain(|a| a.projekt != "beispiel");
         let s = stand(&i, "beispiel").unwrap();
         assert_eq!((s.gesamt.ampel, s.gesamt.grund, s.eintraege.len()), (StandAmpel::Gruen, AmpelGrund::NichtsWartet, 0));
-        // Eine Arbeit, die auf eine beantwortete Frage verweist, trägt den Vermerk nicht mehr.
+        // Eine Arbeit, die auf eine beantwortete Frage verweist, liegt beim Chat (Zielbild wartet-brauchbar).
         let mut a = arbeit("beispiel", "ar-20261029-0009", ArbeitsStand::Wartet, Stufe::Bald, "2026-10-29T11:00:00+01:00");
         a.verweis = Some("schlusssatz".into());
         i.speicher.arbeiten.push(a);
         let l = alle_eintraege(&i);
-        assert_eq!(l.iter().find(|e| e.id == "ar-20261029-0009").unwrap().vermerk, None);
+        assert_eq!(l.iter().find(|e| e.id == "ar-20261029-0009").unwrap().vermerk.as_deref(), Some(VERMERK_OHNE_WEG));
     }
 
     /// Etappe B8: Wartet ein Eintrag seit über drei Tagen auf den Inhaber,
     /// ist die Ampel rot (`wartet-lange`, mit Tagen; der Titel nur mit
-    /// Anmeldung); eine Arbeit wartet seit ihrem letzten Stand-Eintrag
-    /// „wartet“. Sieben Tage ohne Änderung an einer Arbeit bei offener Arbeit:
+    /// Anmeldung); eine Arbeit zählt nie selbst (Zielbild wartet-brauchbar).
+    /// Sieben Tage ohne Änderung an einer Arbeit bei offener Arbeit:
     /// gelb (`ohne-bewegung`). Je die Grenze und einen Tag daneben.
     #[test]
     fn ampel_wartet_lange_und_ohne_bewegung() {
@@ -1645,59 +1637,17 @@ zeitzone = \"Australia/Sydney\"
         i.speicher.meldungen.push(meldung("dashboard", "m-1", crate::vertrag::api::MeldungsArt::Fehler, "2026-10-29T08:00:00+01:00"));
         assert_eq!(grund(&i, "dashboard").1, AmpelGrund::FehlerOffen);
 
-        // Eine Arbeit wartet seit dem letzten Stand-Eintrag „wartet“, nicht seit `erstellt`.
+        // Zielbild wartet-brauchbar: Eine Arbeit, die ohne Weg auf den Inhaber wartet, liegt beim
+        // Chat und färbt die Ampel nicht, wie lange auch immer; es zählt die Frage oder Aufgabe.
         let mut i = inhalt();
-        i.speicher.aufgaben[0].erstellt = "2026-10-29T09:00:00+01:00".into();
+        i.speicher.aufgaben.clear();
         let a = &mut i.speicher.arbeiten[0];
         a.stand = ArbeitsStand::Wartet;
         a.wartet_auf = Some(INHABER.into());
         a.erstellt = "2026-10-01T08:00:00+01:00".into();
-        a.geaendert = "2026-10-29T08:00:00+01:00".into();
-        assert_eq!(grund(&i, "dashboard"), (StandAmpel::Gelb, AmpelGrund::Wartet, None), "ohne Eintrag zählt geaendert");
-        let eintrag = |zeit: &str, neu: &str| crate::vertrag::anstehend::ArbeitVerlauf {
-            zeit: zeit.into(),
-            von: "chat:dashboard".into(),
-            art: crate::vertrag::anstehend::ArbeitVerlaufArt::Stand,
-            schritt: None,
-            alt: "laeuft".into(),
-            neu: neu.into(),
-            text: String::new(),
-        };
-        // Ohne Eintrag „wartet“ zählt die letzte Bewegung; eine spätere Notiz am Schritt
-        // (laeuft → laeuft) und ein Besitzer-Eintrag (Pflege) nicht.
-        let art = |art, zeit: &str, neu: &str| crate::vertrag::anstehend::ArbeitVerlauf { art, ..eintrag(zeit, neu) };
-        i.speicher.arbeiten[0].verlauf = vec![
-            art(crate::vertrag::anstehend::ArbeitVerlaufArt::SchrittGeaendert, "2026-10-20T08:00:00+01:00", "wartet"),
-            art(crate::vertrag::anstehend::ArbeitVerlaufArt::SchrittGeaendert, "2026-10-25T08:00:00+01:00", "laeuft"),
-            art(crate::vertrag::anstehend::ArbeitVerlaufArt::Besitzer, "2026-10-29T08:00:00+01:00", "laeuft"),
-        ];
-        assert_eq!(grund(&i, "dashboard"), (StandAmpel::Rot, AmpelGrund::WartetLange, Some(9)), "Pflege kürzt das Warten nicht");
-        i.speicher.arbeiten[0].verlauf = vec![
-            eintrag("2026-10-10T08:00:00+01:00", "wartet"),
-            eintrag("2026-10-12T08:00:00+01:00", "laeuft"),
-            eintrag("2026-10-20T08:00:00+01:00", "wartet"),
-        ];
-        let s = stand(&i, "dashboard").unwrap();
-        assert_eq!((s.gesamt.grund, s.gesamt.tage, s.gesamt.bezug_art), (AmpelGrund::WartetLange, Some(9), Some(EintragsArt::Arbeit)));
-        // Wechsel von wartet_auf (Chat → Inhaber) schreibt einen Eintrag wartet → wartet; ab da zählt es.
-        i.speicher.arbeiten[0]
-            .verlauf
-            .push(crate::vertrag::anstehend::ArbeitVerlauf { alt: "wartet".into(), ..eintrag("2026-10-28T08:00:00+01:00", "wartet") });
-        assert_eq!(grund(&i, "dashboard"), (StandAmpel::Gelb, AmpelGrund::Wartet, None), "erst seit gestern beim Inhaber");
-        // Mit Schritten: das früheste seit der Schritte, die auf den Inhaber warten, nicht der Stand-Eintrag.
-        let a = &mut i.speicher.arbeiten[0];
-        a.verlauf = vec![eintrag("2026-10-10T08:00:00+01:00", "wartet")];
-        let mut beim_chat = schritt(1, ArbeitsStand::Wartet, Some("chat:dashboard"), Some("extern"), None);
-        beim_chat.seit = "2026-10-01T08:00:00+01:00".into();
-        let mut beim_inhaber = schritt(2, ArbeitsStand::Wartet, Some("chat:dashboard"), Some(INHABER), None);
-        beim_inhaber.seit = "2026-10-28T08:00:00+01:00".into();
-        a.schritte = vec![beim_chat, beim_inhaber.clone()];
-        assert_eq!(grund(&i, "dashboard"), (StandAmpel::Gelb, AmpelGrund::Wartet, None), "Schritt wartet erst seit gestern auf den Inhaber");
-        beim_inhaber.nr = 3;
-        beim_inhaber.seit = "2026-10-20T08:00:00+01:00".into();
-        i.speicher.arbeiten[0].schritte.push(beim_inhaber);
-        assert_eq!(grund(&i, "dashboard").1, AmpelGrund::WartetLange, "der früheste wartende Schritt zählt");
-        i.speicher.arbeiten[0].schritte.clear();
+        a.geaendert = "2026-10-28T08:00:00+01:00".into();
+        let g = grund(&i, "dashboard");
+        assert!(g.1 != AmpelGrund::Wartet && g.1 != AmpelGrund::WartetLange, "{g:?}");
 
         // Ohne Bewegung: hallo hat nur eine Arbeit als Nächstes.
         let mut i = inhalt();

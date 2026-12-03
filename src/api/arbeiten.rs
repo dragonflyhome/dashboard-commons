@@ -708,10 +708,13 @@ mod tests {
         let a = &l["arbeiten"][0];
         assert_eq!((a["id"].as_str(), a["von"].as_str(), a["stand"].as_str()), (Some(id.as_str()), Some("chat:dashboard"), Some("laeuft")));
         assert_eq!((a["prioritaet"].as_str(), a["frist"].as_str(), a["wartet_auf"].clone()), (Some("jetzt"), Some("2026-11-05"), serde_json::Value::Null));
-        // Auf wartet (auf den Inhaber, mit Verweis); die Frist bleibt.
+        // Auf wartet (auf den Inhaber, mit Verweis auf eine offene Aufgabe); die Frist bleibt.
+        let (status, v) = schicke(&state, post("/api/aufgaben", r#"{"projekt": "dashboard", "titel": "Haken setzen"}"#)).await;
+        assert_eq!(status, StatusCode::CREATED, "{v}");
+        let auf = v["id"].as_str().unwrap().to_string();
+        let _ = anstehend_changes(&mut changes);
         let pfad = format!("/api/arbeiten/{id}");
-        let (status, v) =
-            schicke(&state, post(&pfad, &format!(r#"{{{DASH}, "stand": "wartet", "wartet_auf": "inhaber", "verweis": "a-20261029-0001"}}"#))).await;
+        let (status, v) = schicke(&state, post(&pfad, &format!(r#"{{{DASH}, "stand": "wartet", "wartet_auf": "inhaber", "verweis": "{auf}"}}"#))).await;
         assert_eq!(status, StatusCode::OK, "{v}");
         assert_eq!(
             (v["geaendert"].as_bool(), v["arbeit"]["wartet_auf"].as_str(), v["arbeit"]["frist"].as_str()),

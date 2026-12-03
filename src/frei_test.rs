@@ -282,7 +282,7 @@ async fn waechter_jeder_weg_oeffentlich_oder_401() {
         ("/api/aufgaben", r#"{"projekt": "spuer", "titel": "SPUERHUND-AUFGABE beweglich", "frist_bezug": {"ereignis": "brief", "abstand": "+1 Monat"}}"#),
         (
             "/api/arbeiten",
-            r#"{"projekt": "spuer", "von": "chat:spuer", "titel": "SPUERHUND-ARBEIT", "stand": "wartet", "wartet_auf": "inhaber", "notiz": "SPUERHUND-NOTIZ", "frist": "2026-11-01"}"#,
+            r#"{"projekt": "spuer", "von": "chat:spuer", "titel": "SPUERHUND-ARBEIT", "stand": "wartet", "wartet_auf": "extern", "notiz": "SPUERHUND-NOTIZ", "frist": "2026-11-01"}"#,
         ),
         ("/api/meldungen", r#"{"projekt": "spuer", "art": "info", "titel": "SPUERHUND-MELDUNG", "text": "SPUERHUND-MELDETEXT"}"#),
     ] {

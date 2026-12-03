@@ -83,8 +83,10 @@ fn spalte_von(e: &AnstehendEintrag) -> Option<BacklogSpaltenArt> {
 fn karte(inhalt: &Inhalt, e: &AnstehendEintrag, spalte: BacklogSpaltenArt) -> BacklogKarte {
     let arbeit = (e.art == EintragsArt::Arbeit).then(|| inhalt.speicher.arbeiten.iter().find(|a| a.id == e.id)).flatten();
     let wartet_auf = match spalte {
-        // Ohne Weg zur Antwort liegt sie beim Chat (Zielbild wartet-brauchbar): nicht „wartet auf dich“, der Vermerk sagt es.
-        _ if e.vermerk.as_deref() == Some(crate::anstehend::VERMERK_OHNE_WEG) => None,
+        // Ohne Weg zur Antwort liegt sie beim Chat (Zielbild wartet-brauchbar): bei ihrem Besitzer, sonst beim Chat des Projekts.
+        _ if e.vermerk.as_deref() == Some(crate::anstehend::VERMERK_OHNE_WEG) => {
+            Some(arbeit.and_then(|a| a.besitzer.clone()).unwrap_or_else(|| format!("chat:{}", e.projekt)))
+        }
         BacklogSpaltenArt::FuerDich | BacklogSpaltenArt::Wartet => e.wartet_auf.clone(),
         _ => None,
     };
@@ -312,9 +314,12 @@ mod tests {
         assert_eq!(arten.len(), 4, "Etappe B8: ohne „Fertig“");
         let s = |a: BacklogSpaltenArt| b.spalten.iter().find(|s| s.art == a).unwrap();
         // Gleiche Stufe: nach Alter (die Frage ist am ältesten, Arbeiten um 8, Aufgaben um 9 Uhr).
-        assert_eq!(ids(s(BacklogSpaltenArt::FuerDich)), ["farbe", "ar-20261102-0005", "a-20261102-0001"]);
+        assert_eq!(ids(s(BacklogSpaltenArt::FuerDich)), ["farbe", "a-20261102-0001"]);
         assert_eq!(ids(s(BacklogSpaltenArt::Laeuft)), ["ar-20261102-0001"]);
-        assert_eq!(ids(s(BacklogSpaltenArt::Wartet)), ["ar-20261102-0002", "ar-20261102-0003", "ar-20261102-0004", "ar-20261102-0008", "a-20261102-0002"]);
+        assert_eq!(
+            ids(s(BacklogSpaltenArt::Wartet)),
+            ["ar-20261102-0002", "ar-20261102-0003", "ar-20261102-0004", "ar-20261102-0005", "ar-20261102-0008", "a-20261102-0002"]
+        );
         assert_eq!(ids(s(BacklogSpaltenArt::AlsNaechstes)), ["ar-20261102-0006"]);
         assert!(!b.spalten.iter().flat_map(|s| &s.karten).any(|k| k.id == "ar-20261102-0007"), "fertige Arbeiten nur im Plan");
         let frage = &s(BacklogSpaltenArt::FuerDich).karten[0];
@@ -323,7 +328,7 @@ mod tests {
         assert!(!b.spalten.iter().flat_map(|s| &s.karten).any(|k| k.id == "name" || k.id == "termin"), "wartende Fragen ohne Text");
         assert_eq!(b.fragen_weitere, 2);
         assert!(b.kanban_datei);
-        let beim_chat = &s(BacklogSpaltenArt::Wartet).karten[4];
+        let beim_chat = &s(BacklogSpaltenArt::Wartet).karten[5];
         assert_eq!((beim_chat.zustand.as_str(), beim_chat.wartet_auf.as_deref()), ("beim-chat", Some("chat:beispiel")));
         // Ein anderes Projekt ist leer, ein unbekanntes `None`.
         assert!(backlog(&inhalt(), "anderes", false, &BTreeMap::new()).unwrap().spalten.iter().all(|s| s.karten.is_empty()));
@@ -413,8 +418,9 @@ mod tests {
         assert_eq!(
             gruppen,
             [
-                ("inhaber", vec!["farbe", "ar-20261102-0005", "a-20261102-0001", "ar-20261102-0004"]),
-                ("chat:beispiel", vec!["a-20261102-0002"]),
+                ("inhaber", vec!["farbe", "a-20261102-0001", "ar-20261102-0004"]),
+                // Wartet ohne Weg auf den Inhaber: liegt beim Chat (Zielbild wartet-brauchbar).
+                ("chat:beispiel", vec!["ar-20261102-0005", "a-20261102-0002"]),
                 ("chat:erstes", vec!["ar-20261102-0008"]),
                 ("chat:zweites", vec!["ar-20261102-0003"]),
                 ("extern", vec!["ar-20261102-0002"]),
@@ -431,8 +437,10 @@ mod tests {
                 "Wartet auf jemanden draußen"
             ]
         );
-        let mit_verweis = &b.wartend[0].karten[3];
+        let mit_verweis = &b.wartend[0].karten[2];
         assert_eq!(mit_verweis.hinweis.as_deref(), Some(crate::anstehend::VERMERK_WARTET));
+        let ohne_weg = &b.wartend[1].karten[0];
+        assert_eq!((ohne_weg.id.as_str(), ohne_weg.hinweis.as_deref()), ("ar-20261102-0005", Some(crate::anstehend::VERMERK_OHNE_WEG)));
     }
 
     /// Nach der Antwort rückt die nächste Frage nach; stuft der Inhaber eine
