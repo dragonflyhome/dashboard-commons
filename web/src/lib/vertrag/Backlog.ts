@@ -21,8 +21,9 @@ spalten: Array<BacklogSpalte>,
  */
 wartend: Array<WartendGruppe>, 
 /**
- * Die Warteschlange der Fragen: wie viele offene Fragen hinter der
- * sichtbaren warten (ohne deren Text).
+ * Die Warteschlange der Fragen: wie viele offene Fragen hinter den
+ * sichtbaren (mit Karte: die vorderste und die, auf die eine Arbeit wartet) warten,
+ * ohne deren Text.
  */
 fragen_weitere: number, 
 /**

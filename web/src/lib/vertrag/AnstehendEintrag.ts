@@ -161,9 +161,10 @@ ereignis?: EreignisStand,
  */
 schritte?: Array<Schritt>, 
 /**
- * Nur Arbeiten mit Schritten (T5, Auflage aus T4): die Verweise der auf
- * den Inhaber wartenden Schritte, die eine offene Frage oder Aufgabe
- * sind, je einmal. Je Schritt mit einem davon führt ein Link hin. Wie
- * die Schritte nur mit Anmeldung; fehlt, solange keiner offen ist.
+ * Nur Arbeiten: die Verweise der auf den Inhaber wartenden Schritte (T5,
+ * Auflage aus T4; ohne Schritte der Verweis der Arbeit), die eine offene
+ * Frage oder Aufgabe sind, je einmal. Je Schritt mit einem davon führt ein
+ * Link hin, und die Frage bleibt sichtbar (Zielbild wartet-brauchbar).
+ * Fehlt, solange keiner offen ist.
  */
 offene_verweise?: Array<string>, };

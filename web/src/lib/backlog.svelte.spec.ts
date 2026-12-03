@@ -47,7 +47,7 @@ describe('Baustein Backlog als Aufgabenliste (Etappe B8)', () => {
 		expect(bis).not.toHaveClass('achtung');
 		expect(within(dich).getByText('noch 1 Frage wartet')).toBeInTheDocument();
 		expect(screen.queryByText('Wie soll die Unterseite heißen?')).toBeNull();
-		expect(screen.getByText(/eine steht oben; noch 1 Frage wartet/)).toBeInTheDocument();
+		expect(screen.getByText(/Fragen: noch 1 Frage wartet dahinter/)).toBeInTheDocument();
 		// Wer dran ist, in Worten.
 		const andere = screen.getByRole('region', { name: /Wartet auf andere/ });
 		expect(within(andere).getByText('wartet auf Chat nachbar')).toBeInTheDocument();
@@ -82,7 +82,7 @@ describe('Baustein Backlog als Aufgabenliste (Etappe B8)', () => {
 		expect(within(dich).getByText('Kasten der Seite')).toBeInTheDocument();
 		// Frage und Aufgabe stehen dann nur im Kasten, nicht noch einmal als Zeile.
 		expect(within(dich).queryByRole('link')).toBeNull();
-		expect(screen.queryByText(/eine steht oben/)).toBeNull();
+		expect(screen.queryByText(/dahinter \(ohne Text/)).toBeNull();
 	});
 
 	it('Als Nächstes zeigt fünf, der Rest klappt auf; leere Gruppen sagen es in einem Satz', () => {

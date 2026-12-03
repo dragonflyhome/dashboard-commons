@@ -127,8 +127,9 @@ pub struct Backlog {
     /// Was wartet, je Verantwortlichem: Inhaber, dann Chats (nach Name), dann extern.
     /// Nur Gruppen mit Karten.
     pub wartend: Vec<WartendGruppe>,
-    /// Die Warteschlange der Fragen: wie viele offene Fragen hinter der
-    /// sichtbaren warten (ohne deren Text).
+    /// Die Warteschlange der Fragen: wie viele offene Fragen hinter den
+    /// sichtbaren (mit Karte: die vorderste und die, auf die eine Arbeit wartet) warten,
+    /// ohne deren Text.
     pub fragen_weitere: u64,
     /// Das Projekt hat noch `daten/kanban.toml` (läuft aus; `pruefe` gibt einen Hinweis).
     pub kanban_datei: bool,

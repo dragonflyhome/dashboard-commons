@@ -859,6 +859,9 @@ pub enum AufgabeVerlaufArt {
     /// Eine Aufgabe „beim Chat“ (eigene Worte des Inhabers) steht nach dem
     /// Ändern von Titel oder Knöpfen wieder für den Inhaber offen.
     WiederOffen,
+    /// Der Chat hat den Link gesetzt, geändert oder entfernt. `alt` und `neu` sind dabei
+    /// immer `null`: Der Link steht nie im Verlauf (er kann ein Geheimnis tragen).
+    Link,
 }
 
 /// Ein Eintrag im Verlauf einer Aufgabe. Er erzeugt keine Meldung und weckt niemanden.

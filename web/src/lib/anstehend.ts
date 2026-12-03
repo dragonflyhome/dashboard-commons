@@ -531,7 +531,7 @@ export function behobenUngelesen(meldungen: readonly Meldung[]): Meldung[] {
 /**
  * Zähler „wartet“ je Projekt für die Seitenleiste: wie viele Einträge auf
  * den Inhaber warten (Fakt `wartet_auf_dich`), aus der ausgewerteten Liste (je
- * Projekt höchstens eine Frage, wie überall).
+ * Projekt die vorderste Frage, dazu die, auf die eine Arbeit mit Weg wartet, wie überall).
  */
 export function wartetJeProjekt(eintraege: readonly AnstehendEintrag[]): Record<string, number> {
 	const z: Record<string, number> = {};
@@ -581,8 +581,11 @@ export function jetztFuerDich(eintraege: AnstehendEintrag[]): JetztProjekt[] {
 			p = { projekt: e.projekt, titel: e.projekt_titel ?? e.projekt, frage: null, jetzt: [] };
 			projekte.push(p);
 		}
-		if (istFrage) p.frage ??= e;
-		else p.jetzt.push(e);
+		// Die vorderste der Schlange, nicht die erste nach `ordnen` (dahinter kann eine Frage stehen, auf die eine Arbeit wartet).
+		if (istFrage) {
+			if (p.frage === null || (e.warteschlange?.platz === 1 && p.frage.warteschlange?.platz !== 1))
+				p.frage = e;
+		} else p.jetzt.push(e);
 	}
 	return projekte;
 }
@@ -653,6 +656,9 @@ export function ordnen(eintraege: readonly AnstehendEintrag[]): AnstehendEintrag
 	return [...eintraege].sort(vergleicheEintraege);
 }
 
+/** Vermerk des Servers an einer Arbeit, die auf eine offene Frage oder Aufgabe wartet (`crate::anstehend::VERMERK_WARTET`). */
+export const VERMERK_WARTET = 'wartet auf deine Antwort';
+
 /** „noch 1 Frage wartet“, „noch 3 Fragen warten“. */
 export function weitereFragenSatz(n: number): string {
 	return n === 1 ? 'noch 1 Frage wartet' : `noch ${String(n)} Fragen warten`;
@@ -667,6 +673,10 @@ export function weitereFragenSatz(n: number): string {
  * Frist-Meldungen und das Backlog. Fehlt der
  * Platz (Beispieldaten von vor B2), gilt die alte Regel: höchste wirksame
  * Stufe, dann die älteste (`gestellt`), dann nach Kennung.
+ *
+ * Zielbild wartet-brauchbar: Wartet eine Arbeit mit Weg auf eine Frage (Vermerk „wartet auf
+ * deine Antwort“, `offene_verweise`), bleibt auch diese Frage, wo sie in der Schlange steht;
+ * sonst führte der Weg der Arbeit ins Leere. Dieselbe Regel im Server: `eine_frage_je_projekt`.
  */
 export function auswaehlen(eintraege: readonly AnstehendEintrag[]): AnstehendEintrag[] {
 	const erste = new Map<string, AnstehendEintrag>();
@@ -687,11 +697,27 @@ export function auswaehlen(eintraege: readonly AnstehendEintrag[]): AnstehendEin
 		if (bisher?.warteschlange !== undefined) continue;
 		if (bisher === undefined || vor(f, bisher)) erste.set(f.projekt, f);
 	}
+	// Fragen, auf die eine Arbeit mit Weg wartet (Projekt und Kennung); ohne Weg nimmt sie keine mit.
+	const gebraucht = new Set(
+		eintraege
+			.filter((e) => e.art === 'arbeit' && e.vermerk === VERMERK_WARTET)
+			.flatMap((e) => (e.offene_verweise ?? []).map((v) => `${e.projekt}/${v}`))
+	);
+	// Mitgenommene Fragen haben ihren eigenen Eintrag; der Satz an Platz 1 zählt sie nicht als wartend.
+	const mit = new Map<string, number>();
+	for (const f of eintraege) {
+		if (f.art === 'frage' && erste.get(f.projekt) !== f && gebraucht.has(`${f.projekt}/${f.id}`)) {
+			mit.set(f.projekt, (mit.get(f.projekt) ?? 0) + 1);
+		}
+	}
 	const aus: AnstehendEintrag[] = [];
 	for (const e of eintraege) {
 		if (e.art !== 'frage') aus.push(e);
-		else if (erste.get(e.projekt) === e) {
-			const weitere = (e.warteschlange?.offen ?? anzahl.get(e.projekt) ?? 1) - 1;
+		else if (erste.get(e.projekt) !== e) {
+			if (gebraucht.has(`${e.projekt}/${e.id}`)) aus.push(e);
+		} else {
+			const weitere =
+				(e.warteschlange?.offen ?? anzahl.get(e.projekt) ?? 1) - 1 - (mit.get(e.projekt) ?? 0);
 			aus.push(weitere > 0 ? { ...e, vermerk: weitereFragenSatz(weitere) } : e);
 		}
 	}
@@ -703,7 +729,7 @@ export interface AnstehendZaehler {
 	jetzt: number;
 	bald: number;
 	irgendwann: number;
-	/** Nach dem Fakt `wartet_auf_dich`; je Projekt zählt höchstens eine Frage (nach `auswaehlen`). */
+	/** Nach dem Fakt `wartet_auf_dich`; je Projekt eine Frage, dazu die, auf die eine Arbeit wartet (nach `auswaehlen`). */
 	wartet_auf_dich: number;
 }
 
@@ -990,7 +1016,8 @@ export function standAnsicht(
 	const art = (a: EintragsArt): AnstehendEintrag[] => auswahl.filter((e) => e.art === a);
 	const zustand = (w: string): AnstehendEintrag[] =>
 		auswahl.filter((e) => e.art === 'arbeit' && e.zustand === w);
-	const aktuell = art('frage')[0] ?? null;
+	// Die vorderste der Schlange; Fragen, auf die eine Arbeit wartet, stehen nur zusätzlich da.
+	const aktuell = art('frage').find((f) => f.warteschlange?.platz === 1) ?? art('frage')[0] ?? null;
 	const frage = { aktuell, weitere: aktuell === null ? 0 : z.fragen - 1 };
 	const offen = art('aufgabe');
 	const aufgaben = {
@@ -1154,7 +1181,10 @@ export function unterDashboardAnsicht(
 	const art = (a: EintragsArt): AnstehendEintrag[] => eintraege.filter((e) => e.art === a);
 	// Aufgaben beim Chat (eigene Worte geschickt) warten nicht auf dich.
 	const aufgaben = art('aufgabe').filter((e) => e.wartet_auf_dich);
-	const fragen = art('frage');
+	// Die vorderste der Schlange zuerst (sie steht offen); dahinter die, auf die eine Arbeit wartet.
+	const fragen = [...art('frage')].sort(
+		(a, b) => Number(b.warteschlange?.platz === 1) - Number(a.warteschlange?.platz === 1)
+	);
 	const arbeitenFuerDich = eintraege.filter((e) => e.art === 'arbeit' && e.wartet_auf_dich);
 	const wartetZahl =
 		ansicht?.kurz.wartet_auf_dich ?? aufgaben.length + fragen.length + arbeitenFuerDich.length;
