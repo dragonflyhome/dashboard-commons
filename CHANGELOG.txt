@@ -14,6 +14,10 @@ Eine Fassung heißt „x.y.z - JJJJ-MM-TT“, ganz oben steht immer Unreleased.
 Unreleased
 ----------
 
+Geändert
+- Die Post zeigt in der Kopfleiste einen Briefumschlag statt eines
+  Briefkastens.
+
 Entfernt
 - Bruch: Das Symbol „briefkasten“ ist weg; die Post zeigt den Umschlag
   („umschlag“), andere Nutzer gab es nicht.
