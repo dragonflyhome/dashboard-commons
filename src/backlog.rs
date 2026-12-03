@@ -31,7 +31,7 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::anstehend::{INHABER, Inhalt, ZUSTAND_BEIM_CHAT, alle_eintraege, eine_frage_je_projekt, fragen_auswahl};
+use crate::anstehend::{INHABER, Inhalt, ZUSTAND_BEIM_CHAT, alle_eintraege, eine_frage_je_projekt};
 use crate::vertrag::api::{AnstehendEintrag, ArbeitsStand, EintragsArt};
 use crate::vertrag::backlog::{Backlog, BacklogKarte, BacklogSpalte, BacklogSpaltenArt, Verantwortlich, WartendGruppe};
 
@@ -80,7 +80,8 @@ fn spalte_von(e: &AnstehendEintrag, frage_sichtbar: bool) -> Option<BacklogSpalt
 
 /// Eine Karte aus einem offenen Eintrag; bei Arbeiten mit Etappe und
 /// Besitzer aus dem Datenspeicher.
-fn karte(inhalt: &Inhalt, e: &AnstehendEintrag, spalte: BacklogSpaltenArt) -> BacklogKarte {
+/// `weitere`: wie viele offene Fragen des Projekts ohne Karte warten (Satz an der vordersten).
+fn karte(inhalt: &Inhalt, e: &AnstehendEintrag, spalte: BacklogSpaltenArt, weitere: u64) -> BacklogKarte {
     let arbeit = (e.art == EintragsArt::Arbeit).then(|| inhalt.speicher.arbeiten.iter().find(|a| a.id == e.id)).flatten();
     let wartet_auf = match spalte {
         // Ohne Weg zur Antwort liegt sie beim Chat (Zielbild wartet-brauchbar), wie in `fehlbelegungen`.
@@ -91,7 +92,8 @@ fn karte(inhalt: &Inhalt, e: &AnstehendEintrag, spalte: BacklogSpaltenArt) -> Ba
         _ => None,
     };
     let hinweis = match e.art {
-        EintragsArt::Frage => e.warteschlange.map(|w| w.offen.saturating_sub(1)).filter(|n| *n > 0).map(weitere_fragen_satz),
+        // Nur an der vordersten; eine mitgenommene Frage (eigene Karte) zählt nicht als wartend.
+        EintragsArt::Frage => (crate::anstehend::ist_sichtbar(e) && weitere > 0).then(|| weitere_fragen_satz(weitere)),
         _ => e.vermerk.clone(),
     };
     BacklogKarte {
@@ -163,9 +165,11 @@ pub fn backlog(inhalt: &Inhalt, slug: &str, kanban_datei: bool, reihenfolge: &BT
     // Sichtbar: Platz 1 und die Fragen, auf die eine Arbeit mit Weg wartet (wie Ampel und Oberfläche).
     let sichtbar: std::collections::HashSet<&str> =
         eine_frage_je_projekt(&offen).into_iter().filter(|e| e.art == EintragsArt::Frage).map(|e| e.id.as_str()).collect();
+    // Hinter den sichtbaren (mit Karte) warten die übrigen offenen Fragen, ohne Text.
+    let weitere = (offen.iter().filter(|e| e.art == EintragsArt::Frage).count() - sichtbar.len()) as u64;
     for e in &offen {
         if let Some(art) = spalte_von(e, sichtbar.contains(e.id.as_str())) {
-            in_spalte(art, karte(inhalt, e, art));
+            in_spalte(art, karte(inhalt, e, art, weitere));
         }
     }
     if let Some(s) = spalten.iter_mut().find(|s| s.art == BacklogSpaltenArt::AlsNaechstes) {
@@ -180,7 +184,7 @@ pub fn backlog(inhalt: &Inhalt, slug: &str, kanban_datei: bool, reihenfolge: &BT
         heute: inhalt.heute.format("%Y-%m-%d").to_string(),
         wartend: wartend_gruppen(&wartende),
         spalten,
-        fragen_weitere: fragen_auswahl(&offen, slug).weitere,
+        fragen_weitere: weitere,
         kanban_datei,
         speicher_fehlt: inhalt.speicher_fehlt,
     })

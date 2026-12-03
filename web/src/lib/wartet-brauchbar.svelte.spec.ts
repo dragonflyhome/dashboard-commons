@@ -46,8 +46,8 @@ describe('auswaehlen: Fragen, auf die eine Arbeit wartet', () => {
 			fremd
 		]);
 		expect(aus.filter((e) => e.art === 'frage').map((e) => e.id)).toEqual(['vorn', 'saatgut']);
-		// Platz 1 trägt weiter den Satz zu den übrigen; die mitgenommene Frage keinen.
-		expect(aus.find((e) => e.id === 'vorn')?.vermerk).toBe('noch 2 Fragen warten');
+		// Platz 1 trägt weiter den Satz zu den übrigen, ohne die mitgenommene; diese trägt keinen.
+		expect(aus.find((e) => e.id === 'vorn')?.vermerk).toBe('noch 1 Frage wartet');
 		expect(aus.find((e) => e.id === 'saatgut')?.vermerk).toBeNull();
 		// Ohne die Arbeit wie bisher: nur Platz 1.
 		expect(auswaehlen([frage('vorn', 1), frage('saatgut', 3)]).map((e) => e.id)).toEqual(['vorn']);

@@ -703,13 +703,21 @@ export function auswaehlen(eintraege: readonly AnstehendEintrag[]): AnstehendEin
 			.filter((e) => e.art === 'arbeit' && e.vermerk === VERMERK_WARTET)
 			.flatMap((e) => (e.offene_verweise ?? []).map((v) => `${e.projekt}/${v}`))
 	);
+	// Mitgenommene Fragen haben ihren eigenen Eintrag; der Satz an Platz 1 zählt sie nicht als wartend.
+	const mit = new Map<string, number>();
+	for (const f of eintraege) {
+		if (f.art === 'frage' && erste.get(f.projekt) !== f && gebraucht.has(`${f.projekt}/${f.id}`)) {
+			mit.set(f.projekt, (mit.get(f.projekt) ?? 0) + 1);
+		}
+	}
 	const aus: AnstehendEintrag[] = [];
 	for (const e of eintraege) {
 		if (e.art !== 'frage') aus.push(e);
 		else if (erste.get(e.projekt) !== e) {
 			if (gebraucht.has(`${e.projekt}/${e.id}`)) aus.push(e);
 		} else {
-			const weitere = (e.warteschlange?.offen ?? anzahl.get(e.projekt) ?? 1) - 1;
+			const weitere =
+				(e.warteschlange?.offen ?? anzahl.get(e.projekt) ?? 1) - 1 - (mit.get(e.projekt) ?? 0);
 			aus.push(weitere > 0 ? { ...e, vermerk: weitereFragenSatz(weitere) } : e);
 		}
 	}

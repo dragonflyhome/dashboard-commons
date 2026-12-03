@@ -1578,5 +1578,14 @@ mod tests {
         assert_eq!(arten, ["wieder-offen", "link"], "{v}");
         let (_, l) = schicke(&state, get("/api/anstehend?art=aufgabe&nur_fuer_mich=1")).await;
         assert!(l["eintraege"].as_array().unwrap().iter().any(|e| e["id"] == id.as_str()), "wieder für dich: {l}");
+        // Den Link entfernen stellt sie nicht wieder offen: Sie bleibt beim Chat.
+        let (status, v) =
+            schicke(&state, post_browser(&format!("/api/aufgaben/{id}/erledigt"), r#"{"antwort": "etwas-anderes", "eigene": "Doch nicht."}"#)).await;
+        assert_eq!(status, StatusCode::OK, "{v}");
+        let (status, v) = schicke(&state, post(&format!("/api/aufgaben/{id}"), r#"{"link": null}"#)).await;
+        assert_eq!(status, StatusCode::OK, "{v}");
+        assert_eq!(v["aufgabe"]["verlauf"].as_array().unwrap().last().unwrap()["art"], "link", "{v}");
+        let (_, l) = schicke(&state, get("/api/anstehend?art=aufgabe&nur_fuer_mich=1")).await;
+        assert!(!l["eintraege"].as_array().unwrap().iter().any(|e| e["id"] == id.as_str()), "bleibt beim Chat: {l}");
     }
 }

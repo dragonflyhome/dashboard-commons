@@ -757,9 +757,9 @@ pub(crate) fn weg_zur_antwort(inhalt: &Inhalt, a: &Arbeit) -> Weg {
             .collect()
     };
     let mut offen: Vec<(String, EintragsArt)> = Vec::new();
-    let mut verweist = !verweise.is_empty();
-    // Für die Fehlbelegung: der erste Verweis, der auf nichts Offenes zeigt, und der erste
-    // Schritt ohne Weg (mit oder ohne Verweis).
+    // Bis zum ersten Schritt ohne Weg wahr; ohne wartenden Schritt gibt es keinen Weg.
+    let mut verweist = true;
+    // Für die Fehlbelegung: der erste Schritt ohne Weg (mit oder ohne Verweis) und sein Verweis.
     let mut zu: Option<&str> = None;
     let mut sackgasse: Option<&crate::vertrag::anstehend::Schritt> = None;
     for (v, s) in verweise.iter().copied() {
@@ -769,17 +769,23 @@ pub(crate) fn weg_zur_antwort(inhalt: &Inhalt, a: &Arbeit) -> Weg {
                     offen.push((v.to_string(), art));
                 }
             }
+            // Der erste Schritt ohne Weg bestimmt alles (Verweis, Grund, Besitzer, Nummer); ohne Schritte die Arbeit.
             Some((v, None)) => {
+                if verweist {
+                    zu = Some(v);
+                    sackgasse = s;
+                }
                 verweist = false;
-                zu = zu.or(Some(v));
-                sackgasse = sackgasse.or(s);
             }
             None => {
+                if verweist {
+                    sackgasse = s;
+                }
                 verweist = false;
-                sackgasse = sackgasse.or(s);
             }
         }
     }
+    let verweist = verweist && !verweise.is_empty();
     let besitzer = sackgasse.and_then(|s| s.besitzer.clone()).or_else(|| a.besitzer.clone()).unwrap_or_else(|| a.von.clone());
     Weg { offen, verweist, irgendein: zu.map(str::to_string), besitzer, schritt: sackgasse.map(|s| s.nr) }
 }
@@ -2085,6 +2091,10 @@ zeitzone = \"Australia/Sydney\"
         let b = crate::backlog::backlog(&i, "beispiel", false, &BTreeMap::new()).unwrap();
         let fuer_dich = b.spalten.iter().find(|s| s.art == crate::vertrag::backlog::BacklogSpaltenArt::FuerDich).unwrap();
         assert!(fuer_dich.karten.iter().any(|k| k.id == hinten), "Backlog-Karte für die mitgenommene Frage");
+        // R1: Sie zählt nicht zugleich als „wartet dahinter“, und nur die vorderste trägt den Satz.
+        let offene = alle_eintraege(&i).iter().filter(|e| e.art == EintragsArt::Frage && e.projekt == "beispiel").count() as u64;
+        assert_eq!(b.fragen_weitere, offene - 2);
+        assert_eq!(fuer_dich.karten.iter().find(|k| k.id == hinten).unwrap().hinweis, None);
         // Ohne Weg (ein zweiter, unbeantwortbarer Verweis an einem Schritt) nimmt die Arbeit nichts mit.
         let a = i.speicher.arbeiten.last_mut().unwrap();
         a.verweis = None;
@@ -2101,5 +2111,20 @@ zeitzone = \"Australia/Sydney\"
             f.iter().map(|f| (f.id.as_str(), f.besitzer.as_str(), f.schritt, f.grund)).collect::<Vec<_>>(),
             [("ar-20261029-0009", "chat:helfer", Some(2), FehlGrund::Leer)]
         );
+    }
+
+    /// Die Gründe einer Fehlbelegung an den Rändern: beantwortet auch ohne die Frage in der
+    /// Datei (Schlüssel), `x` ist nicht `x2`, eine offene Aufgabe eines fremden Projekts mit
+    /// derselben Kennung ist `leer`, nicht `erledigt`.
+    #[test]
+    fn fehl_grund_an_den_raendern() {
+        let mut i = inhalt();
+        i.speicher.beantwortet.insert(antwort_schluessel("beispiel", "weg-genommen", "2026-10-20"));
+        assert_eq!(fehl_grund(&i, "beispiel", "weg-genommen"), FehlGrund::Beantwortet);
+        i.speicher.beantwortet.insert(antwort_schluessel("beispiel", "x2", "2026-10-20"));
+        assert_eq!(fehl_grund(&i, "beispiel", "x"), FehlGrund::Leer, "x2 beantwortet sagt nichts über x");
+        i.speicher.aufgaben.push(aufgabe("anderes", "a-20261029-0042", None, None, "2026-10-29T09:00:00+01:00"));
+        assert_eq!(fehl_grund(&i, "beispiel", "a-20261029-0042"), FehlGrund::Leer, "offen, aber in einem anderen Projekt");
+        assert_eq!(fehl_grund(&i, "beispiel", "a-20261029-0043"), FehlGrund::Erledigt, "unbekannte Aufgabe: nicht mehr offen");
     }
 }

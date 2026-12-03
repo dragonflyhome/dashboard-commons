@@ -132,8 +132,8 @@
 	{/each}
 	{#if backlog.fragen_weitere > 0 && fuerDich === undefined}
 		<p class="muted small">
-			Fragen: eine steht oben; {weitereFragenSatz(backlog.fragen_weitere)} (ohne Text, sie rücken nach
-			der Antwort nach).
+			Fragen: {weitereFragenSatz(backlog.fragen_weitere)} dahinter (ohne Text, sie rücken nach der Antwort
+			nach).
 		</p>
 	{/if}
 </div>

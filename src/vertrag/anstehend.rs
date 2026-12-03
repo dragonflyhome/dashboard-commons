@@ -851,7 +851,8 @@ pub struct GesamtStand {
 /// mehr (vorher auf dem freien Weg ohne Anmeldung).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, TS)]
 pub struct StandZahlen {
-    /// Was auf den Inhaber wartet; je Projekt zählt höchstens eine Frage.
+    /// Was auf den Inhaber wartet; je Projekt zählt die vorderste Frage und jede, auf die eine
+    /// Arbeit mit Weg wartet.
     pub wartet_auf_dich: u64,
     pub aufgaben: u64,
     /// Alle offenen Fragen.

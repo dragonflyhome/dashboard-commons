@@ -629,7 +629,7 @@ impl Speicher {
             a.hat_link = g.is_some();
             a.verlauf.push(AufgabeVerlauf { zeit: zeit.clone(), von: von.clone(), art: AufgabeVerlaufArt::Link, alt: None, neu: None, text: text.to_string() });
             // Wie bei Titel und Knöpfen: Lag sie beim Chat (eigene Worte), steht sie mit dem neuen Link wieder für den Inhaber offen.
-            if beim_chat(&a) {
+            if g.is_some() && beim_chat(&a) {
                 a.antwort = None;
                 a.verlauf.push(AufgabeVerlauf {
                     zeit: zeit.clone(),
