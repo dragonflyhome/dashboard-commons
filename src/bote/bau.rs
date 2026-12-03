@@ -570,7 +570,11 @@ pub fn noch_derselbe(eltern: &Path, slug: &str, vorher: u64) -> bool {
 /// Erneuert die grüne Kopie `<gruen>/<slug>` aus `quelle`: nur `.svelte`
 /// und `.ts` (mehr bindet eine Seite nicht ein). Erst in `<slug>.neu`, dann
 /// getauscht; die alte Kopie ist danach weg (sie gehört nur dem Baumeister).
-pub fn kopie_erneuern(eltern: &Path, slug: &str, gruen: &Path) -> std::io::Result<()> {
+///
+/// `mit_kopf`: Stammt das Projekt nicht aus der ersten Quelle (Erlaubnisliste der
+/// Kopfteile), bleibt `kopf/` aus der Kopie draußen. Sonst brächte die Kopie das
+/// Kopfteil einer weiteren Quelle später zurück, wenn derselbe Slug in die erste wechselt.
+pub fn kopie_erneuern(eltern: &Path, slug: &str, gruen: &Path, mit_kopf: bool) -> std::io::Result<()> {
     let ziel = gruen.join(slug);
     let neu = gruen.join(format!("{slug}.neu"));
     let alt = gruen.join(format!("{slug}.alt"));
@@ -580,6 +584,9 @@ pub fn kopie_erneuern(eltern: &Path, slug: &str, gruen: &Path) -> std::io::Resul
         }
     }
     for (rel, pfad) in scanner::code_dateien(eltern, slug) {
+        if !mit_kopf && rel.split(['/', '\\']).next().is_some_and(|c| c.eq_ignore_ascii_case("kopf")) {
+            continue;
+        }
         let z = neu.join(&rel);
         if let Some(e) = z.parent() {
             std::fs::create_dir_all(e)?;
@@ -1211,6 +1218,7 @@ fn abschliessen(ort: &BauOrt, z: Zwischen, g: Gesamt) -> Vorbereitet {
     }
     // Jetzt erst: Kopien der grünen Projekte erneuern und grün merken.
     let t = Instant::now();
+    let mit_kopf = ort.alle_quellen().mit_kopfteil();
     for (slug, eltern, a) in &frisch_gruen {
         if g.ausgeschlossen.iter().chain(&g.zurueck).any(|(s, _)| s == slug) {
             continue;
@@ -1222,7 +1230,7 @@ fn abschliessen(ort: &BauOrt, z: Zwischen, g: Gesamt) -> Vorbereitet {
             info!("Bau: {slug} wurde während des Baus geändert; die grüne Kopie bleibt die alte.");
             continue;
         }
-        if let Err(e) = kopie_erneuern(eltern, slug, &gruen_ordner) {
+        if let Err(e) = kopie_erneuern(eltern, slug, &gruen_ordner, mit_kopf.contains(slug)) {
             warn!("Bau: Die grüne Kopie von {slug} ließ sich nicht erneuern: {e}");
         }
         let gebaut_um = stand.projekte.get(slug).and_then(|p| p.gebaut_um);
@@ -1246,7 +1254,7 @@ fn abschliessen(ort: &BauOrt, z: Zwischen, g: Gesamt) -> Vorbereitet {
     if let Err(e) = stand.speichern(&gruen_ordner) {
         warn!("Bau: {} lässt sich nicht schreiben: {e}", gruen_ordner.join(STAND_DATEI).display());
     }
-    match scanner::liste_schreiben_aus(&ort.repo.join(pruefe::BAULISTE_DATEI), &g.eintraege, &ort.alle_quellen().ohne_kopfteil()) {
+    match scanner::liste_schreiben_aus(&ort.repo.join(pruefe::BAULISTE_DATEI), &g.eintraege, &ort.alle_quellen().mit_kopfteil()) {
         Ok(neu) => v.liste_neu = neu,
         Err(e) => v.gescheitert = Some(format!("{} lässt sich nicht schreiben: {e}", pruefe::BAULISTE_DATEI)),
     }
@@ -1283,7 +1291,7 @@ fn bauliste_einspielen_mit(ort: &BauOrt, pruefe_voll: PruefeVoll, sammel: Option
     }
     // Wie in `bauen`: Die Gesamtprüfung liest die Oberfläche mit (`web/src`
     // bindet die Bauliste ein), also erst die vorläufige Liste.
-    if let Err(e) = scanner::liste_schreiben_aus(&ort.repo.join(pruefe::BAULISTE_DATEI), &z.eintraege, &ort.alle_quellen().ohne_kopfteil()) {
+    if let Err(e) = scanner::liste_schreiben_aus(&ort.repo.join(pruefe::BAULISTE_DATEI), &z.eintraege, &ort.alle_quellen().mit_kopfteil()) {
         z.v.gescheitert = Some(format!("{} lässt sich nicht schreiben: {e}", pruefe::BAULISTE_DATEI));
         return z.v;
     }
@@ -1349,7 +1357,7 @@ fn nur_aus_kopien(ort: &BauOrt, mut v: Vorbereitet) -> Vorbereitet {
     if let Err(e) = stand.speichern(&gruen) {
         warn!("Einspielen: {} lässt sich nicht schreiben: {e}", gruen.join(STAND_DATEI).display());
     }
-    if let Err(e) = scanner::liste_schreiben_aus(&ort.repo.join(pruefe::BAULISTE_DATEI), &eintraege, &ort.alle_quellen().ohne_kopfteil()) {
+    if let Err(e) = scanner::liste_schreiben_aus(&ort.repo.join(pruefe::BAULISTE_DATEI), &eintraege, &ort.alle_quellen().mit_kopfteil()) {
         v.gescheitert = Some(format!("{} lässt sich nicht schreiben: {e}", pruefe::BAULISTE_DATEI));
     }
     v.eintraege = eintraege;
@@ -1439,7 +1447,7 @@ pub async fn bauen(ort: &BauOrt, limit: Duration) -> BauErgebnis {
         return nicht_gebaut(e, &grund);
     }
     let ziel_liste = ort.repo.join(pruefe::BAULISTE_DATEI);
-    if let Err(e) = scanner::liste_schreiben_aus(&ziel_liste, &z.eintraege, &ort.alle_quellen().ohne_kopfteil()) {
+    if let Err(e) = scanner::liste_schreiben_aus(&ziel_liste, &z.eintraege, &ort.alle_quellen().mit_kopfteil()) {
         return rot(start, Vec::new(), format!("{} lässt sich nicht schreiben: {e}. Die letzte gute Fassung bleibt.", pruefe::BAULISTE_DATEI), None);
     }
 
@@ -2640,7 +2648,7 @@ writeFileSync(join(ziel, 'index.html'), '<!doctype html><title>gebaut</title>');
         let gut = "<p>alt und gut</p>\n";
         for s in ["zurueck", "raus"] {
             r.projekt(s, gut);
-            kopie_erneuern(&r.0.join("projects"), s, &r.ort().gruen()).unwrap();
+            kopie_erneuern(&r.0.join("projects"), s, &r.ort().gruen(), true).unwrap();
             r.projekt(s, "<p>neu, passt nicht</p>\n");
         }
         let dir = r.0.join("projects");
@@ -2769,7 +2777,7 @@ writeFileSync(join(ziel, 'index.html'), '<!doctype html><title>gebaut</title>');
         }
         let (dir, gruen) = (r.0.join("projects"), r.ort().gruen());
         r.projekt("mit", "<p>alt und gut</p>\n");
-        kopie_erneuern(&dir, "mit", &gruen).unwrap();
+        kopie_erneuern(&dir, "mit", &gruen, true).unwrap();
         r.projekt("mit", "<p>neu</p>\n");
         r.projekt("ohne", "<p>neu</p>\n");
         let gerufen = std::sync::atomic::AtomicUsize::new(0);
@@ -3093,7 +3101,7 @@ writeFileSync(join(ziel, 'index.html'), '<!doctype html><title>gebaut</title>');
         let dir = r.0.join("projects");
         let gruen = r.ort().gruen();
         r.projekt("mit", "<p>alt und gut</p>\n");
-        kopie_erneuern(&dir, "mit", &gruen).unwrap();
+        kopie_erneuern(&dir, "mit", &gruen, true).unwrap();
         r.projekt("mit", "<p>neu und ungeprüft, länger</p>\n");
         r.projekt("ohne", "<p>neu</p>\n");
         let um = Some(1_793_450_700);
@@ -3150,7 +3158,7 @@ writeFileSync(join(ziel, 'index.html'), '<!doctype html><title>gebaut</title>');
         }
         let (dir, gruen, web) = (r.0.join("projects"), r.ort().gruen(), r.0.join("web"));
         r.projekt("p", "<p>gut</p>\n");
-        kopie_erneuern(&dir, "p", &gruen).unwrap();
+        kopie_erneuern(&dir, "p", &gruen, true).unwrap();
         let a = abdruck(&dir, "p");
         let mut stand = Stand::default();
         stand.projekte.insert(
@@ -3187,7 +3195,7 @@ writeFileSync(join(ziel, 'index.html'), '<!doctype html><title>gebaut</title>');
         }
         let (dir, gruen) = (r.0.join("projects"), r.ort().gruen());
         r.projekt("p", "<p>alt und gut</p>\n");
-        kopie_erneuern(&dir, "p", &gruen).unwrap();
+        kopie_erneuern(&dir, "p", &gruen, true).unwrap();
         let mut stand = Stand::default();
         stand.projekte.insert("p".into(), ProjektStand { abdruck: 1, gruen: true, ..Default::default() });
         stand.speichern(&gruen).unwrap();
@@ -3221,7 +3229,7 @@ writeFileSync(join(ziel, 'index.html'), '<!doctype html><title>gebaut</title>');
         }
         let (dir, gruen) = (r.0.join("projects"), r.ort().gruen());
         r.projekt("mit", "<p>alt und gut</p>\n");
-        kopie_erneuern(&dir, "mit", &gruen).unwrap();
+        kopie_erneuern(&dir, "mit", &gruen, true).unwrap();
         let mut stand = Stand::default();
         stand.projekte.insert("mit".into(), ProjektStand { abdruck: 1, gruen: true, gruen_abdruck: Some(1), ..Default::default() });
         stand.speichern(&gruen).unwrap();
@@ -3284,7 +3292,7 @@ writeFileSync(join(ziel, 'index.html'), '<!doctype html><title>gebaut</title>');
             std::fs::write(dir.join(s).join("projekt.toml"), kopf).unwrap();
         }
         // „mit“ war grün (Kopie im Stand), dann neuer Code und eine Notiz; „ohne“ ist neu.
-        kopie_erneuern(&dir, "mit", &gruen).unwrap();
+        kopie_erneuern(&dir, "mit", &gruen, true).unwrap();
         let mut vorher = Stand::default();
         vorher.projekte.insert("mit".into(), ProjektStand { abdruck: 1, gruen: true, gruen_abdruck: Some(1), ..Default::default() });
         r.projekt("mit", "<p>neu</p>\n");
@@ -3335,7 +3343,7 @@ writeFileSync(join(ziel, 'index.html'), '<!doctype html><title>gebaut</title>');
         }
         let (dir, gruen) = (r.0.join("projects"), r.ort().gruen());
         r.projekt("mit", "<p>alt und gut</p>\n");
-        kopie_erneuern(&dir, "mit", &gruen).unwrap();
+        kopie_erneuern(&dir, "mit", &gruen, true).unwrap();
         r.projekt("mit", "<p>neu</p>\n");
         r.projekt("neu", "<p>neu</p>\n");
         r.projekt("ruhig", "<p>ruhig</p>\n");
@@ -3397,7 +3405,7 @@ writeFileSync(join(ziel, 'index.html'), '<!doctype html><title>gebaut</title>');
         }
         let (dir, gruen) = (r.0.join("projects"), r.ort().gruen());
         r.projekt("alt", "<p>alt und gut</p>\n");
-        kopie_erneuern(&dir, "alt", &gruen).unwrap();
+        kopie_erneuern(&dir, "alt", &gruen, true).unwrap();
         let mut stand = Stand::default();
         stand.projekte.insert("alt".into(), ProjektStand { abdruck: 1, gruen: true, gruen_abdruck: Some(1), ..Default::default() });
         stand.speichern(&gruen).unwrap();
@@ -3756,5 +3764,21 @@ writeFileSync(join(ziel, 'index.html'), '<!doctype html><title>gebaut</title>');
         // Ohne geerbten PATH nur der Ordner von Node, ohne Trennzeichen.
         assert_eq!(p("/opt/homebrew/bin", None, ":"), OsStr::new("/opt/homebrew/bin"));
         assert_eq!(PFAD_TRENNER, if cfg!(windows) { ";" } else { ":" });
+    }
+
+    /// S2 der Abnahme zu Ticket 21: Die grüne Kopie eines Projekts, das nicht aus der ersten
+    /// Quelle stammt, trägt kein `kopf/`; aus der ersten Quelle kommt es mit.
+    #[test]
+    fn gruene_kopie_ohne_kopf_aus_weiterer_quelle() {
+        let r = TestRepo::neu("kopie-kopf", "gruen");
+        let (dir, gruen) = (r.0.join("projects"), r.ort().gruen());
+        r.projekt("p", "<p>gut</p>\n");
+        std::fs::create_dir_all(dir.join("p").join("kopf")).unwrap();
+        std::fs::write(dir.join("p").join("kopf").join("Ende.svelte"), "<span>1</span>\n").unwrap();
+        kopie_erneuern(&dir, "p", &gruen, false).unwrap();
+        assert!(gruen.join("p").join("Seite.svelte").is_file(), "die Seite kommt mit");
+        assert!(!gruen.join("p").join("kopf").exists(), "kopf/ bleibt draußen");
+        kopie_erneuern(&dir, "p", &gruen, true).unwrap();
+        assert!(gruen.join("p").join("kopf").join("Ende.svelte").is_file(), "aus der ersten Quelle mit kopf/");
     }
 }

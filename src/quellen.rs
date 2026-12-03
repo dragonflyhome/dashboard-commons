@@ -99,6 +99,8 @@ pub struct Quellen {
     /// Je Projekt einer weiteren Quelle mit `kopf/Ende.svelte` (Kopfteil) ein
     /// Hinweis: Slug und Satz ([`SATZ_KOPFTEIL`]).
     pub kopfteile: Vec<(String, String)>,
+    /// Die Slugs der ersten Quelle: Nur sie dürfen ein Kopfteil zeigen.
+    erste_slugs: std::collections::BTreeSet<String>,
     /// Nummern der Einträge, deren Ordner sich nicht lesen lässt (Satz: [`satz_unlesbar`]).
     pub unlesbar: Vec<usize>,
     /// Archivbereiche (`<ordner>/_archiv`), die es gibt, die sich aber nicht lesen lassen:
@@ -238,6 +240,7 @@ impl Quellen {
         let mut doppelt = Vec::new();
         let mut rechenteile = Vec::new();
         let mut kopfteile = Vec::new();
+        let mut erste_slugs = std::collections::BTreeSet::new();
         let mut unlesbar = Vec::new();
         let mut version = Vec::new();
         let mut archiv_unlesbar = Vec::new();
@@ -287,6 +290,9 @@ impl Quellen {
                         if nr > 0 && crate::werkzeug::scanner::hat_kopfteil(&eltern.join(&slug)) {
                             kopfteile.push((slug.clone(), SATZ_KOPFTEIL.to_string()));
                         }
+                        if nr == 0 {
+                            erste_slugs.insert(slug.clone());
+                        }
                         projekte.insert(slug, eltern);
                     }
                 }
@@ -314,6 +320,7 @@ impl Quellen {
         self.doppelt = doppelt;
         self.rechenteile = rechenteile;
         self.kopfteile = kopfteile;
+        self.erste_slugs = erste_slugs;
         self.unlesbar = unlesbar;
         self.archiv_unlesbar = archiv_unlesbar;
         self.version = version;
@@ -345,9 +352,11 @@ impl Quellen {
         }
     }
 
-    /// Die Slugs, deren Kopfteil nicht in die Bauliste kommt (weitere Quellen).
-    pub fn ohne_kopfteil(&self) -> std::collections::BTreeSet<String> {
-        self.kopfteile.iter().map(|(s, _)| s.clone()).collect()
+    /// Die Erlaubnisliste der Kopfteile: die Slugs der ersten Quelle. Was hier
+    /// nicht steht, kommt mit seinem Kopfteil nicht in die Bauliste, auch ein
+    /// Slug, den diese Quellen gar nicht kennen.
+    pub fn mit_kopfteil(&self) -> std::collections::BTreeSet<String> {
+        self.erste_slugs.clone()
     }
 
     /// Alle Projekte: Slug → Elternordner.
@@ -540,7 +549,7 @@ mod tests {
         std::fs::create_dir_all(o.0.join("fremd3/ordner/kopf/Ende.svelte")).unwrap();
         let q = Quellen::aus_liste(vec![o.0.join("repo/projects"), o.0.join("fremd/beispiel-b"), o.0.join("fremd2/ohne"), o.0.join("fremd3/ordner")]);
         assert_eq!(q.kopfteile, vec![("beispiel-b".to_string(), SATZ_KOPFTEIL.to_string())]);
-        assert_eq!(q.ohne_kopfteil().into_iter().collect::<Vec<_>>(), ["beispiel-b"]);
+        assert_eq!(q.mit_kopfteil().into_iter().collect::<Vec<_>>(), ["beispiel-a"], "nur die erste Quelle ist erlaubt");
         assert!(q.projekte().contains_key("beispiel-b"), "die Seite selbst bleibt");
         assert!(Quellen::ein_ordner(o.0.join("repo/projects")).kopfteile.is_empty());
     }

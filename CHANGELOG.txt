@@ -14,6 +14,30 @@ Eine Fassung heißt „x.y.z - JJJJ-MM-TT“, ganz oben steht immer Unreleased.
 Unreleased
 ----------
 
+Hinzugefügt
+- Der Prüfer sperrt unter kopf/ umbenannte Importe, popover über Attribute,
+  document über Umwege (auch ownerDocument, getRootNode und Text in eckigen
+  Klammern), closest und Eigenschaften in Kurzform. Die Probe der
+  öffentlichen Dateien sucht auch die Texte der Kopfteile. Beitrag von
+  kosmopoliton (Ticket 21).
+- Der Prüfer sperrt in jeder Projektseite :root, :host und ::view-transition
+  (Svelte begrenzt sie nicht auf die Datei) und unter kopf/ @font-face und
+  @property; ein \ im Skript außerhalb von Text ist ein Fehler (mit \u… ließe
+  sich ein gesperrter Name unkenntlich schreiben).
+
+Geändert
+- Die Regeln für Kopfteile gelten für jede Datei unter kopf/ und in jeder
+  Schreibweise des Ordners; Importe aus kopf/ bleiben dort. Gezeigt wird ein
+  Kopfteil nur als echte Datei kopf/Ende.svelte in genau dieser
+  Schreibweise (kein Ordner als Verknüpfung oder Abzweigungspunkt), aus einem
+  Projekt der ersten Quelle. Die grüne Kopie eines Projekts aus einer
+  weiteren Quelle trägt kein kopf/.
+- Bruch: Die Regeln für Kopfteile sind strenger. Eine Hilfsdatei unter kopf/,
+  ein Import aus kopf/ hinaus, ein umbenannter Import, closest, getRootNode,
+  ein Zugriff über Text in eckigen Klammern, {...werte} oder ein Kopfteil in
+  anderer Schreibweise, das bisher galt, ist jetzt rot oder wird nicht
+  gezeigt; ebenso :root, :host und ::view-transition in jeder Projektseite.
+
 0.46.0 - 2026-12-03
 -------------------
 

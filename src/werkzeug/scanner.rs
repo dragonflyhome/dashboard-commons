@@ -77,14 +77,24 @@ pub const SATZ_ABBILDUNG: &str = "Abbildungen gehören als Datei nach assets/ od
 pub const SATZ_EINMALIG: &str = "Einmalige Links gehören in eine Aufgabe, nicht ins Repo.";
 
 const ERLAUBTE_IMPORTE: &str = "Erlaubt sind nur Dateien im eigenen Projektordner (./…), $katalog, $projekt, $vertrag und svelte.";
-/// Sätze der Regeln nur für das Kopfteil (`kopf/Ende.svelte`). Ein Kopfteil
-/// läuft auf jeder Seite, neben Schloss und Live-Punkt; darum ist dort enger
-/// gefasst, was eine Projektseite sonst darf.
-pub const SATZ_KOPF_EBENE: &str = "Ein Kopfteil öffnet nichts über der Seite: `<dialog>`, `popover`, Dialog, Schublade und Menü sind in kopf/Ende.svelte verboten. Sie würden Schloss und Live-Punkt verdecken.";
-pub const SATZ_KOPF_DOCUMENT: &str = "`document` ist in kopf/Ende.svelte verboten. Ein Kopfteil greift nicht in die Seite um sich herum.";
+/// Sätze der Regeln nur für das Kopfteil: `kopf/Ende.svelte` und jede Datei,
+/// die es unter `kopf/` mitbringt. Ein Kopfteil läuft auf jeder Seite, neben
+/// Schloss und Live-Punkt; darum ist dort enger gefasst, was eine Projektseite
+/// sonst darf. Der Ordner zählt in jeder Schreibweise (`Kopf/`, `KOPF/`): Auf
+/// Platten, die groß und klein nicht trennen, wäre er derselbe.
+pub const SATZ_KOPF_EBENE: &str = "Ein Kopfteil öffnet nichts über der Seite: `<dialog>`, `popover`, Dialog, Schublade und Menü sind unter kopf/ verboten. Sie würden Schloss und Live-Punkt verdecken.";
+pub const SATZ_KOPF_DOCUMENT: &str = "`document` ist unter kopf/ verboten. Ein Kopfteil greift nicht in die Seite um sich herum.";
+/// Nur für `kopf/Ende.svelte` selbst: Eine Hilfsdatei daneben darf Eigenschaften haben.
 pub const SATZ_KOPF_PROPS: &str = "Ein Kopfteil bekommt keine Eigenschaften: `$props` ist in kopf/Ende.svelte verboten.";
 pub const SATZ_KOPF_PROJEKT: &str =
-    "Die Eigenschaften `projekt` und `fetchFn` sind in kopf/Ende.svelte verboten. Ein Kopfteil liest nur die Daten seines eigenen Projekts.";
+    "Die Eigenschaften `projekt` und `fetchFn` sind unter kopf/ verboten. Ein Kopfteil liest nur die Daten seines eigenen Projekts.";
+pub const SATZ_KOPF_STREUEN: &str =
+    "`{...werte}` an einem Element oder Baustein ist unter kopf/ verboten. So bleibt sichtbar, welche Eigenschaften gesetzt werden.";
+pub const SATZ_KOPF_UMBENENNEN: &str = "Unter kopf/ werden Importe nicht umbenannt (`as`, `import * as`). So bleibt sichtbar, welcher Baustein gemeint ist.";
+pub const SATZ_KOPF_UMGEBUNG: &str = "`closest` ist unter kopf/ verboten. Ein Kopfteil greift nicht in die Seite um sich herum.";
+pub const SATZ_KOPF_IMPORT: &str = "Dateien unter kopf/ importieren nur aus kopf/, $katalog, $projekt, $vertrag und svelte.";
+/// Hinweis, wenn Ordner oder Datei anders geschrieben sind als `kopf/Ende.svelte`.
+pub const SATZ_KOPF_SCHREIBWEISE: &str = "Das Kopfteil wird nicht gezeigt: Ordner und Datei heißen genau kopf/Ende.svelte, auch in Groß- und Kleinschreibung.";
 
 const SATZ_DATEN_API: &str = "Daten kommen nur über `ladeDaten` aus '$projekt'.";
 const SATZ_HTML: &str = "`{@html …}` ist verboten. Text direkt ins Markup schreiben oder Bausteine aus $katalog nehmen.";
@@ -105,6 +115,11 @@ const SATZ_CSS_DATEI: &str = "CSS-Importe sind verboten. Stil gehört ins <style
 const SATZ_IMPORT_META: &str = "`import.meta` ist verboten (etwa `import.meta.glob` bindet beliebige Dateien ein). Erlaubt ist nur `import.meta.env`.";
 const SATZ_GLOBAL: &str =
     "`:global` ist verboten. Stil gilt nur in der eigenen Datei; `:global(nav) { display: none }` bliebe sonst auf allen Seiten des Dashboards aktiv.";
+pub const SATZ_ESCAPE: &str =
+    "Ein `\\` im Skript außerhalb von Text ist verboten: Mit `\\u…` ließe sich ein gesperrter Name wie `fetch`, `eval` oder `document` unkenntlich schreiben.";
+pub const SATZ_SEITENWEIT: &str = "`:root`, `:host` und `::view-transition` sind verboten. Svelte begrenzt sie nicht auf die eigene Datei; `:root { visibility: hidden }` wirkte auf jeder Seite des Dashboards.";
+pub const SATZ_KOPF_SEITENWEIT: &str =
+    "Unter kopf/ sind `@font-face` und `@property` verboten: Sie gelten für das ganze Dashboard, auch außerhalb des Felds des Kopfteils.";
 const SATZ_SVELTE_FENSTER: &str =
     "ist verboten. Eine Projektseite hängt nichts an Fenster oder Dokument des Dashboards; Ereignisse gehören an eigene Elemente.";
 const SATZ_SVELTE_HEAD: &str = "`<svelte:head>` ist verboten. Titel und Kopf der Seite gehören dem Dashboard.";
@@ -605,9 +620,14 @@ impl<'a> Sammler<'a> {
         Self { datei, src, zeilen, slug, ordner, wurzel: None, eigene: HashSet::new(), befunde: Vec::new(), gesehen: HashSet::new(), ausgelassen: None }
     }
 
-    /// Ist die Datei das Kopfteil des Projekts (`projects/<slug>/kopf/Ende.svelte`)?
+    /// Liegt die Datei unter `projects/<slug>/kopf/`? Ohne Rücksicht auf die Schreibweise des Ordners.
+    fn im_kopf(&self) -> bool {
+        self.ordner.first().is_some_and(|o| o.eq_ignore_ascii_case("kopf"))
+    }
+
+    /// Ist die Datei das Kopfteil selbst (`projects/<slug>/kopf/Ende.svelte`)? Ohne Rücksicht auf die Schreibweise.
     fn ist_kopfteil(&self) -> bool {
-        self.ordner == ["kopf"] && self.datei.ends_with("/Ende.svelte")
+        self.ordner.len() == 1 && self.im_kopf() && self.datei.rsplit('/').next().is_some_and(|n| n.eq_ignore_ascii_case("Ende.svelte"))
     }
 
     fn zeile(&self, pos: usize) -> usize {
@@ -915,6 +935,18 @@ fn verbotener_name(w: &str) -> Option<String> {
     })
 }
 
+/// Unter kopf/: Eigenschaften, die aus dem Feld des Kopfteils hinausgreifen, auch als Text in
+/// eckigen Klammern geschrieben (sonst umginge der Text die Sperre der Namen).
+fn kopf_eigenschaft(w: &str) -> Option<&'static str> {
+    match w {
+        "document" | "ownerDocument" | "getRootNode" => Some(SATZ_KOPF_DOCUMENT),
+        "closest" => Some(SATZ_KOPF_UMGEBUNG),
+        "showModal" | "showPopover" | "togglePopover" | "popover" => Some(SATZ_KOPF_EBENE),
+        _ if w.to_ascii_lowercase().ends_with("requestfullscreen") => Some(SATZ_KOPF_EBENE),
+        _ => None,
+    }
+}
+
 fn js_regeln(s: &mut Sammler, t: &[Tok]) {
     let src = s.src;
     let wort = |i: usize| t.get(i).map_or("", |k| &src[k.von..k.bis]);
@@ -928,17 +960,67 @@ fn js_regeln(s: &mut Sammler, t: &[Tok]) {
     while i < t.len() {
         let k = t[i];
         let nach_punkt = i > 0 && zeichen(i - 1, b'.');
+        // `document` ist `document`: Ein `\` außerhalb von Text, Vorlage und Regex umginge jede Namenssperre.
+        if k.art == Art::Zeichen(b'\\') {
+            s.fehler(k.von, SATZ_ESCAPE);
+        }
+        // Unter kopf/: `x['document']` ist `x.document`, ebenso mit Backticks und für jede gesperrte
+        // Eigenschaft. Nur als Zugriff (vor `[` ein Name, `)`, `]` oder `?.`), nicht in einer Liste.
+        let zugriff = i > 1 && zeichen(i - 1, b'[') && (art(i - 2) == Some(Art::Name) || zeichen(i - 2, b')') || zeichen(i - 2, b']') || zeichen(i - 2, b'.'));
+        if s.im_kopf() && zugriff && zeichen(i + 1, b']') {
+            let text = match k.art {
+                Art::Text => Some(inhalt(src, k).1),
+                Art::Vorlage => Some(&src[k.von..k.bis]),
+                _ => None,
+            };
+            if let Some(satz) = text.and_then(kopf_eigenschaft) {
+                s.fehler(k.von, satz);
+            }
+        }
         match k.art {
             Art::Name => {
                 let w = wort(i);
                 if let Some(satz) = verbotener_name(w) {
                     s.fehler(k.von, satz);
                 }
-                if s.ist_kopfteil() {
+                if s.im_kopf() {
                     match w {
-                        "document" => s.fehler(k.von, SATZ_KOPF_DOCUMENT),
-                        "showModal" | "showPopover" | "requestFullscreen" => s.fehler(k.von, SATZ_KOPF_EBENE),
-                        "$props" => s.fehler(k.von, SATZ_KOPF_PROPS),
+                        "document" | "ownerDocument" | "getRootNode" => s.fehler(k.von, SATZ_KOPF_DOCUMENT),
+                        "closest" if zeichen(i + 1, b'(') => s.fehler(k.von, SATZ_KOPF_UMGEBUNG),
+                        "showModal" | "showPopover" | "togglePopover" | "Dialog" | "Schublade" | "Menue" => s.fehler(k.von, SATZ_KOPF_EBENE),
+                        "popover" if nach_punkt => s.fehler(k.von, SATZ_KOPF_EBENE),
+                        // Auch mit Vorsilbe: webkitRequestFullscreen, mozRequestFullScreen, msRequestFullscreen.
+                        _ if w.to_ascii_lowercase().ends_with("requestfullscreen") => s.fehler(k.von, SATZ_KOPF_EBENE),
+                        "setAttribute" | "setAttributeNS" | "toggleAttribute" if zeichen(i + 1, b'(') => {
+                            let zu = passende_klammer(t, i + 1);
+                            if t[i + 1..=zu].iter().any(|a| a.art == Art::Text && inhalt(src, *a).1.eq_ignore_ascii_case("popover")) {
+                                s.fehler(k.von, SATZ_KOPF_EBENE);
+                            }
+                        }
+                        "import" | "export" if !nach_punkt => {
+                            // `import { A as B }`, `import X, { A as B }`, `import * as K`, `export { A as B }`, `export * as K`.
+                            let mut j = i + 1;
+                            if name(j, "type") {
+                                j += 1;
+                            }
+                            if w == "import" && art(j) == Some(Art::Name) && zeichen(j + 1, b',') {
+                                j += 2;
+                            }
+                            let umbenannt = if zeichen(j, b'*') {
+                                name(j + 1, "as")
+                            } else if zeichen(j, b'{') {
+                                t[j..t.len().min(j + KLAMMER_FENSTER)]
+                                    .iter()
+                                    .take_while(|a| a.art != Art::Zeichen(b'}'))
+                                    .any(|a| a.art == Art::Name && &src[a.von..a.bis] == "as")
+                            } else {
+                                false
+                            };
+                            if umbenannt {
+                                s.fehler(k.von, SATZ_KOPF_UMBENENNEN);
+                            }
+                        }
+                        "$props" if s.ist_kopfteil() => s.fehler(k.von, SATZ_KOPF_PROPS),
                         _ => {}
                     }
                 }
@@ -1216,6 +1298,10 @@ fn import_art(adresse: &str, slug: &str, ordner: &[String]) -> Import {
     }
     if matches!(*letzt, "" | "." | "..") {
         return Import::Verboten(format!("Der Import „{adresse}“ zeigt auf einen Ordner. Bitte die Datei mit Endung nennen (.svelte oder .ts)."));
+    }
+    // Aus kopf/ nur nach kopf/: Sonst käme über eine Datei daneben herein, was unter kopf/ verboten ist.
+    if ordner.first().is_some_and(|o| o.eq_ignore_ascii_case("kopf")) && stapel.first() != ordner.first() {
+        return Import::Verboten(format!("Der Import „{adresse}“ führt aus kopf/ hinaus. {SATZ_KOPF_IMPORT}"));
     }
     if let Some(erster) = stapel.first().map(|e| e.to_ascii_lowercase()).filter(|e| KEIN_IMPORT_AUS.contains(&e.as_str())) {
         return Import::Verboten(format!(
@@ -1523,6 +1609,20 @@ fn url_und_global(s: &mut Sammler, off: usize, css: &str) {
             s.fehler(off + p, SATZ_GLOBAL);
         }
     }
+    // Svelte begrenzt diese Wähler nicht auf die Datei: Sie wirkten wie :global auf jeder Seite.
+    for muster in [":root", ":host", "::view-transition"] {
+        for (p, _) in klein.match_indices(muster) {
+            s.fehler(off + p, SATZ_SEITENWEIT);
+        }
+    }
+    // Unter kopf/ auch, was ohnehin für das ganze Dashboard gilt; der Behälter hilft dagegen nicht.
+    if s.im_kopf() {
+        for muster in ["@font-face", "@property"] {
+            for (p, _) in klein.match_indices(muster) {
+                s.fehler(off + p, SATZ_KOPF_SEITENWEIT);
+            }
+        }
+    }
 }
 
 /// Die gekennzeichnete Farbe von außen: `--extern-<name>: <wert>; /* extern: <Herkunft> */`.
@@ -1759,14 +1859,19 @@ fn svelte_datei(s: &mut Sammler) {
                         if EINBETTEN.contains(&name) {
                             s.fehler(start, SATZ_EINBETTEN);
                         }
-                        if s.ist_kopfteil() {
+                        if s.im_kopf() {
+                            // Mit `bind:` und in der Kurzform `{name}` ist es dasselbe Attribut.
+                            let hat = |gesucht: &str| tag.attribute.iter().any(|a| a.strip_prefix("bind:").unwrap_or(a) == gesucht);
                             // `<dialog>` und der Baustein Dialog heißen hier gleich (klein gelesen).
-                            if ["dialog", "schublade", "menue"].contains(&name) || tag.attribute.iter().any(|a| a == "popover") {
+                            if ["dialog", "schublade", "menue"].contains(&name) || hat("popover") {
                                 s.fehler(start, SATZ_KOPF_EBENE);
                             }
                             let baustein = b.get(start + 1).is_some_and(u8::is_ascii_uppercase);
-                            if baustein && tag.attribute.iter().any(|a| a == "projekt" || a == "fetchfn") {
+                            if baustein && (hat("projekt") || hat("fetchfn")) {
                                 s.fehler(start, SATZ_KOPF_PROJEKT);
+                            }
+                            if tag.attribute.iter().any(|a| a == STREUEN) {
+                                s.fehler(start, SATZ_KOPF_STREUEN);
                             }
                         }
                         match name {
@@ -1799,8 +1904,12 @@ struct Tag {
     name: String,
     ende: usize,
     selbst: bool,
+    /// Namen der Attribute, klein; die Kurzform `{name}` als `name`, `{...werte}` als [`STREUEN`].
     attribute: Vec<String>,
 }
+
+/// So steht `{...werte}` in [`Tag::attribute`].
+const STREUEN: &str = "...";
 
 /// Liest ein Start-Tag ab `<` an `i` und prüft seine Attribute.
 fn start_tag(s: &mut Sammler, i: usize) -> Tag {
@@ -1822,7 +1931,14 @@ fn start_tag(s: &mut Sammler, i: usize) -> Tag {
             b'>' => return Tag { name, ende: p + 1, selbst: false, attribute },
             b'/' if b.get(p + 1) == Some(&b'>') => return Tag { name, ende: p + 2, selbst: true, attribute },
             b'{' => {
-                p = ausdruck(s, p + 1);
+                let von = p + 1;
+                p = ausdruck(s, von);
+                let innen = src.get(von..p.saturating_sub(1)).unwrap_or("").trim();
+                if innen.starts_with("...") {
+                    attribute.push(STREUEN.to_string());
+                } else if !innen.is_empty() && innen.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'$')) {
+                    attribute.push(innen.to_ascii_lowercase());
+                }
                 continue;
             }
             _ => {}
@@ -2421,10 +2537,10 @@ fn liste_schreiben(dir: &Path, ziel: &Path, gruen: &[String]) -> std::io::Result
 /// `ziel`, nur wenn sich der Inhalt ändert. Rückgabe: neu geschrieben?
 /// Etappe 4b: Der Ordner kann eine Inhaltsquelle außerhalb des Repos sein
 /// oder die letzte grüne Kopie unter `web/.projekte-gruen/<slug>`.
-/// `ohne_kopf`: Slugs, deren Kopfteil nicht in die Liste kommt (Projekte aus
-/// weiteren Quellen, `Quellen::ohne_kopfteil`).
-pub fn liste_schreiben_aus(ziel: &Path, eintraege: &[(String, PathBuf)], ohne_kopf: &BTreeSet<String>) -> std::io::Result<bool> {
-    let text = bauliste_text_mit(eintraege, ohne_kopf);
+/// `mit_kopf`: nur diese Slugs bekommen ihr Kopfteil in die Liste (die
+/// Projekte der ersten Quelle, `Quellen::mit_kopfteil`).
+pub fn liste_schreiben_aus(ziel: &Path, eintraege: &[(String, PathBuf)], mit_kopf: &BTreeSet<String>) -> std::io::Result<bool> {
+    let text = bauliste_text_mit(eintraege, mit_kopf);
     if std::fs::read_to_string(ziel).is_ok_and(|alt| alt == text) {
         return Ok(false);
     }
@@ -2518,19 +2634,54 @@ pub const KOPFTEIL: &str = "kopf/Ende.svelte";
 /// So viele Kopfteile zeichnet die Kopfleiste höchstens (ab 80rem; nach Slug).
 pub const KOPFTEILE_HOECHSTENS: usize = 3;
 
-/// Hat das Projekt in `ordner` ein Kopfteil? Nur eine echte Datei zählt,
-/// kein Ordner und keine Verknüpfung.
+/// Die Namen in `ordner`, die ohne Rücksicht auf groß und klein `name` heißen,
+/// je mit der Angabe, ob es ein echter Ordner (`true`) oder eine echte Datei
+/// (`false`) ist; Verknüpfungen und anderes fehlen.
+fn namen_wie(ordner: &Path, name: &str) -> Vec<(String, bool)> {
+    let Ok(rd) = std::fs::read_dir(ordner) else { return Vec::new() };
+    rd.filter_map(Result::ok)
+        .filter_map(|d| {
+            let n = d.file_name().into_string().ok()?;
+            let t = d.file_type().ok()?;
+            (n.eq_ignore_ascii_case(name) && (t.is_dir() || t.is_file())).then(|| (n, t.is_dir()))
+        })
+        .collect()
+}
+
+/// Hat das Projekt in `ordner` ein Kopfteil? Nur ein echter Ordner `kopf` mit
+/// einer echten Datei `Ende.svelte` zählt, keine Verknüpfung, und nur in genau
+/// dieser Schreibweise: Gefragt wird nach den Namen, wie sie im Ordner stehen,
+/// nicht die Platte nach einem Pfad (die groß und klein vielleicht nicht trennt).
 pub fn hat_kopfteil(ordner: &Path) -> bool {
-    std::fs::symlink_metadata(ordner.join("kopf").join("Ende.svelte")).is_ok_and(|m| m.is_file())
+    namen_wie(ordner, "kopf").iter().any(|(n, ist_ordner)| n == "kopf" && *ist_ordner)
+        && namen_wie(&ordner.join("kopf"), "Ende.svelte").iter().any(|(n, ist_ordner)| n == "Ende.svelte" && !*ist_ordner)
+}
+
+/// Liegt in `ordner` ein Kopfteil in anderer Schreibweise (`Kopf/Ende.svelte`,
+/// `kopf/ende.svelte`)? Es wird nicht gezeigt; der Satz dazu ist [`SATZ_KOPF_SCHREIBWEISE`].
+pub fn kopfteil_anders_geschrieben(ordner: &Path) -> bool {
+    !hat_kopfteil(ordner)
+        && namen_wie(ordner, "kopf")
+            .iter()
+            .any(|(n, ist_ordner)| *ist_ordner && namen_wie(&ordner.join(n), "Ende.svelte").iter().any(|(_, ist_ordner)| !*ist_ordner))
 }
 
 /// Die Slugs aus `eintraege` mit Kopfteil in der Bauliste, nach Slug sortiert.
-pub fn kopfteil_slugs(eintraege: &[(String, PathBuf)], ohne_kopf: &BTreeSet<String>) -> Vec<String> {
+/// `mit_kopf` ist die Erlaubnisliste: Nur ein Slug daraus bekommt sein
+/// Kopfteil (die Projekte der ersten Quelle, `Quellen::mit_kopfteil`). Eine
+/// leere Liste zeigt keines.
+pub fn kopfteil_slugs(eintraege: &[(String, PathBuf)], mit_kopf: &BTreeSet<String>) -> Vec<String> {
     let mut slugs: Vec<String> =
-        eintraege.iter().filter(|(s, o)| !ohne_kopf.contains(s) && hat_kopfteil(o) && import_pfad_pruefen(o).is_ok()).map(|(s, _)| s.clone()).collect();
+        eintraege.iter().filter(|(s, o)| mit_kopf.contains(s) && hat_kopfteil(o) && import_pfad_pruefen(o).is_ok()).map(|(s, _)| s.clone()).collect();
     slugs.sort();
     slugs.dedup();
     slugs
+}
+
+/// Alle Slugs aus `eintraege` als Erlaubnisliste: für einen einzelnen
+/// Projektordner, der selbst die erste Quelle ist.
+pub fn alle_slugs(eintraege: &[(String, PathBuf)]) -> BTreeSet<String> {
+    eintraege.iter().map(|(s, _)| s.clone()).collect()
 }
 
 /// Der Hinweis für ein Kopfteil über die Höchstzahl hinaus.
@@ -2541,23 +2692,29 @@ pub fn satz_kopfteil_platz(slug: &str) -> String {
 }
 
 /// Je Kopfteil aus `eintraege`, das über die Höchstzahl hinausgeht: Slug und Satz.
-pub fn kopfteile_ohne_platz(eintraege: &[(String, PathBuf)], ohne_kopf: &BTreeSet<String>) -> Vec<(String, String)> {
-    kopfteil_slugs(eintraege, ohne_kopf).into_iter().skip(KOPFTEILE_HOECHSTENS).map(|s| (s.clone(), satz_kopfteil_platz(&s))).collect()
+pub fn kopfteile_ohne_platz(eintraege: &[(String, PathBuf)], mit_kopf: &BTreeSet<String>) -> Vec<(String, String)> {
+    kopfteil_slugs(eintraege, mit_kopf).into_iter().skip(KOPFTEILE_HOECHSTENS).map(|s| (s.clone(), satz_kopfteil_platz(&s))).collect()
+}
+
+/// Je Projekt aus `eintraege` mit einem Kopfteil in anderer Schreibweise: Slug
+/// und Satz ([`SATZ_KOPF_SCHREIBWEISE`]).
+pub fn kopfteile_anders_geschrieben(eintraege: &[(String, PathBuf)]) -> Vec<(String, String)> {
+    eintraege.iter().filter(|(_, o)| kopfteil_anders_geschrieben(o)).map(|(s, _)| (s.clone(), SATZ_KOPF_SCHREIBWEISE.to_string())).collect()
 }
 
 /// Wie [`bauliste_text_mit`] für einen einzelnen Projektordner (die erste
 /// Quelle): Jedes Kopfteil geht.
 pub fn bauliste_text(eintraege: &[(String, PathBuf)]) -> String {
-    bauliste_text_mit(eintraege, &BTreeSet::new())
+    bauliste_text_mit(eintraege, &alle_slugs(eintraege))
 }
 
 /// Inhalt von projekte.generated.ts für `eintraege` (Slug, Ordner des
 /// Projekts): je Projekt `Seite.svelte`, die Unterseiten aus `seiten/` und,
-/// wenn es sie gibt, das Kopfteil `kopf/Ende.svelte` (nicht für die Slugs in
-/// `ohne_kopf`), mit absoluten Pfaden und nur explizitem `import()` (kein
+/// wenn es sie gibt, das Kopfteil `kopf/Ende.svelte` (nur für die Slugs in
+/// `mit_kopf`), mit absoluten Pfaden und nur explizitem `import()` (kein
 /// `import.meta.glob`).
-pub fn bauliste_text_mit(eintraege: &[(String, PathBuf)], ohne_kopf: &BTreeSet<String>) -> String {
-    let mit_kopf = kopfteil_slugs(eintraege, ohne_kopf);
+pub fn bauliste_text_mit(eintraege: &[(String, PathBuf)], mit_kopf: &BTreeSet<String>) -> String {
+    let mit_kopf = kopfteil_slugs(eintraege, mit_kopf);
     // Was sich nicht sicher einbinden lässt, fehlt in der Liste (der Bau
     // meldet es vorher als rot; hier nur die letzte Sperre).
     let eintraege: Vec<(String, PathBuf, String)> =

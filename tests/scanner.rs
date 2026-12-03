@@ -1486,23 +1486,242 @@ fn kopfteil_document_props_und_projekt_sind_rot() {
     }
 }
 
-/// Was ein Kopfteil darf: ein Zeichen mit kleiner Zahl, ein Klappfeld. Und
-/// die Regeln gelten nur für `kopf/Ende.svelte`, nicht für andere Dateien.
+/// Was ein Kopfteil darf: ein Zeichen mit kleiner Zahl, ein Klappfeld. Die
+/// Regeln gelten für jede Datei unter `kopf/`, in jeder Schreibweise des
+/// Ordners, und für keine Datei außerhalb.
 #[test]
-fn kopfteil_regeln_gelten_nur_fuer_die_eine_datei() {
+fn kopfteil_regeln_gelten_fuer_jede_datei_unter_kopf() {
     let gut = "<script lang=\"ts\">\n\timport { Klappfeld } from '$katalog';\n</script>\n\n<Klappfeld>\n\t<span>Offen</span>\n</Klappfeld>\n";
     let b = kopfteil(gut);
     assert!(!b.iter().any(Befund::ist_fehler), "{b:?}");
-    let seite = "<script lang=\"ts\">\n\timport { Dialog } from '$katalog';\n\tlet { zahl } = $props();\n</script>\n\n<Dialog titel=\"x\" />\n";
-    for datei in ["projects/t/Seite.svelte", "projects/t/kopf/Hilfe.svelte", "projects/t/seiten/kopf/Ende.svelte"] {
+    let seite = "<script lang=\"ts\">\n\timport { Dialog } from '$katalog';\n\tlet { zahl } = $props();\n\tconst weg = () => document.title;\n</script>\n\n<Dialog titel=\"x\" />\n";
+    let kopf = [scanner::SATZ_KOPF_EBENE, scanner::SATZ_KOPF_PROPS, scanner::SATZ_KOPF_DOCUMENT, scanner::SATZ_KOPF_PROJEKT];
+    for datei in ["projects/t/Seite.svelte", "projects/t/seiten/kopf/Ende.svelte", "projects/t/kopfteil/Ende.svelte"] {
         let b = scanner::pruefe_datei(datei, seite);
-        let kopf = [scanner::SATZ_KOPF_EBENE, scanner::SATZ_KOPF_PROPS, scanner::SATZ_KOPF_DOCUMENT, scanner::SATZ_KOPF_PROJEKT];
         assert!(!b.iter().any(|b| kopf.contains(&b.text.as_str())), "{datei}: {b:?}");
+    }
+    for datei in ["projects/t/kopf/Hilfe.svelte", "projects/t/kopf/teile/Zahl.svelte", "projects/t/Kopf/Ende.svelte", "projects/t/KOPF/hilfe.svelte"] {
+        let b = scanner::pruefe_datei(datei, seite);
+        for satz in [scanner::SATZ_KOPF_EBENE, scanner::SATZ_KOPF_DOCUMENT] {
+            assert!(b.iter().any(|b| b.ist_fehler() && b.text == satz), "{datei}, {satz}: {b:?}");
+        }
+    }
+    // Eine .ts-Datei unter kopf/ ebenso.
+    let b = scanner::pruefe_datei("projects/t/kopf/hilfe.ts", "export const weg = (): string => document.title;\n");
+    assert!(b.iter().any(|b| b.ist_fehler() && b.text == scanner::SATZ_KOPF_DOCUMENT), "{b:?}");
+    // `$props` ist nur im Kopfteil selbst verboten: Eine Hilfsdatei daneben darf Eigenschaften haben.
+    let mit_props = "<script lang=\"ts\">\n\tlet { zahl } = $props();\n</script>\n\n<span>{zahl}</span>\n";
+    for (datei, rot) in [
+        ("projects/t/kopf/Ende.svelte", true),
+        ("projects/t/kopf/ende.svelte", true),
+        ("projects/t/Kopf/ENDE.svelte", true),
+        ("projects/t/kopf/Zahl.svelte", false),
+        ("projects/t/kopf/teile/Ende.svelte", false),
+    ] {
+        let b = scanner::pruefe_datei(datei, mit_props);
+        assert_eq!(b.iter().any(|b| b.text == scanner::SATZ_KOPF_PROPS), rot, "{datei}: {b:?}");
+    }
+}
+
+/// Aus `kopf/` führt kein Import hinaus: Sonst käme über eine Datei daneben
+/// herein, was unter `kopf/` verboten ist.
+#[test]
+fn kopfteil_importe_bleiben_unter_kopf() {
+    for (datei, adresse) in [
+        ("projects/t/kopf/Ende.svelte", "./Zahl.svelte"),
+        ("projects/t/kopf/Ende.svelte", "./teile/zahl.ts"),
+        ("projects/t/kopf/Ende.svelte", "../kopf/Zahl.svelte"),
+        ("projects/t/kopf/teile/A.svelte", "../Zahl.svelte"),
+        ("projects/t/kopf/Ende.svelte", "$katalog"),
+        ("projects/t/kopf/Ende.svelte", "$projekt"),
+        ("projects/t/kopf/Ende.svelte", "$vertrag"),
+        ("projects/t/kopf/Ende.svelte", "svelte"),
+        // Von außen nach kopf/ ist es ein Import im eigenen Projektordner wie jeder andere.
+        ("projects/t/Seite.svelte", "./kopf/Zahl.svelte"),
+        ("projects/t/seiten/plan.svelte", "../kopf/zahl.ts"),
+    ] {
+        assert_eq!(scanner::import_mangel(adresse, datei), None, "{datei}: {adresse}");
+    }
+    for (datei, adresse) in [
+        ("projects/t/kopf/Ende.svelte", "../Seite.svelte"),
+        ("projects/t/kopf/Ende.svelte", "../seiten/plan.svelte"),
+        ("projects/t/kopf/Ende.svelte", "../hilfe.ts"),
+        ("projects/t/kopf/hilfe.ts", "../teile/modal.ts"),
+        ("projects/t/kopf/teile/A.svelte", "../../teile/B.svelte"),
+        ("projects/t/Kopf/Ende.svelte", "../Seite.svelte"),
+        // Ein anders geschriebener Ordner ist für den Import ein anderer Ordner.
+        ("projects/t/kopf/Ende.svelte", "../Kopf/Zahl.svelte"),
+    ] {
+        let satz = scanner::import_mangel(adresse, datei).unwrap_or_else(|| panic!("{datei}: {adresse}"));
+        assert!(satz.ends_with(scanner::SATZ_KOPF_IMPORT), "{datei}, {adresse}: {satz}");
+    }
+    // In der Datei selbst ist es ein Fehler mit Zeile.
+    let b = kopfteil("<script lang=\"ts\">\n\timport Modal from '../teile/Modal.svelte';\n</script>\n\n<Modal />\n");
+    assert!(b.iter().any(|b| b.ist_fehler() && b.zeile == Some(2) && b.text.ends_with(scanner::SATZ_KOPF_IMPORT)), "{b:?}");
+}
+
+/// Wege um die Regeln herum: umbenannte Importe, Attribute statt Aufrufe,
+/// `document` über Umwege, der Griff nach oben, Eigenschaften in Kurzform.
+#[test]
+fn kopfteil_umgehungen_sind_rot() {
+    let skript = |zeile: &str| format!("<script lang=\"ts\">\n\tlet e: HTMLElement;\n\t{zeile}\n</script>\n");
+    for (zeile, satz) in [
+        ("import { Dialog as Fenster } from '$katalog';", scanner::SATZ_KOPF_UMBENENNEN),
+        ("import { Klappfeld, Menue as Liste } from '$katalog';", scanner::SATZ_KOPF_UMBENENNEN),
+        ("import * as K from '$katalog';", scanner::SATZ_KOPF_UMBENENNEN),
+        ("import type { Component as C } from 'svelte';", scanner::SATZ_KOPF_UMBENENNEN),
+        ("import Zahl, { hilfe as h } from './Zahl.svelte';", scanner::SATZ_KOPF_UMBENENNEN),
+        ("import { Dialog } from '$katalog';", scanner::SATZ_KOPF_EBENE),
+        ("const Fenster = Schublade;", scanner::SATZ_KOPF_EBENE),
+        ("const auf = () => e.togglePopover();", scanner::SATZ_KOPF_EBENE),
+        ("const auf = () => e.setAttribute('popover', 'auto');", scanner::SATZ_KOPF_EBENE),
+        ("const auf = () => e.toggleAttribute(\"POPOVER\");", scanner::SATZ_KOPF_EBENE),
+        ("const auf = () => (e.popover = 'auto');", scanner::SATZ_KOPF_EBENE),
+        ("const gross = () => e.webkitRequestFullscreen();", scanner::SATZ_KOPF_EBENE),
+        ("const gross = () => e.mozRequestFullScreen();", scanner::SATZ_KOPF_EBENE),
+        ("const d = globalThis['document'];", scanner::SATZ_KOPF_DOCUMENT),
+        ("const d = window[\"document\"];", scanner::SATZ_KOPF_DOCUMENT),
+        ("const d = e.ownerDocument;", scanner::SATZ_KOPF_DOCUMENT),
+        ("const leiste = () => e.closest('header');", scanner::SATZ_KOPF_UMGEBUNG),
+        // Nacharbeit der Übernahme: dieselben Eigenschaften als Text in Klammern, auch mit Backticks.
+        ("const d = window[`document`];", scanner::SATZ_KOPF_DOCUMENT),
+        ("const d = e['ownerDocument'];", scanner::SATZ_KOPF_DOCUMENT),
+        ("const d = e.getRootNode();", scanner::SATZ_KOPF_DOCUMENT),
+        ("const d = e['getRootNode']();", scanner::SATZ_KOPF_DOCUMENT),
+        ("const auf = () => e['togglePopover']();", scanner::SATZ_KOPF_EBENE),
+        ("const auf = () => (e['popover'] = 'auto');", scanner::SATZ_KOPF_EBENE),
+        ("const gross = () => e[`webkitRequestFullscreen`]();", scanner::SATZ_KOPF_EBENE),
+        ("const leiste = () => e['closest']('main');", scanner::SATZ_KOPF_UMGEBUNG),
+        ("const leiste = () => e.parentElement?.['closest']('main');", scanner::SATZ_KOPF_UMGEBUNG),
+    ] {
+        let b = kopfteil(&skript(zeile));
+        assert!(b.iter().any(|b| b.ist_fehler() && b.zeile == Some(3) && b.text == satz), "{zeile}: {b:?}");
+    }
+    let b = scanner::pruefe_datei(
+        "projects/t/kopf/hilfe.ts",
+        "import { Dialog } from '$katalog';\nexport { Dialog as Fenster };\nexport * as K from './teile.ts';\n",
+    );
+    for zeile in [2, 3] {
+        assert!(b.iter().any(|b| b.ist_fehler() && b.zeile == Some(zeile) && b.text == scanner::SATZ_KOPF_UMBENENNEN), "Zeile {zeile}: {b:?}");
+    }
+    let markup = |tag: &str| {
+        format!(
+            "<script lang=\"ts\">\n\timport {{ Orte }} from '$katalog';\n\tconst projekt = 'anderes';\n\tconst fetchFn = undefined;\n\tconst alles = {{}};\n\tconst popover = 'auto';\n</script>\n\n{tag}\n"
+        )
+    };
+    for (tag, satz) in [
+        ("<Orte bind:projekt />", scanner::SATZ_KOPF_PROJEKT),
+        ("<Orte bind:projekt={projekt} />", scanner::SATZ_KOPF_PROJEKT),
+        ("<Orte {projekt} />", scanner::SATZ_KOPF_PROJEKT),
+        ("<Orte {fetchFn} />", scanner::SATZ_KOPF_PROJEKT),
+        ("<Orte {...alles} />", scanner::SATZ_KOPF_STREUEN),
+        ("<div {...alles}>x</div>", scanner::SATZ_KOPF_STREUEN),
+        ("<div {popover}>x</div>", scanner::SATZ_KOPF_EBENE),
+    ] {
+        let b = kopfteil(&markup(tag));
+        assert!(b.iter().any(|b| b.ist_fehler() && b.zeile == Some(9) && b.text == satz), "{tag}: {b:?}");
+    }
+    // Was gleich aussieht und nichts umgeht, bleibt frei.
+    let neu = [
+        scanner::SATZ_KOPF_UMBENENNEN,
+        scanner::SATZ_KOPF_EBENE,
+        scanner::SATZ_KOPF_DOCUMENT,
+        scanner::SATZ_KOPF_UMGEBUNG,
+        scanner::SATZ_KOPF_PROJEKT,
+        scanner::SATZ_KOPF_STREUEN,
+    ];
+    for zeile in [
+        "const zahl = (e.dataset.zahl ?? '0') as string;",
+        "export const breite = e.offsetWidth as number;",
+        "import type { Component } from 'svelte';",
+        "import Zahl from './Zahl.svelte';",
+        "const auf = () => e.setAttribute('title', 'Post');",
+        "const wort = 'document';",
+        "const liste = ['popover', 'document'];",
+        "const eins = ['document'];",
+        "const werte = [[`popover`], ['closest']];",
+    ] {
+        let b = kopfteil(&skript(zeile));
+        assert!(!b.iter().any(|b| neu.contains(&b.text.as_str())), "{zeile}: {b:?}");
+    }
+    let b = kopfteil(&markup("<Orte titel=\"x\" />\n<span title={projekt}>1</span>"));
+    assert!(!b.iter().any(|b| neu.contains(&b.text.as_str())), "{b:?}");
+    // Außerhalb von kopf/ gilt nichts davon.
+    for zeile in [
+        "import { Dialog as Fenster } from '$katalog';",
+        "import * as K from '$katalog';",
+        "const leiste = () => e.closest('header');",
+        "const auf = () => e.togglePopover();",
+    ] {
+        let b = scanner::pruefe_datei("projects/t/Seite.svelte", &skript(zeile));
+        assert!(!b.iter().any(|b| neu.contains(&b.text.as_str())), "{zeile}: {b:?}");
+    }
+    let b = scanner::pruefe_datei("projects/t/Seite.svelte", &markup("<Orte {...alles} />"));
+    assert!(!b.iter().any(|b| neu.contains(&b.text.as_str())), "{b:?}");
+}
+
+/// Ein Kopfteil zählt nur in genau der Schreibweise `kopf/Ende.svelte` und
+/// nur als echter Ordner mit echter Datei. Sonst fände die Platte, wo sie groß
+/// und klein nicht trennt, eine Datei, für die der Scanner andere Regeln las.
+#[test]
+fn kopfteil_nur_in_genauer_schreibweise() {
+    let r = Repo::neu("kopfteil-schreibweise");
+    let dir = r.0.join("projects");
+    let mut eintraege = Vec::new();
+    for (slug, ordner, datei) in [
+        ("gut", "kopf", "Ende.svelte"),
+        ("gross", "Kopf", "Ende.svelte"),
+        ("klein", "kopf", "ende.svelte"),
+        ("laut", "KOPF", "ENDE.SVELTE"),
+        ("leer", "kopf", "Zahl.svelte"),
+    ] {
+        let o = dir.join(slug);
+        std::fs::create_dir_all(o.join(ordner)).unwrap();
+        std::fs::write(o.join("Seite.svelte"), "<p>x</p>\n").unwrap();
+        std::fs::write(o.join(ordner).join(datei), "<span>1</span>\n").unwrap();
+        eintraege.push((slug.to_string(), o));
+    }
+    // Ein Ordner `kopf`, der nur eine Verknüpfung ist, zählt nicht.
+    #[cfg(unix)]
+    {
+        let o = dir.join("link");
+        std::fs::create_dir_all(o.join("woanders")).unwrap();
+        std::fs::write(o.join("Seite.svelte"), "<p>x</p>\n").unwrap();
+        std::fs::write(o.join("woanders/Ende.svelte"), "<span>1</span>\n").unwrap();
+        std::os::unix::fs::symlink(o.join("woanders"), o.join("kopf")).unwrap();
+        eintraege.push(("link".to_string(), o));
+    }
+    // Unter Windows: ein Abzweigungspunkt namens `kopf` (mklink /J, ohne Adminrechte) zählt nicht.
+    #[cfg(windows)]
+    {
+        let o = dir.join("link");
+        std::fs::create_dir_all(o.join("woanders")).unwrap();
+        std::fs::write(o.join("Seite.svelte"), "<p>x</p>\n").unwrap();
+        std::fs::write(o.join("woanders").join("Ende.svelte"), "<span>1</span>\n").unwrap();
+        if junction(&o.join("kopf"), &o.join("woanders")) && o.join("kopf").join("Ende.svelte").is_file() {
+            eintraege.push(("link".to_string(), o));
+        } else {
+            dashboard::ueberspringen("Abzweigungspunkt ließ sich nicht anlegen.");
+        }
+    }
+    for (slug, o) in &eintraege {
+        assert_eq!(scanner::hat_kopfteil(o), slug == "gut", "{slug}");
+        assert_eq!(scanner::kopfteil_anders_geschrieben(o), ["gross", "klein", "laut"].contains(&slug.as_str()), "{slug}");
+    }
+    assert_eq!(scanner::kopfteil_slugs(&eintraege, &scanner::alle_slugs(&eintraege)), ["gut"]);
+    let anders: Vec<(String, String)> = ["gross", "klein", "laut"].iter().map(|s| (s.to_string(), scanner::SATZ_KOPF_SCHREIBWEISE.to_string())).collect();
+    assert_eq!(scanner::kopfteile_anders_geschrieben(&eintraege), anders);
+    let text = scanner::bauliste_text(&eintraege);
+    let kopf = text.split("export const projektKopfEnde").nth(1).unwrap();
+    assert!(kopf.contains("/gut/kopf/Ende.svelte')"), "{text}");
+    for fehlt in ["gross", "klein", "laut", "leer", "link"] {
+        assert!(!kopf.contains(&format!("/{fehlt}/")), "{fehlt}: {text}");
     }
 }
 
 /// Die dritte Tabelle der Bauliste: nur eine echte Datei, nach Slug sortiert,
-/// nicht für Slugs aus weiteren Quellen; der Hinweis ab dem vierten Kopfteil.
+/// nur für Slugs der Erlaubnisliste (die erste Quelle); der Hinweis ab dem
+/// vierten Kopfteil.
 #[test]
 fn bauliste_nennt_kopfteile_in_der_dritten_tabelle() {
     let r = Repo::neu("kopfteile");
@@ -1519,8 +1738,9 @@ fn bauliste_nennt_kopfteile_in_der_dritten_tabelle() {
         }
         eintraege.push((slug.to_string(), o));
     }
-    let ohne: std::collections::BTreeSet<String> = ["fremd".to_string()].into();
-    let text = scanner::bauliste_text_mit(&eintraege, &ohne);
+    // Erlaubt ist, was die erste Quelle kennt: alle außer „fremd“.
+    let mit: std::collections::BTreeSet<String> = eintraege.iter().map(|(s, _)| s.clone()).filter(|s| s != "fremd").collect();
+    let text = scanner::bauliste_text_mit(&eintraege, &mit);
     let kopf = text.split("export const projektKopfEnde").nth(1).unwrap();
     let stellen: Vec<usize> = ["alpha", "beta", "gamma", "zeta"].iter().map(|s| kopf.find(&format!("/{s}/kopf/Ende.svelte')")).expect(&text)).collect();
     assert!(stellen.windows(2).all(|w| w[0] < w[1]), "nach Slug sortiert: {text}");
@@ -1528,8 +1748,14 @@ fn bauliste_nennt_kopfteile_in_der_dritten_tabelle() {
         assert!(!kopf.contains(&format!("/{fehlt}/")), "{fehlt}: {text}");
     }
     assert!(!text.split("export const projektKopfEnde").next().unwrap().contains("kopf/Ende.svelte"), "{text}");
-    assert_eq!(scanner::kopfteil_slugs(&eintraege, &ohne), ["alpha", "beta", "gamma", "zeta"]);
-    assert_eq!(scanner::kopfteile_ohne_platz(&eintraege, &ohne), vec![("zeta".to_string(), scanner::satz_kopfteil_platz("zeta"))]);
+    assert_eq!(scanner::kopfteil_slugs(&eintraege, &mit), ["alpha", "beta", "gamma", "zeta"]);
+    assert_eq!(scanner::kopfteile_ohne_platz(&eintraege, &mit), vec![("zeta".to_string(), scanner::satz_kopfteil_platz("zeta"))]);
+    // Die Liste erlaubt, sie sperrt nicht: Leer zeigt sie kein Kopfteil, und ein Slug, den sie nicht nennt, fehlt.
+    let leer = std::collections::BTreeSet::new();
+    assert!(scanner::kopfteil_slugs(&eintraege, &leer).is_empty());
+    assert!(!scanner::bauliste_text_mit(&eintraege, &leer).split("export const projektKopfEnde").nth(1).unwrap().contains("kopf/Ende.svelte"));
+    let nur_beta: std::collections::BTreeSet<String> = ["beta".to_string(), "gibt-es-nicht".to_string()].into();
+    assert_eq!(scanner::kopfteil_slugs(&eintraege, &nur_beta), ["beta"]);
     // Ein einzelner Projektordner ist die erste Quelle: auch „fremd“ geht.
     assert!(scanner::bauliste_text(&eintraege).contains("/fremd/kopf/Ende.svelte')"));
 }
@@ -1539,5 +1765,29 @@ fn date_am_dateiende_ohne_klammer() {
     // `new Date(` als letztes Stück: vorher eine leere, verkehrte Spanne und ein Absturz.
     for text in ["const d = new Date(", "const d = Date.UTC("] {
         assert!(scanner::pruefe_datei("projects/t/x.ts", text).is_empty(), "{text}");
+    }
+}
+
+/// S1 der Abnahme zu Ticket 21: `:root`, `:host` und `::view-transition` begrenzt Svelte nicht
+/// auf die Datei; sie sind in jeder Projektseite verboten, unter kopf/ dazu `@font-face` und
+/// `@property`. Dazu: ein `\` außerhalb von Text umginge mit `\u…` jede Namenssperre.
+#[test]
+fn seitenweiter_stil_und_escape_sind_rot() {
+    let hat = |datei: &str, text: &str, satz: &str| scanner::pruefe_datei(datei, text).iter().any(|b| b.ist_fehler() && b.text == satz);
+    let stil = |css: &str| format!("<p>x</p>\n\n<style>\n\t{css}\n</style>\n");
+    for css in [":root { visibility: hidden; }", ":host { color: red; }", "::view-transition-old(root) { animation: none; }", "p:root { color: red; }"] {
+        assert!(hat("projects/t/Seite.svelte", &stil(css), scanner::SATZ_SEITENWEIT), "{css}");
+        assert!(hat("projects/t/kopf/Ende.svelte", &stil(css), scanner::SATZ_SEITENWEIT), "kopf: {css}");
+    }
+    for css in ["@font-face { font-family: X; src: local(Arial); }", "@property --x { syntax: '<length>'; inherits: false; initial-value: 0px; }"] {
+        assert!(hat("projects/t/kopf/Ende.svelte", &stil(css), scanner::SATZ_KOPF_SEITENWEIT), "{css}");
+        assert!(!hat("projects/t/Seite.svelte", &stil(css), scanner::SATZ_KOPF_SEITENWEIT), "außerhalb von kopf/ frei: {css}");
+    }
+    assert!(!hat("projects/t/Seite.svelte", &stil("p { color: red; } .root { margin: 0; }"), scanner::SATZ_SEITENWEIT));
+    let skript = |zeile: &str| format!("<script lang=\"ts\">\n\t{zeile}\n</script>\n");
+    assert!(hat("projects/t/Seite.svelte", &skript("const d = \\u0064ocument;"), scanner::SATZ_ESCAPE));
+    assert!(hat("projects/t/kopf/Ende.svelte", &skript("const f = \\u{66}etch;"), scanner::SATZ_ESCAPE));
+    for frei in ["const z = 'a\\nb';", "const r = /\\d+/.test('1');", "const v = `\\u0041`;", "const w = \"\\\\\";"] {
+        assert!(!hat("projects/t/Seite.svelte", &skript(frei), scanner::SATZ_ESCAPE), "{frei}");
     }
 }

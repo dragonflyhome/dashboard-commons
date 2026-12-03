@@ -1,7 +1,8 @@
 // Schritt E2b, Dauerprobe auf der Platte: Nach jedem Bau (package.json, „build“)
 // durchsucht sie jede öffentliche Datei (außerhalb von _app/ alle, unter _app/
 // die aus _app/oeffentlich.json) nach allen Slugs der Bauliste und nach den
-// Texten der eigenen Projektseiten, in Fenstern von vier Wörtern.
+// Texten der eigenen Projektseiten, in Fenstern von vier Wörtern; die Texte der
+// Kopfteile (Tabelle projektKopfEnde) immer mit der Regel für kurze Stücke.
 //
 // Frei sind nur Begriffe, die auch in den Quellen der Hülle stehen (web/src
 // ohne Bauliste), etwa ein Slug, der zugleich ein Weg ist: Sie stehen ohnehin
@@ -97,6 +98,7 @@ const KOPF_TABELLE = /^export const projektKopfEnde\b/m;
  * `kopf`: die Kopfteile (Tabelle `projektKopfEnde`), getrennt gezählt: Ein
  * Kopfteil ist ein Zeichen mit wenig Text und keine Seite seines Slugs; in der
  * Regel zu den gesehenen Texten würde es die Probe für sein Projekt blind machen.
+ * Seine Texte sind trotzdem Suchbegriffe (`probe`), mit der Regel für kurze Stücke.
  * @param {string} text
  * @returns {{ slugs: string[], dateien: string[], seiten: { slug: string, datei: string }[], kopf: { slug: string, datei: string }[], unlesbar: number }}
  */
@@ -247,6 +249,7 @@ function alle(/** @type {string} */ ordner) {
  * @returns {{ stufe: 0 | 1 | 2, satz: string, oeffentlich: number, geschuetzt: number,
  *   slugs: number, fenster: number, frei: number, texte: number, gesehen: number,
  *   fehlend: number, freieSeiten: number, textlos: number, blindeSeiten: number,
+ *   kopfteile: number, kopfBegriffe: number, kopfFehlend: number,
  *   funde: { datei: string, anzahl: number }[] }}
  */
 export function probe({ bau, bauliste, huelle }) {
@@ -262,6 +265,9 @@ export function probe({ bau, bauliste, huelle }) {
 		freieSeiten: 0,
 		textlos: 0,
 		blindeSeiten: 0,
+		kopfteile: 0,
+		kopfBegriffe: 0,
+		kopfFehlend: 0,
 		funde: []
 	};
 	const listeDatei = join(bau, '_app', 'oeffentlich.json');
@@ -275,7 +281,7 @@ export function probe({ bau, bauliste, huelle }) {
 		return { ...leer, stufe: 2, satz: 'Die _app/oeffentlich.json des Baus ist unlesbar.' };
 	}
 	const baulisteText = readFileSync(bauliste, 'utf8');
-	const { slugs, dateien, seiten, unlesbar } = baulisteLesen(baulisteText);
+	const { slugs, dateien, seiten, kopf, unlesbar } = baulisteLesen(baulisteText);
 	if (unlesbar !== 0) {
 		return {
 			...leer,
@@ -311,9 +317,34 @@ export function probe({ bau, bauliste, huelle }) {
 		};
 	}
 	const texte = [...new Map([...texteJe.values()].flat().map((x) => [x.t, x.f])).values()];
+	// Kopfteile: Ihre Texte sucht die Probe in den öffentlichen Dateien wie die
+	// der Seiten. Ein Kopfteil hat wenig Text, darum zählen dort immer auch kurze
+	// Stücke (wie auf der Seite eines Slugs, der ein Wort der Hülle ist). In die
+	// Regel zu den gesehenen Texten gehen sie nicht ein.
+	const kopfDateien = [...new Set(kopf.map((k) => k.datei))];
+	const kopfDa = kopfDateien.filter((d) => existsSync(d));
+	/** @type {string[]} */
+	let kopfFenster;
+	try {
+		kopfFenster = [
+			...new Set(
+				kopfDa.flatMap((d) =>
+					satzfolgen(readFileSync(d, 'utf8'), true).flatMap((t) =>
+						fenster(t).filter((f) => !huelleEben.includes(f))
+					)
+				)
+			)
+		];
+	} catch {
+		return {
+			...leer,
+			stufe: 2,
+			satz: 'Ein Kopfteil der Bauliste lässt sich nicht lesen; die Probe wäre blind.'
+		};
+	}
 	const begriffe = [
 		...slugs.filter((s) => !freieSlugs.includes(s)).map((wort) => ({ wort, slug: true })),
-		...[...new Set(texte.flat())].map((wort) => ({ wort, slug: false }))
+		...[...new Set([...texte.flat(), ...kopfFenster])].map((wort) => ({ wort, slug: false }))
 	];
 	const fensterZahl = begriffe.length - (slugs.length - freieSlugs.length);
 	const zaehle = (/** @type {string} */ text, /** @type {{ wort: string, slug: boolean }} */ b) =>
@@ -366,6 +397,9 @@ export function probe({ bau, bauliste, huelle }) {
 		freieSeiten: freieSeiten.length,
 		textlos,
 		blindeSeiten,
+		kopfteile: kopfDateien.length,
+		kopfBegriffe: kopfFenster.length,
+		kopfFehlend: kopfDateien.length - kopfDa.length,
 		funde
 	};
 	if (slugs.length === 0) {
@@ -391,13 +425,19 @@ export function probe({ bau, bauliste, huelle }) {
 		return {
 			...zahlen,
 			stufe: 1,
-			satz: 'Öffentliche Dateien nennen Slugs oder Texte eigener Projektseiten.'
+			satz: 'Öffentliche Dateien nennen Slugs oder Texte eigener Projektseiten oder Kopfteile.'
 		};
 	if (zahlen.fehlend > 0)
 		return {
 			...zahlen,
 			stufe: 2,
 			satz: `${zahlen.fehlend} Seitendateien der Bauliste fehlen; ihre Texte kann die Probe nicht suchen.`
+		};
+	if (zahlen.kopfFehlend > 0)
+		return {
+			...zahlen,
+			stufe: 2,
+			satz: `${zahlen.kopfFehlend} Kopfteile der Bauliste fehlen; ihre Texte kann die Probe nicht suchen.`
 		};
 	if (blind(gesamt))
 		return {
@@ -458,7 +498,8 @@ export function hauptprogramm(args, { web = WEB, env = process.env, aus = consol
 	aus(
 		`Öffentliche Dateien: ${e.oeffentlich}, geschützte: ${e.geschuetzt}; Slugs: ${e.slugs} (davon ${e.frei} Wörter der Hülle), ` +
 			`Textfenster: ${e.fenster}; Seitentexte in geschützten Dateien gefunden: ${e.gesehen} von ${e.texte}; ` +
-			`Seiten mit Slug als Wort der Hülle: ${e.freieSeiten}, davon ohne eigenen Text: ${e.textlos}, ungesehen: ${e.blindeSeiten}; fehlende Seitendateien: ${e.fehlend}.`
+			`Seiten mit Slug als Wort der Hülle: ${e.freieSeiten}, davon ohne eigenen Text: ${e.textlos}, ungesehen: ${e.blindeSeiten}; fehlende Seitendateien: ${e.fehlend}; ` +
+			`Kopfteile: ${e.kopfteile} (Textfenster daraus: ${e.kopfBegriffe}, fehlende: ${e.kopfFehlend}).`
 	);
 	for (const f of e.funde) aus(`  ${f.datei}: ${f.anzahl} Fundstellen`);
 	if (e.stufe === 1) {
