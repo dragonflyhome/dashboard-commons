@@ -14,6 +14,9 @@ Eine Fassung heißt „x.y.z - JJJJ-MM-TT“, ganz oben steht immer Unreleased.
 Unreleased
 ----------
 
+0.49.0 - 2026-12-03
+-------------------
+
 Geändert
 - Die Post zeigt in der Kopfleiste einen Briefumschlag statt eines
   Briefkastens.
