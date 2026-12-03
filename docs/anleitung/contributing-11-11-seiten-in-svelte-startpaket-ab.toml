@@ -36,7 +36,7 @@ Ordner und Datei heißen genau kopf/Ende.svelte, auch in Groß- und Kleinschreib
 Für kopf/Ende.svelte und jede Datei, die es unter kopf/ mitbringt, gelten alle Regeln der Projektseiten und dazu eigene, weil das Kopfteil neben Schloss und Live-Punkt steht:
 - keine Eigenschaften ($props) in kopf/Ende.svelte selbst; eine Hilfsdatei daneben darf welche haben;
 - nichts, was sich über die Seite legt: kein <dialog>, kein popover (auch nicht über setAttribute oder als Eigenschaft), kein showModal, showPopover, togglePopover oder requestFullscreen, keine Bausteine Dialog, Schublade und Menü. Ein Klappfeld geht, wenn es beim Laden nicht offen steht;
-- kein Zugriff auf document, auch nicht über ownerDocument oder ['document'], und kein closest: Ein Kopfteil greift nicht in die Seite um sich herum;
+- kein Zugriff auf document, auch nicht über ownerDocument, getRootNode oder als Text in eckigen Klammern (['document'], ebenso für jede gesperrte Eigenschaft), und kein closest: Ein Kopfteil greift nicht in die Seite um sich herum;
 - an Bausteinen keine Eigenschaften projekt und fetchFn, auch nicht mit bind: oder in der Kurzform {projekt}, und nirgends {...werte}: Ein Kopfteil liest nur die Daten seines eigenen Projekts;
 - Importe nur aus kopf/, $katalog, $projekt, $vertrag und svelte, und ohne Umbenennen (kein as, kein import * as).
 

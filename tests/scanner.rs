@@ -1583,6 +1583,16 @@ fn kopfteil_umgehungen_sind_rot() {
         ("const d = window[\"document\"];", scanner::SATZ_KOPF_DOCUMENT),
         ("const d = e.ownerDocument;", scanner::SATZ_KOPF_DOCUMENT),
         ("const leiste = () => e.closest('header');", scanner::SATZ_KOPF_UMGEBUNG),
+        // Nacharbeit der Übernahme: dieselben Eigenschaften als Text in Klammern, auch mit Backticks.
+        ("const d = window[`document`];", scanner::SATZ_KOPF_DOCUMENT),
+        ("const d = e['ownerDocument'];", scanner::SATZ_KOPF_DOCUMENT),
+        ("const d = e.getRootNode();", scanner::SATZ_KOPF_DOCUMENT),
+        ("const d = e['getRootNode']();", scanner::SATZ_KOPF_DOCUMENT),
+        ("const auf = () => e['togglePopover']();", scanner::SATZ_KOPF_EBENE),
+        ("const auf = () => (e['popover'] = 'auto');", scanner::SATZ_KOPF_EBENE),
+        ("const gross = () => e[`webkitRequestFullscreen`]();", scanner::SATZ_KOPF_EBENE),
+        ("const leiste = () => e['closest']('main');", scanner::SATZ_KOPF_UMGEBUNG),
+        ("const leiste = () => e.parentElement?.['closest']('main');", scanner::SATZ_KOPF_UMGEBUNG),
     ] {
         let b = kopfteil(&skript(zeile));
         assert!(b.iter().any(|b| b.ist_fehler() && b.zeile == Some(3) && b.text == satz), "{zeile}: {b:?}");
@@ -1628,6 +1638,8 @@ fn kopfteil_umgehungen_sind_rot() {
         "const auf = () => e.setAttribute('title', 'Post');",
         "const wort = 'document';",
         "const liste = ['popover', 'document'];",
+        "const eins = ['document'];",
+        "const werte = [[`popover`], ['closest']];",
     ] {
         let b = kopfteil(&skript(zeile));
         assert!(!b.iter().any(|b| neu.contains(&b.text.as_str())), "{zeile}: {b:?}");
@@ -1677,6 +1689,24 @@ fn kopfteil_nur_in_genauer_schreibweise() {
         std::fs::write(o.join("Seite.svelte"), "<p>x</p>\n").unwrap();
         std::fs::write(o.join("woanders/Ende.svelte"), "<span>1</span>\n").unwrap();
         std::os::unix::fs::symlink(o.join("woanders"), o.join("kopf")).unwrap();
+        eintraege.push(("link".to_string(), o));
+    }
+    // Unter Windows: ein Abzweigungspunkt namens `kopf` (mklink /J, ohne Adminrechte) zählt nicht.
+    #[cfg(windows)]
+    {
+        let o = dir.join("link");
+        std::fs::create_dir_all(o.join("woanders")).unwrap();
+        std::fs::write(o.join("Seite.svelte"), "<p>x</p>\n").unwrap();
+        std::fs::write(o.join("woanders").join("Ende.svelte"), "<span>1</span>\n").unwrap();
+        let ok = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(o.join("kopf"))
+            .arg(o.join("woanders"))
+            .stdout(std::process::Stdio::null())
+            .status()
+            .unwrap()
+            .success();
+        assert!(ok && o.join("kopf").join("Ende.svelte").is_file(), "Abzweigungspunkt ließ sich nicht anlegen");
         eintraege.push(("link".to_string(), o));
     }
     for (slug, o) in &eintraege {

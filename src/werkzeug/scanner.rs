@@ -930,6 +930,18 @@ fn verbotener_name(w: &str) -> Option<String> {
     })
 }
 
+/// Unter kopf/: Eigenschaften, die aus dem Feld des Kopfteils hinausgreifen, auch als Text in
+/// eckigen Klammern geschrieben (sonst umginge der Text die Sperre der Namen).
+fn kopf_eigenschaft(w: &str) -> Option<&'static str> {
+    match w {
+        "document" | "ownerDocument" | "getRootNode" => Some(SATZ_KOPF_DOCUMENT),
+        "closest" => Some(SATZ_KOPF_UMGEBUNG),
+        "showModal" | "showPopover" | "togglePopover" | "popover" => Some(SATZ_KOPF_EBENE),
+        _ if w.to_ascii_lowercase().ends_with("requestfullscreen") => Some(SATZ_KOPF_EBENE),
+        _ => None,
+    }
+}
+
 fn js_regeln(s: &mut Sammler, t: &[Tok]) {
     let src = s.src;
     let wort = |i: usize| t.get(i).map_or("", |k| &src[k.von..k.bis]);
@@ -943,9 +955,18 @@ fn js_regeln(s: &mut Sammler, t: &[Tok]) {
     while i < t.len() {
         let k = t[i];
         let nach_punkt = i > 0 && zeichen(i - 1, b'.');
-        // Unter kopf/: `x['document']` ist `x.document`.
-        if s.im_kopf() && k.art == Art::Text && i > 0 && zeichen(i - 1, b'[') && zeichen(i + 1, b']') && inhalt(src, k).1 == "document" {
-            s.fehler(k.von, SATZ_KOPF_DOCUMENT);
+        // Unter kopf/: `x['document']` ist `x.document`, ebenso mit Backticks und für jede gesperrte
+        // Eigenschaft. Nur als Zugriff (vor `[` ein Name, `)`, `]` oder `?.`), nicht in einer Liste.
+        let zugriff = i > 1 && zeichen(i - 1, b'[') && (art(i - 2) == Some(Art::Name) || zeichen(i - 2, b')') || zeichen(i - 2, b']') || zeichen(i - 2, b'.'));
+        if s.im_kopf() && zugriff && zeichen(i + 1, b']') {
+            let text = match k.art {
+                Art::Text => Some(inhalt(src, k).1),
+                Art::Vorlage => Some(&src[k.von..k.bis]),
+                _ => None,
+            };
+            if let Some(satz) = text.and_then(kopf_eigenschaft) {
+                s.fehler(k.von, satz);
+            }
         }
         match k.art {
             Art::Name => {
@@ -955,7 +976,7 @@ fn js_regeln(s: &mut Sammler, t: &[Tok]) {
                 }
                 if s.im_kopf() {
                     match w {
-                        "document" | "ownerDocument" => s.fehler(k.von, SATZ_KOPF_DOCUMENT),
+                        "document" | "ownerDocument" | "getRootNode" => s.fehler(k.von, SATZ_KOPF_DOCUMENT),
                         "closest" if zeichen(i + 1, b'(') => s.fehler(k.von, SATZ_KOPF_UMGEBUNG),
                         "showModal" | "showPopover" | "togglePopover" | "Dialog" | "Schublade" | "Menue" => s.fehler(k.von, SATZ_KOPF_EBENE),
                         "popover" if nach_punkt => s.fehler(k.von, SATZ_KOPF_EBENE),
