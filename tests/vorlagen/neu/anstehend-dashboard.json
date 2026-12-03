@@ -524,6 +524,7 @@
       "id": "ar-20261029-0006",
       "projekt": "dashboard",
       "besitzer": "chat:dashboard",
+      "schritt": null,
       "verweis": null,
       "grund": "fehlt"
     },
@@ -531,6 +532,7 @@
       "id": "ar-20261029-0008",
       "projekt": "dashboard",
       "besitzer": "chat:dashboard",
+      "schritt": null,
       "verweis": null,
       "grund": "fehlt"
     }

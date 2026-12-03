@@ -57,7 +57,7 @@ pub const SATZ_STAND: &str = "„stand“ ist laeuft, wartet, als-naechstes oder
 pub const SATZ_WARTET_AUF: &str = "„wartet_auf“ ist inhaber, extern oder chat:<name> (etwa chat:dashboard).";
 pub const SATZ_VERWEIS: &str = "„verweis“ ist die Kennung einer Frage oder Aufgabe, etwa a-20261029-0001 oder schlusssatz.";
 /// Zielbild wartet-brauchbar: der Weg zur Antwort, wenn eine Arbeit oder ein Schritt auf den Inhaber wartet.
-pub const SATZ_INHABER_OHNE_WEG: &str = "Wer auf den Inhaber wartet, braucht einen Weg zur Antwort: Lege zuerst eine Aufgabe an (POST /api/aufgaben, mit „knopf“) oder stelle eine Frage in projects/<slug>/daten/fragen.toml, dann setze „verweis“ auf ihre Kennung.";
+pub const SATZ_INHABER_OHNE_WEG: &str = "Wer auf den Inhaber wartet, braucht einen Weg zur Antwort: Lege zuerst eine Aufgabe an (POST /api/aufgaben, mit „knopf“) oder stelle eine Frage in projects/<slug>/daten/fragen.toml, dann setze „verweis“ auf ihre Kennung. Eine neue Frage gilt, sobald der Dienst die Datei gelesen hat (nach etwa 2 s).";
 const SATZ_NICHT_DA: &str = "Diese Arbeit gibt es nicht.";
 const SATZ_SCHRITT_NICHT_DA: &str = "Diesen Schritt gibt es in dieser Arbeit nicht.";
 /// `von` fehlt oder hat nicht die Form `chat:<name>` (`wer_ruft`).
@@ -468,7 +468,7 @@ pub async fn fortschreiben(
         etappe: leerbar(k.etappe, |e| etappe_pruefen(&state, e))?,
     };
     // Nur wenn die Änderung das Warten berührt: Eine Notiz an einem alten Eintrag bleibt möglich.
-    // shortcut: Prüfen und Schreiben in zwei Zügen; wird die Frage dazwischen beantwortet, steht die Arbeit danach in `fehlbelegungen`. Bei Bedarf im Speicher prüfen.
+    // shortcut: Prüfen und Schreiben in zwei Zügen; wird die Frage dazwischen beantwortet oder schreiben zwei Chats die Arbeit gleichzeitig fort, steht sie danach in `fehlbelegungen`. Bei Bedarf im Speicher prüfen.
     if aenderung.stand.is_some() || aenderung.wartet_auf.is_some() || aenderung.verweis.is_some() {
         let i = id.clone();
         // Mit Schritten kommen Stand, Warten und Verweis aus ihnen (der Speicher lehnt das hier ab).

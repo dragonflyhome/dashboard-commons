@@ -7,9 +7,14 @@ import type { FehlGrund } from "./FehlGrund";
  */
 export type Fehlbelegung = { id: string, projekt: string, 
 /**
- * Der Chat, dem die Arbeit gehört (`chat:<name>`), sonst der, der sie angelegt hat.
+ * Der Chat, bei dem die Sackgasse liegt (`chat:<name>`): der Besitzer des wartenden
+ * Schritts ohne Weg, sonst der der Arbeit, sonst der, der sie angelegt hat.
  */
 besitzer: string, 
+/**
+ * Mit Schritten: der erste auf den Inhaber wartende Schritt ohne Weg.
+ */
+schritt: number | null, 
 /**
  * Der Verweis, der ins Leere oder auf Geschlossenes zeigt; ohne einen `null`.
  */

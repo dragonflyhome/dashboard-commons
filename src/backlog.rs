@@ -31,7 +31,7 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::anstehend::{INHABER, Inhalt, ZUSTAND_BEIM_CHAT, alle_eintraege, fragen_auswahl, ist_sichtbar};
+use crate::anstehend::{INHABER, Inhalt, ZUSTAND_BEIM_CHAT, alle_eintraege, eine_frage_je_projekt, fragen_auswahl};
 use crate::vertrag::api::{AnstehendEintrag, ArbeitsStand, EintragsArt};
 use crate::vertrag::backlog::{Backlog, BacklogKarte, BacklogSpalte, BacklogSpaltenArt, Verantwortlich, WartendGruppe};
 
@@ -62,11 +62,11 @@ fn gruppen_titel(wer: &str) -> String {
 
 /// In welche Spalte ein offener Eintrag gehört; `None`: nicht im Backlog
 /// (Meldungen, wartende Fragen hinter der sichtbaren).
-fn spalte_von(e: &AnstehendEintrag) -> Option<BacklogSpaltenArt> {
+fn spalte_von(e: &AnstehendEintrag, frage_sichtbar: bool) -> Option<BacklogSpaltenArt> {
     match e.art {
         EintragsArt::Aufgabe if e.zustand == ZUSTAND_BEIM_CHAT => Some(BacklogSpaltenArt::Wartet),
         EintragsArt::Aufgabe => Some(BacklogSpaltenArt::FuerDich),
-        EintragsArt::Frage => ist_sichtbar(e).then_some(BacklogSpaltenArt::FuerDich),
+        EintragsArt::Frage => frage_sichtbar.then_some(BacklogSpaltenArt::FuerDich),
         EintragsArt::Arbeit => match ArbeitsStand::aus_wort(&e.zustand)? {
             ArbeitsStand::Laeuft => Some(BacklogSpaltenArt::Laeuft),
             ArbeitsStand::AlsNaechstes => Some(BacklogSpaltenArt::AlsNaechstes),
@@ -83,9 +83,9 @@ fn spalte_von(e: &AnstehendEintrag) -> Option<BacklogSpaltenArt> {
 fn karte(inhalt: &Inhalt, e: &AnstehendEintrag, spalte: BacklogSpaltenArt) -> BacklogKarte {
     let arbeit = (e.art == EintragsArt::Arbeit).then(|| inhalt.speicher.arbeiten.iter().find(|a| a.id == e.id)).flatten();
     let wartet_auf = match spalte {
-        // Ohne Weg zur Antwort liegt sie beim Chat (Zielbild wartet-brauchbar): bei ihrem Besitzer, sonst beim Chat des Projekts.
+        // Ohne Weg zur Antwort liegt sie beim Chat (Zielbild wartet-brauchbar), wie in `fehlbelegungen`.
         _ if e.vermerk.as_deref() == Some(crate::anstehend::VERMERK_OHNE_WEG) => {
-            Some(arbeit.and_then(|a| a.besitzer.clone()).unwrap_or_else(|| format!("chat:{}", e.projekt)))
+            Some(arbeit.map_or_else(|| format!("chat:{}", e.projekt), |a| crate::anstehend::weg_zur_antwort(inhalt, a).besitzer))
         }
         BacklogSpaltenArt::FuerDich | BacklogSpaltenArt::Wartet => e.wartet_auf.clone(),
         _ => None,
@@ -160,8 +160,11 @@ pub fn backlog(inhalt: &Inhalt, slug: &str, kanban_datei: bool, reihenfolge: &BT
             s.karten.push(k);
         }
     };
+    // Sichtbar: Platz 1 und die Fragen, auf die eine Arbeit mit Weg wartet (wie Ampel und Oberfläche).
+    let sichtbar: std::collections::HashSet<&str> =
+        eine_frage_je_projekt(&offen).into_iter().filter(|e| e.art == EintragsArt::Frage).map(|e| e.id.as_str()).collect();
     for e in &offen {
-        if let Some(art) = spalte_von(e) {
+        if let Some(art) = spalte_von(e, sichtbar.contains(e.id.as_str())) {
             in_spalte(art, karte(inhalt, e, art));
         }
     }

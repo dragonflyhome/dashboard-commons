@@ -6,7 +6,13 @@
 import { render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import { Backlog } from '$katalog';
-import { auswaehlen, unterDashboardAnsicht } from '#lib/anstehend.ts';
+import {
+	auswaehlen,
+	jetztFuerDich,
+	ordnen,
+	unterDashboardAnsicht,
+	VERMERK_WARTET
+} from '#lib/anstehend.ts';
 import { eintrag } from '#lib/anstehend.beispiel.ts';
 import { etappenNamen } from '#lib/projektteile.ts';
 import { backlog, projektPlan } from '../routes/katalog/beispiele.ts';
@@ -22,12 +28,14 @@ describe('auswaehlen: Fragen, auf die eine Arbeit wartet', () => {
 			projekt: 'beispiel',
 			zustand: 'wartet',
 			wartet_auf: 'inhaber',
+			vermerk: VERMERK_WARTET,
 			offene_verweise: ['saatgut']
 		});
 		const fremd = eintrag({
 			art: 'arbeit',
 			id: 'ar-20261202-0002',
 			projekt: 'anderes',
+			vermerk: VERMERK_WARTET,
 			offene_verweise: ['labor']
 		});
 		const aus = auswaehlen([
@@ -43,6 +51,39 @@ describe('auswaehlen: Fragen, auf die eine Arbeit wartet', () => {
 		expect(aus.find((e) => e.id === 'saatgut')?.vermerk).toBeNull();
 		// Ohne die Arbeit wie bisher: nur Platz 1.
 		expect(auswaehlen([frage('vorn', 1), frage('saatgut', 3)]).map((e) => e.id)).toEqual(['vorn']);
+		// Eine Arbeit ohne Weg (liegt beim Chat) nimmt keine Frage mit, auch mit offene_verweise.
+		const ohneWeg = { ...arbeit, vermerk: 'liegt beim Chat: die Frage oder Aufgabe dazu fehlt' };
+		expect(
+			auswaehlen([frage('vorn', 1), frage('saatgut', 3), ohneWeg])
+				.filter((e) => e.art === 'frage')
+				.map((e) => e.id)
+		).toEqual(['vorn']);
+	});
+});
+
+describe('die vorderste Frage bleibt vorn (W4)', () => {
+	it('„Jetzt für dich“ und die Projektseite nehmen Platz 1, nicht die erste nach ordnen', () => {
+		const jetzt = (id: string, platz: number) =>
+			eintrag({
+				...frage(id, platz),
+				stufe: 'jetzt',
+				erstellt: platz === 1 ? '2026-12-02' : '2026-11-01'
+			});
+		const arbeit = eintrag({
+			art: 'arbeit',
+			id: 'ar-20261202-0004',
+			projekt: 'beispiel',
+			zustand: 'wartet',
+			wartet_auf: 'inhaber',
+			vermerk: VERMERK_WARTET,
+			offene_verweise: ['alt']
+		});
+		const liste = ordnen(auswaehlen([jetzt('vorn', 1), jetzt('alt', 2), arbeit]));
+		// ordnen stellt die ältere „alt“ vor „vorn“.
+		expect(liste.filter((e) => e.art === 'frage').map((e) => e.id)).toEqual(['alt', 'vorn']);
+		expect(jetztFuerDich(liste)[0]?.frage?.id).toBe('vorn');
+		const a = unterDashboardAnsicht(null, [jetzt('vorn', 1), jetzt('alt', 2), arbeit]);
+		expect(a.wartet.fragen.map((f) => f.id)).toEqual(['vorn', 'alt']);
 	});
 });
 

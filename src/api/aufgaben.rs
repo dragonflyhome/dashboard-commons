@@ -1568,5 +1568,15 @@ mod tests {
         let (status, v) = schicke(&state, post(&format!("/api/aufgaben/{id}"), r#"{"link": "http://beispiel.invalid"}"#)).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{v}");
         assert_eq!(link(&state, id.clone()).await, (None, Some(false)));
+        // Lag sie beim Chat (eigene Worte), steht sie mit dem neuen Link wieder für den Inhaber offen.
+        let (status, v) =
+            schicke(&state, post_browser(&format!("/api/aufgaben/{id}/erledigt"), r#"{"antwort": "etwas-anderes", "eigene": "Der Link fehlt."}"#)).await;
+        assert_eq!(status, StatusCode::OK, "{v}");
+        let (status, v) = schicke(&state, post(&format!("/api/aufgaben/{id}"), &format!(r#"{{"link": "{LINK}"}}"#))).await;
+        assert_eq!(status, StatusCode::OK, "{v}");
+        let arten: Vec<&str> = v["aufgabe"]["verlauf"].as_array().unwrap().iter().rev().take(2).map(|e| e["art"].as_str().unwrap()).collect();
+        assert_eq!(arten, ["wieder-offen", "link"], "{v}");
+        let (_, l) = schicke(&state, get("/api/anstehend?art=aufgabe&nur_fuer_mich=1")).await;
+        assert!(l["eintraege"].as_array().unwrap().iter().any(|e| e["id"] == id.as_str()), "wieder für dich: {l}");
     }
 }
