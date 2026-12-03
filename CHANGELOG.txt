@@ -14,6 +14,10 @@ Eine Fassung heißt „x.y.z - JJJJ-MM-TT“, ganz oben steht immer Unreleased.
 Unreleased
 ----------
 
+Hinzugefügt
+- Symbol „umschlag“ (Briefumschlag) im gemeinsamen Baustein Symbol, etwa
+  für das Kopfteil der Post-Seite statt des Briefkastens.
+
 0.47.0 - 2026-12-03
 -------------------
 

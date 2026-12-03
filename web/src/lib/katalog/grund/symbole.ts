@@ -45,6 +45,11 @@ export const SYMBOLE = {
 		'M7.5 7A3.5 3.5 0 0 1 11 10.5V16',
 		'M12 16v5',
 		'M21.5 12V3h-3.5v2.5h3.5'
+	],
+	// Briefumschlag von vorn: Rechteck mit leicht runden Ecken, die Klappe als Spitze bis zur Mitte (Post).
+	umschlag: [
+		'M4.5 6h15a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z',
+		'M3.8 6.6 12 13l8.2-6.4'
 	]
 } as const satisfies Record<string, readonly string[]>;
 
