@@ -14,6 +14,10 @@ Eine Fassung heißt „x.y.z - JJJJ-MM-TT“, ganz oben steht immer Unreleased.
 Unreleased
 ----------
 
+Entfernt
+- Bruch: Das Symbol „briefkasten“ ist weg; die Post zeigt den Umschlag
+  („umschlag“), andere Nutzer gab es nicht.
+
 0.48.0 - 2026-12-03
 -------------------
 
