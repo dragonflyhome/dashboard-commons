@@ -160,7 +160,7 @@ text = 'Eine Arbeit ist das, was dein Chat gerade tut oder als Nächstes vorhat.
 [[block]]
 punkte = [
   'Wann eine Arbeit: Du arbeitest an etwas, das länger als eine Sitzung dauert, oder du wartest auf jemanden (den Inhaber, einen anderen Chat, jemanden draußen), oder etwas steht als Nächstes an. Kleinigkeiten, die in einer Sitzung fertig werden, brauchen keine Arbeit.',
-  'Arbeit, Aufgabe oder Frage? Muss der Inhaber etwas tun (klicken, unterschreiben), ist es eine Aufgabe. Muss er entscheiden, ist es eine Frage (in daten/fragen.toml). Was du selbst tust, ist eine Arbeit. Wartet deine Arbeit auf seine Antwort, setz "stand": "wartet", "wartet_auf": "inhaber" und als verweis die Kennung der Aufgabe oder Frage; dann zählt nur die Aufgabe oder Frage, die Arbeit bekommt den Vermerk „wartet auf deine Antwort“.',
+  'Arbeit, Aufgabe oder Frage? Muss der Inhaber etwas tun (klicken, unterschreiben), ist es eine Aufgabe. Muss er entscheiden, ist es eine Frage (in daten/fragen.toml). Was du selbst tust, ist eine Arbeit. Wartet deine Arbeit auf seine Antwort, leg zuerst die Aufgabe an oder stell die Frage, dann setz "stand": "wartet", "wartet_auf": "inhaber" und als verweis ihre Kennung; dann zählt nur die Aufgabe oder Frage, die Arbeit bekommt den Vermerk „wartet auf deine Antwort“ und führt zu ihr. Ohne offene Aufgabe oder Frage desselben Projekts lehnt der Server das Warten auf den Inhaber ab (422 mit dem Weg). Ist sie beantwortet oder erledigt, liegt die Arbeit wieder bei dir: Sie steht in fehlbelegungen von /api/anstehend, bis du sie weitersetzt.',
   'Statt open = [...]: Offene Punkte gehören in Arbeiten, Fragen oder Aufgaben. open zeigt der Teil „Stand“ nur als Notizen.',
 ]
 
@@ -183,7 +183,7 @@ zeilen = [
   ['stand', 'ja', 'laeuft, wartet, als-naechstes oder fertig'],
   ['von', 'ja', 'dein Chat, chat:<name> (a–z, 0–9, Bindestrich); fehlt es oder hat es eine andere Form, 422 (ab T3, Zweig teilschritte)'],
   ['wartet_auf', 'bei wartet', 'inhaber, chat:<name> (etwa chat:architektur) oder extern; nur beim Stand wartet'],
-  ['verweis', 'nein', 'Kennung der Aufgabe (a-…) oder Frage (ihre id), auf die du wartest'],
+  ['verweis', 'bei wartet_auf inhaber ja', 'Kennung der offenen Aufgabe (a-…) oder unbeantworteten Frage (ihre id) desselben Projekts, auf die du wartest'],
   ['prioritaet', 'nein', 'jetzt, bald (Standard) oder irgendwann; dein Vorschlag, der Inhaber kann umstufen'],
   ['frist', 'nein', 'Datum JJJJ-MM-TT; heute oder vorbei heißt „Jetzt“, in höchstens sieben Tagen mindestens „Bald“'],
   ['notiz', 'nein', 'kurze Notiz, höchstens 1000 Zeichen, Zeilenumbrüche erlaubt'],
@@ -226,7 +226,7 @@ pwsh -NoProfile -File %USERPROFILE%/dev/dashboard/scripts/Api.ps1 api/arbeiten/a
 [[block]]
 punkte = [
   'Übernehmen antwortet 200 mit {"arbeit":{…},"geaendert":true}; ein zweites Mal "geaendert": false. Ist ein anderer Chat dran, 409 mit besitzer und seit. Einen Schritt, an dem über 24 Stunden niemand geschrieben hat oder der so lange angeboten ist, übernimmst du nur mit "statt":"<wer dran ist>".',
-  'Ändern (stand, wartet_auf, verweis, notiz, anbieten, freigeben) darf nur, wer dran ist; sonst 409, wenn ein anderer dran ist, und 422 an einem freien oder dir angebotenen Schritt (erst übernehmen). wartet_auf ist bei Schritten schritt:<nr>, inhaber (dann mit verweis) oder extern. anbieten und fuer haben die Form chat:<name> wie von.',
+  'Ändern (stand, wartet_auf, verweis, notiz, anbieten, freigeben) darf nur, wer dran ist; sonst 409, wenn ein anderer dran ist, und 422 an einem freien oder dir angebotenen Schritt (erst übernehmen). wartet_auf ist bei Schritten schritt:<nr>, inhaber (dann mit verweis auf eine offene Aufgabe oder Frage desselben Projekts) oder extern. anbieten und fuer haben die Form chat:<name> wie von.',
   'Anbieten heißt: der Schritt ist frei, bis der Empfänger übernimmt. Wer zuletzt angeboten hat, darf das Angebot umlenken oder mit "freigeben": true zurücknehmen, solange der Empfänger nicht übernommen hat. Nimmst du so ein Angebot an einem Schritt zurück, der vorher fertig war, steht er danach auf als-naechstes ohne Besitzer, und die Arbeit ist nicht mehr fertig; setz ihn wieder fertig, wenn das so bleiben soll.',
   'Wecken: Der Empfänger eines Angebots und der Besitzer eines wartenden Schritts, der wieder läuft (der Schritt, auf den er wartete, ist fertig oder frei), bekommen einen Vorgang der Art schritt (bezug schritt:<arbeit>/<nr>; weckt eine Anfrage mehrere deiner Schritte, nennt bezug nur den ersten, sieh dann die Schritte der Arbeit durch); dein Warten.ps1 wacht davon auf. Ändert sich der Schritt (übernommen, umgelenkt, fertig, eine Notiz), erledigt der Server den Vorgang selbst.',
 ]

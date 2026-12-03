@@ -306,7 +306,7 @@
       "projekt_titel": "Projekt dashboard",
       "schwerpunkt": "PC",
       "schwerpunkt_reihenfolge": 5,
-      "wartet_auf_dich": true,
+      "wartet_auf_dich": false,
       "titel": "Arbeit ar-20261029-0006",
       "stufe": {
         "vorschlag": "jetzt",
@@ -320,7 +320,7 @@
       "zustand": "wartet",
       "wartet_auf": "inhaber",
       "verweis": null,
-      "vermerk": null,
+      "vermerk": "liegt beim Chat: die Frage oder Aufgabe dazu fehlt",
       "ziel": "/projects/dashboard#arbeit-ar-20261029-0006",
       "ziel_da": true,
       "quelle": "datenspeicher:arbeiten",
@@ -372,7 +372,7 @@
       "projekt_titel": "Projekt dashboard",
       "schwerpunkt": "PC",
       "schwerpunkt_reihenfolge": 5,
-      "wartet_auf_dich": true,
+      "wartet_auf_dich": false,
       "titel": "Arbeit ar-20261029-0008",
       "stufe": {
         "vorschlag": "jetzt",
@@ -386,7 +386,7 @@
       "zustand": "wartet",
       "wartet_auf": "inhaber",
       "verweis": null,
-      "vermerk": null,
+      "vermerk": "liegt beim Chat: die Frage oder Aufgabe dazu fehlt",
       "ziel": "/projects/dashboard#arbeit-ar-20261029-0008",
       "ziel_da": true,
       "quelle": "datenspeicher:arbeiten",
@@ -518,5 +518,23 @@
       "text": null
     }
   ],
-  "archiv_fristen": []
+  "archiv_fristen": [],
+  "fehlbelegungen": [
+    {
+      "id": "ar-20261029-0006",
+      "projekt": "dashboard",
+      "besitzer": "chat:dashboard",
+      "schritt": null,
+      "verweis": null,
+      "grund": "fehlt"
+    },
+    {
+      "id": "ar-20261029-0008",
+      "projekt": "dashboard",
+      "besitzer": "chat:dashboard",
+      "schritt": null,
+      "verweis": null,
+      "grund": "fehlt"
+    }
+  ]
 }

@@ -10,7 +10,8 @@ import type { MeldungsZahlen } from "./MeldungsZahlen";
  */
 export type StandZahlen = { 
 /**
- * Was auf den Inhaber wartet; je Projekt zählt höchstens eine Frage.
+ * Was auf den Inhaber wartet; je Projekt zählt die vorderste Frage und jede, auf die eine
+ * Arbeit mit Weg wartet.
  */
 wartet_auf_dich: number, aufgaben: number, 
 /**

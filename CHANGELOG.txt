@@ -28,6 +28,35 @@ Geändert
   Schreibweise (kein Ordner als Verknüpfung oder Abzweigungspunkt), aus einem
   Projekt der ersten Quelle.
 
+0.46.0 - 2026-12-03
+-------------------
+
+Hinzugefügt
+- Was auf den Inhaber wartet, führt zur Antwort: Eine Arbeit, die auf eine
+  offene Frage oder Aufgabe wartet, verlinkt dorthin (Anstehend und
+  Projektseite), und die Frage bleibt sichtbar, auch hinter Platz 1, und zählt
+  in Ampel, Fristen und Backlog.
+- /api/anstehend nennt in fehlbelegungen die Arbeiten, die auf den Inhaber
+  warten, ohne offene Frage oder Aufgabe (grund fehlt, leer, beantwortet,
+  erledigt); sie stehen beim Chat, nicht als „wartet auf dich“.
+- Den Link einer offenen Aufgabe ändert der Chat unter derselben Kennung
+  (link, null entfernt ihn); der Verlauf sagt es, ohne den Link.
+
+Geändert
+- Bruch: Wartet eine Arbeit oder ein Schritt auf den Inhaber, muss verweis auf
+  eine offene Aufgabe oder unbeantwortete Frage desselben Projekts zeigen,
+  sonst 422 mit dem Weg (nur wenn stand, wartet_auf oder verweis sich ändern).
+- Bruch: Eine nicht mehr offene Aufgabe zu ändern gibt 409 statt 422.
+- Bruch: Eine Arbeit hat in /api/anstehend nie mehr wartet_auf_dich. Mit
+  offenem Verweis ist ihr ziel die Frage oder Aufgabe (#frage-…, #aufgabe-…),
+  ohne Weg trägt sie einen Vermerk und steht in fehlbelegungen.
+
+Behoben
+- Was auf den Inhaber wartet (vor der ersten Freigabe nachgebessert): Die
+  Fehlbelegung nennt den Chat des Schritts ohne Weg, ein neuer Link stellt
+  eine Aufgabe beim Chat wieder offen, „Jetzt für dich“ zeigt die vorderste
+  Frage.
+
 0.45.0 - 2026-12-03
 -------------------
 

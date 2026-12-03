@@ -96,6 +96,8 @@ export type { FassungEvent } from './FassungEvent';
 export type { FassungenAntwort } from './FassungenAntwort';
 export type { FassungsEintrag } from './FassungsEintrag';
 export type { FassungsZeilen } from './FassungsZeilen';
+export type { FehlGrund } from './FehlGrund';
+export type { Fehlbelegung } from './Fehlbelegung';
 export type { Feld } from './Feld';
 export type { FeldWert } from './FeldWert';
 export type { FlowData } from './FlowData';

@@ -31,7 +31,7 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::anstehend::{INHABER, Inhalt, ZUSTAND_BEIM_CHAT, alle_eintraege, fragen_auswahl, ist_sichtbar};
+use crate::anstehend::{INHABER, Inhalt, ZUSTAND_BEIM_CHAT, alle_eintraege, eine_frage_je_projekt};
 use crate::vertrag::api::{AnstehendEintrag, ArbeitsStand, EintragsArt};
 use crate::vertrag::backlog::{Backlog, BacklogKarte, BacklogSpalte, BacklogSpaltenArt, Verantwortlich, WartendGruppe};
 
@@ -62,11 +62,11 @@ fn gruppen_titel(wer: &str) -> String {
 
 /// In welche Spalte ein offener Eintrag gehört; `None`: nicht im Backlog
 /// (Meldungen, wartende Fragen hinter der sichtbaren).
-fn spalte_von(e: &AnstehendEintrag) -> Option<BacklogSpaltenArt> {
+fn spalte_von(e: &AnstehendEintrag, frage_sichtbar: bool) -> Option<BacklogSpaltenArt> {
     match e.art {
         EintragsArt::Aufgabe if e.zustand == ZUSTAND_BEIM_CHAT => Some(BacklogSpaltenArt::Wartet),
         EintragsArt::Aufgabe => Some(BacklogSpaltenArt::FuerDich),
-        EintragsArt::Frage => ist_sichtbar(e).then_some(BacklogSpaltenArt::FuerDich),
+        EintragsArt::Frage => frage_sichtbar.then_some(BacklogSpaltenArt::FuerDich),
         EintragsArt::Arbeit => match ArbeitsStand::aus_wort(&e.zustand)? {
             ArbeitsStand::Laeuft => Some(BacklogSpaltenArt::Laeuft),
             ArbeitsStand::AlsNaechstes => Some(BacklogSpaltenArt::AlsNaechstes),
@@ -80,14 +80,20 @@ fn spalte_von(e: &AnstehendEintrag) -> Option<BacklogSpaltenArt> {
 
 /// Eine Karte aus einem offenen Eintrag; bei Arbeiten mit Etappe und
 /// Besitzer aus dem Datenspeicher.
-fn karte(inhalt: &Inhalt, e: &AnstehendEintrag, spalte: BacklogSpaltenArt) -> BacklogKarte {
+/// `weitere`: wie viele offene Fragen des Projekts ohne Karte warten (Satz an der vordersten).
+fn karte(inhalt: &Inhalt, e: &AnstehendEintrag, spalte: BacklogSpaltenArt, weitere: u64) -> BacklogKarte {
     let arbeit = (e.art == EintragsArt::Arbeit).then(|| inhalt.speicher.arbeiten.iter().find(|a| a.id == e.id)).flatten();
     let wartet_auf = match spalte {
+        // Ohne Weg zur Antwort liegt sie beim Chat (Zielbild wartet-brauchbar), wie in `fehlbelegungen`.
+        _ if e.vermerk.as_deref() == Some(crate::anstehend::VERMERK_OHNE_WEG) => {
+            Some(arbeit.map_or_else(|| format!("chat:{}", e.projekt), |a| crate::anstehend::weg_zur_antwort(inhalt, a).besitzer))
+        }
         BacklogSpaltenArt::FuerDich | BacklogSpaltenArt::Wartet => e.wartet_auf.clone(),
         _ => None,
     };
     let hinweis = match e.art {
-        EintragsArt::Frage => e.warteschlange.map(|w| w.offen.saturating_sub(1)).filter(|n| *n > 0).map(weitere_fragen_satz),
+        // Nur an der vordersten; eine mitgenommene Frage (eigene Karte) zählt nicht als wartend.
+        EintragsArt::Frage => (crate::anstehend::ist_sichtbar(e) && weitere > 0).then(|| weitere_fragen_satz(weitere)),
         _ => e.vermerk.clone(),
     };
     BacklogKarte {
@@ -156,9 +162,14 @@ pub fn backlog(inhalt: &Inhalt, slug: &str, kanban_datei: bool, reihenfolge: &BT
             s.karten.push(k);
         }
     };
+    // Sichtbar: Platz 1 und die Fragen, auf die eine Arbeit mit Weg wartet (wie Ampel und Oberfläche).
+    let sichtbar: std::collections::HashSet<&str> =
+        eine_frage_je_projekt(&offen).into_iter().filter(|e| e.art == EintragsArt::Frage).map(|e| e.id.as_str()).collect();
+    // Hinter den sichtbaren (mit Karte) warten die übrigen offenen Fragen, ohne Text.
+    let weitere = (offen.iter().filter(|e| e.art == EintragsArt::Frage).count() - sichtbar.len()) as u64;
     for e in &offen {
-        if let Some(art) = spalte_von(e) {
-            in_spalte(art, karte(inhalt, e, art));
+        if let Some(art) = spalte_von(e, sichtbar.contains(e.id.as_str())) {
+            in_spalte(art, karte(inhalt, e, art, weitere));
         }
     }
     if let Some(s) = spalten.iter_mut().find(|s| s.art == BacklogSpaltenArt::AlsNaechstes) {
@@ -173,7 +184,7 @@ pub fn backlog(inhalt: &Inhalt, slug: &str, kanban_datei: bool, reihenfolge: &BT
         heute: inhalt.heute.format("%Y-%m-%d").to_string(),
         wartend: wartend_gruppen(&wartende),
         spalten,
-        fragen_weitere: fragen_auswahl(&offen, slug).weitere,
+        fragen_weitere: weitere,
         kanban_datei,
         speicher_fehlt: inhalt.speicher_fehlt,
     })
@@ -310,9 +321,12 @@ mod tests {
         assert_eq!(arten.len(), 4, "Etappe B8: ohne „Fertig“");
         let s = |a: BacklogSpaltenArt| b.spalten.iter().find(|s| s.art == a).unwrap();
         // Gleiche Stufe: nach Alter (die Frage ist am ältesten, Arbeiten um 8, Aufgaben um 9 Uhr).
-        assert_eq!(ids(s(BacklogSpaltenArt::FuerDich)), ["farbe", "ar-20261102-0005", "a-20261102-0001"]);
+        assert_eq!(ids(s(BacklogSpaltenArt::FuerDich)), ["farbe", "a-20261102-0001"]);
         assert_eq!(ids(s(BacklogSpaltenArt::Laeuft)), ["ar-20261102-0001"]);
-        assert_eq!(ids(s(BacklogSpaltenArt::Wartet)), ["ar-20261102-0002", "ar-20261102-0003", "ar-20261102-0004", "ar-20261102-0008", "a-20261102-0002"]);
+        assert_eq!(
+            ids(s(BacklogSpaltenArt::Wartet)),
+            ["ar-20261102-0002", "ar-20261102-0003", "ar-20261102-0004", "ar-20261102-0005", "ar-20261102-0008", "a-20261102-0002"]
+        );
         assert_eq!(ids(s(BacklogSpaltenArt::AlsNaechstes)), ["ar-20261102-0006"]);
         assert!(!b.spalten.iter().flat_map(|s| &s.karten).any(|k| k.id == "ar-20261102-0007"), "fertige Arbeiten nur im Plan");
         let frage = &s(BacklogSpaltenArt::FuerDich).karten[0];
@@ -321,7 +335,7 @@ mod tests {
         assert!(!b.spalten.iter().flat_map(|s| &s.karten).any(|k| k.id == "name" || k.id == "termin"), "wartende Fragen ohne Text");
         assert_eq!(b.fragen_weitere, 2);
         assert!(b.kanban_datei);
-        let beim_chat = &s(BacklogSpaltenArt::Wartet).karten[4];
+        let beim_chat = &s(BacklogSpaltenArt::Wartet).karten[5];
         assert_eq!((beim_chat.zustand.as_str(), beim_chat.wartet_auf.as_deref()), ("beim-chat", Some("chat:beispiel")));
         // Ein anderes Projekt ist leer, ein unbekanntes `None`.
         assert!(backlog(&inhalt(), "anderes", false, &BTreeMap::new()).unwrap().spalten.iter().all(|s| s.karten.is_empty()));
@@ -411,8 +425,9 @@ mod tests {
         assert_eq!(
             gruppen,
             [
-                ("inhaber", vec!["farbe", "ar-20261102-0005", "a-20261102-0001", "ar-20261102-0004"]),
-                ("chat:beispiel", vec!["a-20261102-0002"]),
+                ("inhaber", vec!["farbe", "a-20261102-0001", "ar-20261102-0004"]),
+                // Wartet ohne Weg auf den Inhaber: liegt beim Chat (Zielbild wartet-brauchbar).
+                ("chat:beispiel", vec!["ar-20261102-0005", "a-20261102-0002"]),
                 ("chat:erstes", vec!["ar-20261102-0008"]),
                 ("chat:zweites", vec!["ar-20261102-0003"]),
                 ("extern", vec!["ar-20261102-0002"]),
@@ -429,8 +444,10 @@ mod tests {
                 "Wartet auf jemanden draußen"
             ]
         );
-        let mit_verweis = &b.wartend[0].karten[3];
+        let mit_verweis = &b.wartend[0].karten[2];
         assert_eq!(mit_verweis.hinweis.as_deref(), Some(crate::anstehend::VERMERK_WARTET));
+        let ohne_weg = &b.wartend[1].karten[0];
+        assert_eq!((ohne_weg.id.as_str(), ohne_weg.hinweis.as_deref()), ("ar-20261102-0005", Some(crate::anstehend::VERMERK_OHNE_WEG)));
     }
 
     /// Nach der Antwort rückt die nächste Frage nach; stuft der Inhaber eine

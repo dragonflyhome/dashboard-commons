@@ -586,7 +586,15 @@ impl Speicher {
     /// der Chat des Projekts (`von` fehlt oder ist `chat:<projekt>`), in
     /// derselben Transaktion geprüft. Link, Ablauf, Stufe, Einstufung des
     /// Inhabers und Vorgänge bleiben; geweckt wird niemand.
-    pub fn aufgabe_aendern(&self, id: &str, aenderung: &AufgabeAenderung, jetzt: &Zeit) -> Result<Aendern, SpeicherFehler> {
+    ///
+    /// `link`: `Some(Some(_))` setzt oder ersetzt den Link (verschlüsselt wie beim Anlegen),
+    /// `Some(None)` entfernt ihn; beides steht im Verlauf, der Link selbst nie.
+    pub fn aufgabe_aendern(&self, id: &str, aenderung: &AufgabeAenderung, link: Option<Option<&[u8]>>, jetzt: &Zeit) -> Result<Aendern, SpeicherFehler> {
+        let geheim = match link {
+            Some(Some(l)) => Some(Some(self.link_verschliessen(l).map_err(SpeicherFehler::Verschluesselung)?)),
+            Some(None) => Some(None),
+            None => None,
+        };
         let txn = self.db.begin_write()?;
         let alt = aufgabe_aus(&txn.open_table(AUFGABEN)?, id)?;
         let Some(mut a) = alt else {
@@ -604,7 +612,37 @@ impl Speicher {
         }
         let zeit = zeit_text(jetzt);
         let von = aenderung.von.clone().unwrap_or(eigener);
-        if !aenderung_anwenden(&mut a, aenderung, &von, &zeit) {
+        let mut geaendert = aenderung_anwenden(&mut a, aenderung, &von, &zeit);
+        // Ein neuer Link zählt immer als Änderung (verglichen wird nicht: dafür müsste er entschlüsselt werden).
+        let text = match (&geheim, a.hat_link) {
+            (Some(Some(_)), false) => Some("Link gesetzt"),
+            (Some(Some(_)), true) => Some("Link geändert"),
+            (Some(None), true) => Some("Link entfernt"),
+            _ => None,
+        };
+        if let (Some(text), Some(g)) = (text, &geheim) {
+            let mut links = txn.open_table(AUFGABEN_LINKS)?;
+            match g {
+                Some(g) => links.insert(a.id.as_str(), g.as_slice())?,
+                None => links.remove(a.id.as_str())?,
+            };
+            a.hat_link = g.is_some();
+            a.verlauf.push(AufgabeVerlauf { zeit: zeit.clone(), von: von.clone(), art: AufgabeVerlaufArt::Link, alt: None, neu: None, text: text.to_string() });
+            // Wie bei Titel und Knöpfen: Lag sie beim Chat (eigene Worte), steht sie mit dem neuen Link wieder für den Inhaber offen.
+            if g.is_some() && beim_chat(&a) {
+                a.antwort = None;
+                a.verlauf.push(AufgabeVerlauf {
+                    zeit: zeit.clone(),
+                    von: von.clone(),
+                    art: AufgabeVerlaufArt::WiederOffen,
+                    alt: Some(crate::anstehend::ZUSTAND_BEIM_CHAT.to_string()),
+                    neu: Some("offen".to_string()),
+                    text: "Wieder offen für den Inhaber (nach seinen eigenen Worten mit neuem Link)".to_string(),
+                });
+            }
+            geaendert = true;
+        }
+        if !geaendert {
             return Ok(Aendern::Unveraendert(a));
         }
         a.geaendert = zeit;

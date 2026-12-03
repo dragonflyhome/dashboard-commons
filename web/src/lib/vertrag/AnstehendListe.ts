@@ -2,6 +2,7 @@
 import type { Aktualisierung } from "./Aktualisierung";
 import type { AnstehendEintrag } from "./AnstehendEintrag";
 import type { ArchivFrist } from "./ArchivFrist";
+import type { Fehlbelegung } from "./Fehlbelegung";
 
 /**
  * `GET /api/anstehend`: alle offenen Einträge in einer festen, fachlich
@@ -36,4 +37,12 @@ aktualisierungen: Array<Aktualisierung>,
  * ihrer eigenen Seite). Zählen nirgends mit. Steht immer im JSON; in
  * TypeScript optional, damit ältere Beispieldaten der Oberfläche passen.
  */
-archiv_fristen?: Array<ArchivFrist>, };
+archiv_fristen?: Array<ArchivFrist>, 
+/**
+ * Zielbild wartet-brauchbar: Arbeiten, die auf den Inhaber warten, ohne dass ein
+ * `verweis` auf eine offene Frage oder Aufgabe den Weg zur Antwort zeigt. Sie liegen
+ * beim besitzenden Chat, nicht beim Inhaber (Vermerk statt „wartet auf dich“); die
+ * Liste ist der Zähler für Prüfer und Chats. Ohne Filter `projekt` ohne archivierte
+ * Projekte. Steht immer im JSON; in TypeScript optional wie `archiv_fristen`.
+ */
+fehlbelegungen?: Array<Fehlbelegung>, };

@@ -139,7 +139,7 @@
       "wartet_auf": "inhaber",
       "verweis": "schlusssatz",
       "vermerk": "wartet auf deine Antwort",
-      "ziel": "/projects/beispiel#arbeit-ar-20261029-0009",
+      "ziel": "/projects/beispiel#frage-schlusssatz",
       "ziel_da": true,
       "quelle": "datenspeicher:arbeiten",
       "hat_link": false,
@@ -148,7 +148,10 @@
       "frage": null,
       "meldung": null,
       "von": "chat:beispiel",
-      "erstellt": "2026-10-29T11:00:00+01:00"
+      "erstellt": "2026-10-29T11:00:00+01:00",
+      "offene_verweise": [
+        "schlusssatz"
+      ]
     },
     {
       "art": "aufgabe",
@@ -285,5 +288,6 @@
   ],
   "hinweise": [],
   "aktualisierungen": [],
-  "archiv_fristen": []
+  "archiv_fristen": [],
+  "fehlbelegungen": []
 }

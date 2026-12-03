@@ -60,8 +60,32 @@ function ohnePlatz(wert: unknown): unknown {
 	return wert;
 }
 
+/**
+ * Zielbild wartet-brauchbar: Eine Arbeit wartet nie selbst auf den Inhaber. Mit offenem
+ * Verweis führt ihr Ziel zur Frage oder Aufgabe, ohne Weg liegt sie beim Chat (Vermerk,
+ * `fehlbelegungen`). Für den Vergleich mit der alten Rechnung kommt die alte Regel zurück;
+ * die neue prüfen die Rust-Tests und wartet-brauchbar.svelte.spec.ts.
+ */
+function ohneWeg(wert: unknown): unknown {
+	if (Array.isArray(wert)) return wert.map(ohneWeg);
+	if (wert === null || typeof wert !== 'object') return wert;
+	const o: Record<string, unknown> = Object.fromEntries(
+		Object.entries(wert)
+			.filter(([k]) => k !== 'fehlbelegungen')
+			.map(([k, v]) => [k, ohneWeg(v)])
+	);
+	if (o.art !== 'arbeit' || o.wartet_auf !== 'inhaber') return o;
+	if (o.vermerk === 'liegt beim Chat: die Frage oder Aufgabe dazu fehlt') {
+		o.vermerk = null;
+		o.wartet_auf_dich = true;
+	}
+	o.ziel = `/projects/${String(o.projekt)}#arbeit-${String(o.id)}`;
+	if (!Array.isArray(o.schritte) || o.schritte.length === 0) delete o.offene_verweise;
+	return o;
+}
+
 function lies(name: string): unknown {
-	return ohnePlatz(JSON.parse(readFileSync(join(ORDNER, name), 'utf8')));
+	return ohneWeg(ohnePlatz(JSON.parse(readFileSync(join(ORDNER, name), 'utf8'))));
 }
 
 // ----- Die alten Formen (vor 3a+), nur für den Vergleich -----

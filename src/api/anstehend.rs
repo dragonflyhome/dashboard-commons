@@ -736,4 +736,127 @@ mod tests {
             schicke(&ohne, post_browser("/api/einstufung", r#"{"projekt": "neu-form", "art": "frage", "id": "konzept", "stufe": "jetzt"}"#)).await;
         assert_eq!((status, v["art"].as_str()), (StatusCode::SERVICE_UNAVAILABLE, Some("speicher-fehlt")));
     }
+
+    /// Zielbild wartet-brauchbar: Wer auf den Inhaber wartet, braucht einen Weg zur Antwort.
+    /// Die Schranke lehnt neue Sackgassen ab (Arbeit und Schritt); der Bestand ohne Weg steht
+    /// nicht als „wartet auf dich“ da, sondern beim Chat in `fehlbelegungen`; mit Weg führt
+    /// das Ziel zur Frage oder Aufgabe.
+    #[tokio::test]
+    async fn wartet_auf_den_inhaber_braucht_einen_weg() {
+        use super::super::arbeiten::SATZ_INHABER_OHNE_WEG;
+        let state = zustand();
+        let neu = |projekt: &str, verweis: &str| {
+            format!(r#"{{"projekt": "{projekt}", "von": "chat:{projekt}", "titel": "Rundmail", "stand": "wartet", "wartet_auf": "inhaber"{verweis}}}"#)
+        };
+        let fehler = |v: &Value| v["fehler"].as_str().unwrap_or_default().to_string();
+        // Schranke: ohne Verweis, auf Unbekanntes, auf eine Arbeit, auf eine Frage eines anderen Projekts.
+        let andere = angelegt(&state, "/api/arbeiten", r#"{"projekt": "neu-form", "von": "chat:neu-form", "titel": "Laeuft", "stand": "laeuft"}"#).await;
+        for koerper in [
+            neu("neu-form", ""),
+            neu("neu-form", r#", "verweis": "gibt-es-nicht""#),
+            neu("neu-form", &format!(r#", "verweis": "{andere}""#)),
+            neu("dashboard", r#", "verweis": "schlusssatz""#),
+        ] {
+            let (status, v) = schicke(&state, post("/api/arbeiten", &koerper)).await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{koerper}: {v}");
+            assert!(fehler(&v).contains(SATZ_INHABER_OHNE_WEG), "{koerper}: {v}");
+        }
+        // Mit offener Frage und offener Aufgabe: angelegt, das Ziel führt zur Antwort.
+        let a = angelegt(&state, "/api/aufgaben", r#"{"projekt": "neu-form", "titel": "Liste prüfen", "knopf": ["Passt", "Nicht so"]}"#).await;
+        let mit_frage = angelegt(&state, "/api/arbeiten", &neu("neu-form", r#", "verweis": "schlusssatz""#)).await;
+        let mit_aufgabe = angelegt(&state, "/api/arbeiten", &neu("neu-form", &format!(r#", "verweis": "{a}""#))).await;
+        let (_, l) = schicke(&state, get("/api/anstehend?projekt=neu-form")).await;
+        for (id, ziel) in [(&mit_frage, "/projects/neu-form#frage-schlusssatz".to_string()), (&mit_aufgabe, format!("/projects/neu-form#aufgabe-{a}"))] {
+            let e = eintrag(&l, id);
+            assert_eq!(
+                (e["vermerk"].as_str(), e["wartet_auf_dich"].as_bool(), e["ziel"].as_str()),
+                (Some(crate::anstehend::VERMERK_WARTET), Some(false), Some(ziel.as_str()))
+            );
+        }
+        assert_eq!(l["fehlbelegungen"], serde_json::json!([]));
+        // Beantwortet und erledigt: beide liegen beim Chat, nicht beim Inhaber.
+        let (status, v) =
+            schicke(&state, post_browser("/api/antworten/neu-form/schlusssatz", r#"{"gestellt": "2026-10-25", "antwort": "Herzliche Grüße vom Vorstand"}"#))
+                .await;
+        assert!(status.is_success(), "{v}");
+        let (status, v) = schicke(&state, post_browser(&format!("/api/aufgaben/{a}/erledigt"), r#"{"antwort": "Passt"}"#)).await;
+        assert!(status.is_success(), "{v}");
+        // Bestand ohne Verweis und mit Verweis ins Leere (vor der Schranke angelegt, darum direkt im Speicher).
+        let bestand = |verweis: Option<&str>| {
+            state
+                .speicher()
+                .unwrap()
+                .arbeit_anlegen(
+                    crate::speicher::arbeiten::NeueArbeit {
+                        projekt: "neu-form".into(),
+                        von: "chat:neu-form".into(),
+                        titel: "Alt ohne Weg".into(),
+                        stand: crate::vertrag::api::ArbeitsStand::Wartet,
+                        wartet_auf: Some("inhaber".into()),
+                        verweis: verweis.map(str::to_string),
+                        prioritaet: Default::default(),
+                        frist: None,
+                        notiz: None,
+                        etappe: None,
+                    },
+                    &crate::speicher::aufgaben::jetzt(),
+                )
+                .unwrap()
+                .id
+        };
+        let alt = bestand(None);
+        let leer = bestand(Some(&andere));
+        let (_, l) = schicke(&state, get("/api/anstehend")).await;
+        for id in [&mit_frage, &mit_aufgabe, &alt, &leer] {
+            let e = eintrag(&l, id);
+            assert_eq!((e["vermerk"].as_str(), e["wartet_auf_dich"].as_bool()), (Some(crate::anstehend::VERMERK_OHNE_WEG), Some(false)), "{id}");
+            assert_eq!(e["ziel"].as_str(), Some(format!("/projects/neu-form#arbeit-{id}").as_str()));
+        }
+        let mut fehl: Vec<(String, String, Option<String>)> = l["fehlbelegungen"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| (f["id"].as_str().unwrap().to_string(), f["grund"].as_str().unwrap().to_string(), f["verweis"].as_str().map(str::to_string)))
+            .collect();
+        let mut soll = vec![
+            (mit_frage.clone(), "beantwortet".to_string(), Some("schlusssatz".to_string())),
+            (mit_aufgabe.clone(), "erledigt".to_string(), Some(a.clone())),
+            (alt.clone(), "fehlt".to_string(), None),
+            (leer.clone(), "leer".to_string(), Some(andere.clone())),
+        ];
+        fehl.sort();
+        soll.sort();
+        assert_eq!(fehl, soll);
+        assert!(l["fehlbelegungen"].as_array().unwrap().iter().all(|f| f["besitzer"] == "chat:neu-form" && f["projekt"] == "neu-form"), "{l}");
+        // „Nur für mich“ zeigt keine davon.
+        let (_, mir) = schicke(&state, get("/api/anstehend?nur_fuer_mich=1")).await;
+        assert!(!ids(&mir).iter().any(|i| [&mit_frage, &mit_aufgabe, &alt].contains(&i)), "{mir}");
+        // Eine Notiz am Bestand geht weiter; das Warten neu setzen ohne Weg nicht.
+        let (status, v) = schicke(&state, post(&format!("/api/arbeiten/{alt}"), r#"{"von": "chat:neu-form", "notiz": "räume auf"}"#)).await;
+        assert_eq!(status, StatusCode::OK, "{v}");
+        let (status, v) =
+            schicke(&state, post(&format!("/api/arbeiten/{mit_frage}"), r#"{"von": "chat:neu-form", "stand": "wartet", "wartet_auf": "inhaber"}"#)).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{v}");
+        assert!(fehler(&v).contains("zeigt auf keine offene Aufgabe") && fehler(&v).contains(SATZ_INHABER_OHNE_WEG), "{v}");
+        // Wieder auf „läuft“: keine Fehlbelegung mehr.
+        let (status, v) = schicke(&state, post(&format!("/api/arbeiten/{alt}"), r#"{"von": "chat:neu-form", "stand": "laeuft"}"#)).await;
+        assert_eq!(status, StatusCode::OK, "{v}");
+        // Schritt: auf den Inhaber warten mit beantworteter Frage geht nicht, mit offener Frage schon.
+        let s = angelegt(&state, "/api/arbeiten", r#"{"projekt": "neu-form", "von": "chat:neu-form", "titel": "Mit Schritten", "stand": "laeuft"}"#).await;
+        let (status, v) = schicke(&state, post(&format!("/api/arbeiten/{s}/schritte"), r#"{"von": "chat:neu-form", "titel": "Fragen"}"#)).await;
+        assert_eq!(status, StatusCode::CREATED, "{v}");
+        let nr = v["nr"].as_u64().unwrap();
+        let (status, v) = schicke(&state, post(&format!("/api/arbeiten/{s}/schritte/{nr}/uebernehmen"), r#"{"von": "chat:neu-form"}"#)).await;
+        assert_eq!(status, StatusCode::OK, "{v}");
+        let warten = |verweis: &str| format!(r#"{{"von": "chat:neu-form", "stand": "wartet", "wartet_auf": "inhaber", "verweis": "{verweis}"}}"#);
+        let (status, v) = schicke(&state, post(&format!("/api/arbeiten/{s}/schritte/{nr}"), &warten("schlusssatz"))).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{v}");
+        assert!(fehler(&v).contains(SATZ_INHABER_OHNE_WEG), "{v}");
+        let (status, v) = schicke(&state, post(&format!("/api/arbeiten/{s}/schritte/{nr}"), &warten("konzept"))).await;
+        assert_eq!(status, StatusCode::OK, "{v}");
+        let (_, l) = schicke(&state, get("/api/anstehend?projekt=neu-form")).await;
+        assert_eq!(eintrag(&l, &s)["ziel"], "/projects/neu-form#frage-konzept");
+        let ids_fehl: Vec<&str> = l["fehlbelegungen"].as_array().unwrap().iter().map(|f| f["id"].as_str().unwrap()).collect();
+        assert!(!ids_fehl.contains(&alt.as_str()) && !ids_fehl.contains(&s.as_str()), "{ids_fehl:?}");
+    }
 }

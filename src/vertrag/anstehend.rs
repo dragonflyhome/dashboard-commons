@@ -661,10 +661,11 @@ pub struct AnstehendEintrag {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<Schritt>>", optional)]
     pub schritte: Vec<Schritt>,
-    /// Nur Arbeiten mit Schritten (T5, Auflage aus T4): die Verweise der auf
-    /// den Inhaber wartenden Schritte, die eine offene Frage oder Aufgabe
-    /// sind, je einmal. Je Schritt mit einem davon führt ein Link hin. Wie
-    /// die Schritte nur mit Anmeldung; fehlt, solange keiner offen ist.
+    /// Nur Arbeiten: die Verweise der auf den Inhaber wartenden Schritte (T5,
+    /// Auflage aus T4; ohne Schritte der Verweis der Arbeit), die eine offene
+    /// Frage oder Aufgabe sind, je einmal. Je Schritt mit einem davon führt ein
+    /// Link hin, und die Frage bleibt sichtbar (Zielbild wartet-brauchbar).
+    /// Fehlt, solange keiner offen ist.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<String>>", optional)]
     pub offene_verweise: Vec<String>,
@@ -722,6 +723,46 @@ pub struct AnstehendListe {
     /// TypeScript optional, damit ältere Beispieldaten der Oberfläche passen.
     #[ts(as = "Option<Vec<ArchivFrist>>", optional)]
     pub archiv_fristen: Vec<ArchivFrist>,
+    /// Zielbild wartet-brauchbar: Arbeiten, die auf den Inhaber warten, ohne dass ein
+    /// `verweis` auf eine offene Frage oder Aufgabe den Weg zur Antwort zeigt. Sie liegen
+    /// beim besitzenden Chat, nicht beim Inhaber (Vermerk statt „wartet auf dich“); die
+    /// Liste ist der Zähler für Prüfer und Chats. Ohne Filter `projekt` ohne archivierte
+    /// Projekte. Steht immer im JSON; in TypeScript optional wie `archiv_fristen`.
+    #[ts(as = "Option<Vec<Fehlbelegung>>", optional)]
+    pub fehlbelegungen: Vec<Fehlbelegung>,
+}
+
+/// Eine Arbeit, die auf den Inhaber wartet, ohne offenen Weg zur Antwort (siehe
+/// `AnstehendListe::fehlbelegungen`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct Fehlbelegung {
+    pub id: String,
+    pub projekt: String,
+    /// Der Chat, bei dem die Sackgasse liegt (`chat:<name>`): der Besitzer des wartenden
+    /// Schritts ohne Weg, sonst der der Arbeit, sonst der, der sie angelegt hat.
+    pub besitzer: String,
+    /// Mit Schritten: der erste auf den Inhaber wartende Schritt ohne Weg.
+    pub schritt: Option<u32>,
+    /// Der Verweis, der ins Leere oder auf Geschlossenes zeigt; ohne einen `null`.
+    pub verweis: Option<String>,
+    pub grund: FehlGrund,
+}
+
+/// Warum eine Arbeit keinen Weg zur Antwort hat (feste Wörter, damit der Prüfer zählen kann).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum FehlGrund {
+    /// Kein `verweis` (an der Arbeit oder einem auf den Inhaber wartenden Schritt).
+    Fehlt,
+    /// Der `verweis` zeigt ins Leere: unbekannt, ein anderes Projekt oder etwas anderes als
+    /// eine Frage oder Aufgabe (etwa eine Arbeit).
+    Leer,
+    /// Die Frage steht noch in `fragen.toml` und ist beantwortet, oder die Aufgabe liegt nach
+    /// „Etwas anderes …“ beim Chat.
+    Beantwortet,
+    /// Eine Aufgabe (Kennung `a-…`), die nicht mehr offen ist: erledigt, zurückgezogen oder
+    /// abgelaufen.
+    Erledigt,
 }
 
 /// Eine Frist in einem archivierten Projekt (Sicherheitsregel, siehe
@@ -810,7 +851,8 @@ pub struct GesamtStand {
 /// mehr (vorher auf dem freien Weg ohne Anmeldung).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, TS)]
 pub struct StandZahlen {
-    /// Was auf den Inhaber wartet; je Projekt zählt höchstens eine Frage.
+    /// Was auf den Inhaber wartet; je Projekt zählt die vorderste Frage und jede, auf die eine
+    /// Arbeit mit Weg wartet.
     pub wartet_auf_dich: u64,
     pub aufgaben: u64,
     /// Alle offenen Fragen.
