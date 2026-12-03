@@ -1071,6 +1071,7 @@ fn oeffentliche_liste_lesen(datei: &Path) -> Option<std::collections::HashSet<St
 }
 
 /// Störung, solange ein Bau des Boten auf den Neustart wartet.
+// Der Text dient meldungen::bau_wartet_lauf als Kennung: Bei einer Umformulierung den alten Wortlaut dort mitprüfen.
 pub const SATZ_BAU_WARTET: &str = "Ein neuerer Bau der Oberfläche passt nicht zum laufenden Dienst und gilt erst nach Dienst.ps1 -Neustart; bis dahin bleibt die zuletzt gültige Oberfläche, auch für geänderte Projektseiten.";
 
 /// Die Kennung des Grundbaus eines Bau-Ordners: in `_app/version.json` der

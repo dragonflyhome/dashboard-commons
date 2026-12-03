@@ -193,6 +193,17 @@ pub async fn bau_ergebnis(state: &AppState, slugs: &[String], gruen: bool, satz:
     }
 }
 
+/// Beim Start des Dienstes: Wartet kein Bau mehr auf den Neustart, sind die Meldungen
+/// „Bau rot“ mit genau diesem Grund ([`crate::app::SATZ_BAU_WARTET`]) behoben. Sonst blieben sie
+/// nach dem Neustart stehen, bis zufällig der nächste grüne Bau kommt. Andere Bau-Meldungen
+/// bleiben, wie sie sind.
+pub async fn bau_wartet_lauf(state: &AppState, jetzt: Zeit) {
+    if state.web.wartender_bau().is_some() {
+        return;
+    }
+    beheben(state, |m| m.schluessel == schluessel(&m.projekt, "bau-rot") && m.text.as_deref() == Some(crate::app::SATZ_BAU_WARTET), jetzt).await;
+}
+
 /// Etappe 4b: Ergebnis eines Baus des Baumeisters (Beobachter oder Vorgang).
 /// Bau rot: je beteiligtem Projekt „Der Bau der Oberfläche ist rot“ (auf der
 /// Startseite, zählt hoch); die alte Fassung bleibt. Je Projekt, das rot ist:
@@ -905,7 +916,8 @@ async fn platz_lauf(state: &AppState, jetzt: Zeit) {
 }
 
 /// Startet die Schleife (eine je Dienst, nur mit Datenspeicher): Prüfung
-/// aller Projekte und der Lesbarkeit aller gelesenen Ordner beim Start,
+/// aller Projekte und der Lesbarkeit aller gelesenen Ordner beim Start, dazu die
+/// Meldungen „Bau wartet auf den Neustart“, die der Start erledigt hat,
 /// danach je geändertem Projekt; jede Minute Fristen, Bote und Lesbarkeit, alle zehn Minuten den Platz; Fristen
 /// zusätzlich gleich nach einem anderen Blickort oder geänderten Orten
 /// (so ist die Meldung binnen einer Minute weg, wenn der Inhaber das Recht setzt).
@@ -921,6 +933,7 @@ pub fn spawn(state: AppState) {
         }
         // Im Dienst ohne Profil des Inhabers (leere SID): eine Störung auf der PC-Seite.
         inhaber_lauf(&state, aufgaben::jetzt()).await;
+        bau_wartet_lauf(&state, aufgaben::jetzt()).await;
         let mut takt = tokio::time::interval(TAKT);
         takt.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let mut fehlt_seit: Option<Zeit> = None;
@@ -1812,5 +1825,24 @@ id = \"f",
         let wieder = zeit(30, 9, 0);
         assert_eq!(bote_takt(&state, unbekannt.clone(), &bote_stand(true, wieder), &mut seit, wieder).await, BoteUrteil::Beheben);
         assert_eq!(offen(&state), 0, "der Bote behebt sie");
+    }
+
+    /// Nach dem Neustart: Wartet kein Bau mehr, ist „Bau rot“ mit dem Grund „wartet auf den
+    /// Neustart“ behoben; ein „Bau rot“ aus einem anderen Grund bleibt offen.
+    #[tokio::test]
+    async fn bau_wartet_nach_dem_neustart_behoben() {
+        let state = AppState::fuer_tests(&beispiel());
+        let bau = |slug: &str, satz: &str| {
+            let mut n = neu(slug, MeldungsArt::Fehler, "bau-rot", "Der Bau der Oberfläche ist rot; die letzte gute Fassung bleibt.".to_string());
+            n.text = Some(satz.to_string());
+            n
+        };
+        melden(&state, bau("dashboard", crate::app::SATZ_BAU_WARTET), Wiederholung::Zaehlen, zeit(30, 8, 0)).await;
+        melden(&state, bau("neu-form", "svelte-check: 1 Fehler."), Wiederholung::Zaehlen, zeit(30, 8, 0)).await;
+        assert!(state.web.wartender_bau().is_none(), "im Test wartet kein Bau");
+        bau_wartet_lauf(&state, zeit(30, 8, 5)).await;
+        let m = meldungen(&state);
+        let offen_von = |slug: &str| m.iter().find(|m| m.projekt == slug).map(offen).unwrap();
+        assert_eq!((offen_von("dashboard"), offen_von("neu-form")), (false, true));
     }
 }
