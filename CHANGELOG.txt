@@ -34,6 +34,12 @@ Geändert
   offenem Verweis ist ihr ziel die Frage oder Aufgabe (#frage-…, #aufgabe-…),
   ohne Weg trägt sie einen Vermerk und steht in fehlbelegungen.
 
+Behoben
+- Was auf den Inhaber wartet (vor der ersten Freigabe nachgebessert): Die
+  Fehlbelegung nennt den Chat des Schritts ohne Weg, ein neuer Link stellt
+  eine Aufgabe beim Chat wieder offen, „Jetzt für dich“ zeigt die vorderste
+  Frage.
+
 0.45.0 - 2026-12-03
 -------------------
 
