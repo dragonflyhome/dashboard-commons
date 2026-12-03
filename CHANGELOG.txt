@@ -14,6 +14,20 @@ Eine Fassung heißt „x.y.z - JJJJ-MM-TT“, ganz oben steht immer Unreleased.
 Unreleased
 ----------
 
+Hinzugefügt
+- Der Prüfer sperrt unter kopf/ umbenannte Importe, popover über Attribute,
+  document über Umwege (auch ownerDocument, getRootNode und Text in eckigen
+  Klammern), closest und Eigenschaften in Kurzform. Die Probe der
+  öffentlichen Dateien sucht auch die Texte der Kopfteile. Beitrag von
+  kosmopoliton (Ticket 21).
+
+Geändert
+- Die Regeln für Kopfteile gelten für jede Datei unter kopf/ und in jeder
+  Schreibweise des Ordners; Importe aus kopf/ bleiben dort. Gezeigt wird ein
+  Kopfteil nur als echte Datei kopf/Ende.svelte in genau dieser
+  Schreibweise (kein Ordner als Verknüpfung oder Abzweigungspunkt), aus einem
+  Projekt der ersten Quelle.
+
 0.45.0 - 2026-12-03
 -------------------
 
