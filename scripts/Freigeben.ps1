@@ -32,7 +32,8 @@
       2. Prüfen: cargo fmt --check, clippy -D warnings, cargo test,
          npm run verify, dashboard pruefe --system für docs/anleitung und
          docs/zielbild (0 Fehler, 0 Hinweise), die Mac-Probe (Mac-Probe.ps1,
-         nur Ergebnis, nie ein Abbruch), Hochladen.ps1 -Pruefen (der Prüfer
+         nur Ergebnis, nie ein Abbruch), der zuletzt gemerkte Stand der
+         Edge-Proben (nur Bericht), Hochladen.ps1 -Pruefen (der Prüfer
          über das, was hinausginge).
       4. Fassung-Festschreiben.ps1: Merge chore(release): v0.x.y auf main und
          leichter Tag, lokal. Dann im Inhalt dashboard-lokal/Cargo.lock mit
@@ -95,6 +96,22 @@ $lokal = Join-Path $Inhalt 'dashboard-lokal'
 $NICHTS = 'Es ging nichts hinaus.'
 
 function Ende([int]$code, [string]$satz) { Write-Host $satz; exit $code }
+
+# Die Edge-Proben laufen nicht in der Freigabe (Browser, Minuten); sie merken sich ihr Ergebnis
+# (tests\skripte\edge-gemeinsam.mjs, laufMerken). Hier steht nur, wann welche zuletzt lief und wie
+# viele Prüfungen rot waren, damit eine rote Probe nicht unbemerkt bleibt. Nie ein Abbruch.
+function EdgeStand([string]$ordner) {
+    $dateien = @(Get-ChildItem -LiteralPath $ordner -Filter '*.json' -File -ErrorAction SilentlyContinue)
+    if ($dateien.Count -eq 0) { return @('  Edge-Proben: noch kein Lauf gemerkt.') }
+    foreach ($d in $dateien | Sort-Object Name) {
+        try {
+            $l = Get-Content -LiteralPath $d.FullName -Raw | ConvertFrom-Json
+            $am = ([datetime]$l.zeit).ToLocalTime().ToString('yyyy-MM-dd HH:mm')
+            $rot = if ([int]$l.rot -gt 0) { "$($l.rot) rot" } else { 'alles grün' }
+            "  Edge $($d.BaseName): zuletzt am $am, $($l.bestanden) bestanden, $rot."
+        } catch { "  Edge $($d.BaseName): Ergebnis nicht lesbar." }
+    }
+}
 
 # Wie im Prüfer: Ein „.“ oder relativer Eintrag im PATH holte git aus dem Arbeitsordner oder dem Repo.
 $relativ = @($env:PATH -split ';' | Where-Object { $_.Trim() -and -not [IO.Path]::IsPathFullyQualified($_.Trim().Trim('"')) })
@@ -229,6 +246,8 @@ function Pruefungen([string]$stand) {
     # Probe für macOS (Entscheidung macos-im-basis-repo): Ergebnis sichtbar, nie ein Abbruch.
     Write-Host 'Mac-Probe (Mac-Probe.ps1, ohne Abbruch) ...'
     [void](Skript (Join-Path $PSScriptRoot 'Mac-Probe.ps1') @())
+    Write-Host 'Edge-Proben (zuletzt gemerkt, ohne Abbruch) ...'
+    EdgeStand (Join-Path $env:LOCALAPPDATA 'Dashboard\cache\edge-laeufe') | ForEach-Object { Write-Host $_ }
     Write-Host 'Prüfer über das, was hinausginge (Hochladen.ps1 -Pruefen) ...'
     $h = Skript (Join-Path $PSScriptRoot 'Hochladen.ps1') @('-Pruefen', '-Inhalt', $Inhalt)
     if ($h.Code -ne 0) { Ende 1 "Abbruch: Hochladen.ps1 -Pruefen ist rot (siehe oben). $stand" }
