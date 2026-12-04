@@ -459,8 +459,10 @@ async fn bau_ueber_den_boten() {
     let b2 = bote.clone();
     let bau = tokio::spawn(async move { b2.anfragen(&Anfrage::Bau).await });
     tokio::time::sleep(Duration::from_millis(300)).await;
-    // Im vollen Lauf warten Pipe-Verbindung und Kontoprüfung auf freie Kerne.
-    let grenze = dashboard::zeitgrenze(Duration::from_secs(1), Duration::from_secs(5));
+    // Im vollen Lauf warten Pipe-Verbindung und Kontoprüfung auf freie Kerne; auch die Freigabe
+    // lässt alle Tests zugleich laufen. Der Bau wartet bis zu web/weiter, ein blockiertes Hallo
+    // käme nie: 3 s weisen das ebenso nach wie 1 s, ohne unter Last zu streuen.
+    let grenze = dashboard::zeitgrenze(Duration::from_secs(3), Duration::from_secs(5));
     for _ in 0..3 {
         let t = Instant::now();
         assert!(matches!(bote.anfragen(&Anfrage::Hallo).await, Ok(Antwort::Hallo { .. })));
