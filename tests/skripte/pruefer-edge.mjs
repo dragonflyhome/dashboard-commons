@@ -133,6 +133,14 @@ if (PORT === 8787) {
 }
 const EXE = resolve(argument("exe", join(REPO, "target", "debug", "dashboard.exe")));
 const WEB = resolve(argument("web", join(REPO, "web", "build")));
+
+/** Wie viele Kopfteile die Bauliste nennt (Tabelle projektKopfEnde); 0 ohne Bauliste. */
+function kopfteileDerBauliste() {
+  const datei = join(REPO, "web", "src", "lib", "projekte.generated.ts");
+  if (!existsSync(datei)) return 0;
+  const block = readFileSync(datei, "utf8").split("export const projektKopfEnde")[1] ?? "";
+  return (block.match(/^\s*['"]?[a-z0-9][a-z0-9-]*['"]?:\s*\(\)\s*=>/gm) ?? []).length;
+}
 const EDGE = argument("edge", "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe");
 const BEHALTEN = process.argv.includes("--behalten");
 const DEBUG_PORT = PORT + 1000;
@@ -1261,14 +1269,18 @@ async function kopfleiste3Pruefen(cdp, mitAnmeldung, unterseite, gruppenseite = 
         pruefe(k.seitlich <= 0, `${t}: kein seitliches Scrollen`, `${k.seitlich} px`);
         pruefe(k.reihenfolge, `${t}: rechts Himmel, PC, Glocke, Live-Punkt, Schloss in dieser Reihenfolge`);
         // Kopfteile der Projekte (Ticket 21): unter 64rem keines, bis unter 80rem eines, ab 80rem höchstens drei; jedes in seinem festen Feld.
+        // Sie laden nach (Bauliste, dann je Teil): erst warten, bis die erwartete Zahl steht, sonst wäre „höchstens“ vor dem Laden still grün.
+        const erlaubt = !mitAnmeldung || breite < 1024 ? 0 : breite < 1280 ? 1 : 3;
+        const erwartet = Math.min(kopfteileDerBauliste(), erlaubt);
+        const sichtbar = () => [...document.querySelectorAll("header .kopfteil")].filter((e) => getComputedStyle(e).display !== "none").length;
+        for (const ende = Date.now() + 5000; erwartet > 0 && Date.now() < ende && (await cdp.rufe(sichtbar)) < erwartet; ) await pause(150);
         const { alle, kopfteile } = await cdp.rufe(() => {
           const felder = [...document.querySelectorAll("header .kopfteil")];
           return { alle: felder.length, kopfteile: felder.filter((e) => getComputedStyle(e).display !== "none").map((e) => Math.round(e.getBoundingClientRect().width)) };
         });
         // Ohne Kopfteil im Bau wäre die Staffel still grün: dann ausdrücklich melden.
         if (alle === 0 && thema === "light" && breite === 1280) hinweise.push(`kopfleiste-3 (${wer}): keine Kopfteile im Bau, die Staffel nach Breite ist nicht geprüft.`);
-        const erlaubt = !mitAnmeldung || breite < 1024 ? 0 : breite < 1280 ? 1 : 3;
-        pruefe(kopfteile.length <= erlaubt && kopfteile.every((b) => b === 44), `${t}: höchstens ${erlaubt} Kopfteile sichtbar, je 44 px breit`, JSON.stringify(kopfteile));
+        pruefe(kopfteile.length === erwartet && kopfteile.every((b) => b === 44), `${t}: ${erwartet} von höchstens ${erlaubt} Kopfteilen sichtbar, je 44 px breit`, JSON.stringify(kopfteile));
         // Himmel: gibt zuerst nach (unter 64rem nur das Symbol); der Name bleibt ganz.
         pruefe(k.krumenBreite > 0, `${t}: die Brotkrumen behalten Platz`, `${k.krumenBreite} px`);
         const h = k.himmel;
