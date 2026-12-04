@@ -113,8 +113,14 @@ impl Melden {
 }
 
 /// Ist die Meldung offen (steht sie in „Anstehend“ und im Band)? Ungelesen und nicht behoben.
+/// „Fertig“ ist nie offen: Sie verlangt nichts vom Inhaber und steht nur im Verlauf.
 pub fn offen(m: &Meldung) -> bool {
-    m.gelesen.is_none() && m.behoben.is_none()
+    m.gelesen.is_none() && m.behoben.is_none() && m.art != MeldungsArt::Fertig
+}
+
+/// Gilt die Meldung als gelesen (in den Aktualisierungen nicht „neu“)? „Fertig“ immer.
+pub fn gilt_gelesen(m: &Meldung) -> bool {
+    m.gelesen.is_some() || m.art == MeldungsArt::Fertig
 }
 
 /// Eine offene Fehler-Meldung (für die Ampel): nicht behoben, gelesen oder nicht.
@@ -195,13 +201,15 @@ fn zeit_wert(t: &str) -> i64 {
 }
 
 /// Ist eine Meldung so alt, dass sie ins Archiv zieht? Gelesen oder behoben,
-/// und das ist `ARCHIVIEREN_NACH_TAGEN` Tage her (das spätere zählt). Eine
-/// Fehler- oder Frist-Meldung ohne `behoben` bleibt immer ([`grund_besteht`]).
+/// und das ist `ARCHIVIEREN_NACH_TAGEN` Tage her (das spätere zählt); „Fertig“
+/// gilt ab `zuletzt` als gelesen ([`gilt_gelesen`]). Eine Fehler- oder
+/// Frist-Meldung ohne `behoben` bleibt immer ([`grund_besteht`]).
 pub fn zu_archivieren(m: &Meldung, jetzt: &Zeit) -> bool {
     if grund_besteht(m) {
         return false;
     }
-    let stempel = [m.gelesen.as_deref(), m.behoben.as_deref()].into_iter().flatten().filter_map(|t| DateTime::parse_from_rfc3339(t).ok()).max();
+    let fertig = (m.art == MeldungsArt::Fertig).then_some(m.zuletzt.as_str());
+    let stempel = [m.gelesen.as_deref(), m.behoben.as_deref(), fertig].into_iter().flatten().filter_map(|t| DateTime::parse_from_rfc3339(t).ok()).max();
     stempel.is_some_and(|t| t + chrono::Duration::days(ARCHIVIEREN_NACH_TAGEN) <= *jetzt)
 }
 
@@ -561,6 +569,20 @@ mod tests {
         assert!(abgelegt.contains(&"dashboard/info-0") && !abgelegt.contains(&"dashboard/info-24"), "{abgelegt:?}");
         assert_eq!(alle.len(), 27, "nichts gelöscht: 26 Meldungen und die Sammelmeldung");
         assert_eq!(s.meldungen_lesen(Some("anderes")).unwrap().iter().filter(|m| offen(m)).count(), 1, "anderes Projekt unberührt");
+    }
+
+    /// „Fertig“ verlangt nichts vom Inhaber: nie offen, in den Aktualisierungen nicht neu,
+    /// zählt nicht gegen die Grenze und zieht sieben Tage nach `zuletzt` ins Archiv, ohne Klick.
+    #[test]
+    fn fertig_ist_nie_offen_und_verfaellt_ungelesen() {
+        let s = Speicher::temporaer();
+        let f = s.meldung_melden(neu("p", MeldungsArt::Fertig, "f"), Wiederholung::Einmal, &zeit(1, 10)).unwrap().meldung().clone();
+        assert!(f.gelesen.is_none() && !offen(&f) && gilt_gelesen(&f), "{f:?}");
+        let i = s.meldung_melden(neu("p", MeldungsArt::Info, "i"), Wiederholung::Zaehlen, &zeit(1, 10)).unwrap().meldung().clone();
+        assert!(offen(&i) && !gilt_gelesen(&i));
+        assert!(s.meldungen_archivieren(&zeit(8, 9)).unwrap().is_empty(), "vor sieben Tagen nichts");
+        let weg = s.meldungen_archivieren(&zeit(8, 10)).unwrap();
+        assert_eq!(weg.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), [f.id.as_str()], "die Info bleibt, bis sie gelesen ist");
     }
 
     /// Verfall nach sieben Tagen: gelesene und behobene ins Archiv (mit

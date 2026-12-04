@@ -14,6 +14,19 @@ Eine Fassung heißt „x.y.z - JJJJ-MM-TT“, ganz oben steht immer Unreleased.
 Unreleased
 ----------
 
+Hinzugefügt
+- „Anstehend“ hat unten einen zugeklappten „Vorrat“: Arbeiten, die als
+  Nächstes kommen, aber niemand betreibt, ohne eigene Stufe des Inhabers und
+  ohne Frist in den nächsten sieben Tagen. Sie stehen nicht mehr in der Liste
+  darüber und zählen nicht am Reiter; rückt ihre Frist näher oder stuft der
+  Inhaber sie selbst ein, stehen sie wieder oben. Die Projektseite zeigt
+  weiter alle. GET /api/anstehend?vorrat=1 liefert genau den Vorrat.
+
+Behoben
+- Meldungen „Fertig“ zählen auf der Projektseite nicht mehr als neu, nicht
+  gegen die Grenze von 20 ungelesenen je Projekt und ziehen sieben Tage nach
+  ihrem Eintreffen ins Archiv, ohne dass jemand „gelesen“ klickt.
+
 Geändert
 - Meldungen „Fertig“ stehen nicht mehr in „Anstehend“, im Band und in der
   Zahl am Reiter, sondern nur im Verlauf des Projekts (Aktualisierungen). Sie

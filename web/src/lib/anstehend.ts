@@ -59,12 +59,19 @@ export const SATZ_NICHT_MEHR_DA = 'Dieser Eintrag ist erledigt oder nicht mehr d
 /** Etappe B2: Notizen (open[]) kommen nur mit Anmeldung. */
 export const SATZ_NOTIZEN_OHNE_ANMELDUNG = `Anmelden, um sie zu sehen: in Microsoft Edge unter ${BROWSER_ADRESSE}.`;
 
-/** Holt „Anstehend“ (wahlweise nur für ein Projekt). Wirft nie. */
+/**
+ * Holt „Anstehend“ (wahlweise nur für ein Projekt, oder nur den Vorrat: Arbeiten „als
+ * nächstes“, die niemand betreibt; ohne Projekt fehlen sie sonst). Wirft nie.
+ */
 export async function ladeAnstehend(
 	fetchFn: typeof fetch = fetch,
-	projekt: string | null = null
+	projekt: string | null = null,
+	vorrat = false
 ): Promise<AnstehendLadung> {
-	const suche = projekt === null ? '' : `?projekt=${encodeURIComponent(projekt)}`;
+	const s = new URLSearchParams();
+	if (projekt !== null) s.set('projekt', projekt);
+	if (vorrat) s.set('vorrat', '1');
+	const suche = s.size === 0 ? '' : `?${s.toString()}`;
 	try {
 		const res = await fetchFn(`${API}/anstehend${suche}`, {
 			credentials: 'same-origin',

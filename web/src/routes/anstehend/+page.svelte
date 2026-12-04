@@ -16,6 +16,7 @@
 	import EdgeHinweis from '#lib/components/EdgeHinweis.svelte';
 	import AntwortStatus from '#lib/components/anstehend/AntwortStatus.svelte';
 	import AlleFristen from '#lib/components/anstehend/AlleFristen.svelte';
+	import Vorrat from '#lib/components/anstehend/Vorrat.svelte';
 	import { anstehend } from '#lib/anstehend.svelte.ts';
 	import { aufgaben } from '#lib/aufgaben.svelte.ts';
 	import {
@@ -253,6 +254,8 @@
 		{/each}
 	{/if}
 
+	<!-- Was niemand betreibt und keine nahe Frist hat, zugeklappt unter der Liste. -->
+	<Vorrat />
 	<!-- Etappe B3: die Fristen aller Projekte, zugeklappt unter der Liste. -->
 	<AlleFristen />
 {/if}

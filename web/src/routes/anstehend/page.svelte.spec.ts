@@ -46,6 +46,11 @@ function netz(status = 200): Anfrage[] {
 	return anfragen;
 }
 
+/** Der Vorrat (`?vorrat=1`) ist in diesen Attrappen leer; sonst stünde die Liste zweimal da. */
+function ohneVorrat<T extends object>(url: string, liste: T): T | (T & { eintraege: [] }) {
+	return url.includes('vorrat=1') ? { ...liste, eintraege: [] } : liste;
+}
+
 function zeige(suche = ''): void {
 	ort.url = new URL(`http://localhost:8787/anstehend${suche}`);
 	render(Page);
@@ -262,7 +267,7 @@ describe('Meldungen, Tab-Titel und Zahl (Etappe A3)', () => {
 
 	it('der Tab-Titel trägt die Zahl der Stufe Jetzt und folgt ohne Neuladen', async () => {
 		let liste = mitMeldung();
-		vi.stubGlobal('fetch', () => Promise.resolve(json(liste)));
+		vi.stubGlobal('fetch', (url: string) => Promise.resolve(json(ohneVorrat(url, liste))));
 		zeige();
 		await screen.findByRole('list', { name: 'Anzahl nach Stufe' });
 		await waitFor(() => {
@@ -288,7 +293,7 @@ describe('Meldungen, Tab-Titel und Zahl (Etappe A3)', () => {
 				liste = beispielListe();
 				return Promise.resolve(json({ meldung: {}, geaendert: true }));
 			}
-			return Promise.resolve(json(liste));
+			return Promise.resolve(json(ohneVorrat(url, liste)));
 		});
 		zeige('?art=meldung');
 		const zeile = (await screen.findByText('Der Bau der Oberfläche ist rot.')).closest('li');
@@ -319,13 +324,13 @@ describe('Meldungen, Tab-Titel und Zahl (Etappe A3)', () => {
 		const halt = new Promise<void>((fertig) => {
 			weiter = fertig;
 		});
-		vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+		vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
 			if (init?.method === 'POST') {
 				await halt;
 				liste = beispielListe();
 				return json({ meldung: {}, geaendert: true });
 			}
-			return json(liste);
+			return json(ohneVorrat(url, liste));
 		});
 		zeige('?art=meldung');
 		const zeile = (await screen.findByText('Der Bau der Oberfläche ist rot.')).closest('li');
@@ -417,5 +422,44 @@ describe('Seite „Anstehend“: Fristen im Archiv (Entscheidung archiv-status)'
 		await waitFor(() => {
 			expect(screen.queryByRole('list', { name: 'Fristen im Archiv' })).toBeNull();
 		});
+	});
+});
+
+describe('Seite „Anstehend“: Vorrat', () => {
+	it('steht zugeklappt unter der Liste, nicht in den Zahlen, und merkt das Aufklappen', async () => {
+		const { KLAPP_VORRAT, umklappen, zugeklappt } = await import('#lib/zugeklappt.svelte.ts');
+		const basis = beispielListe();
+		const ruhend = eintrag({
+			art: 'arbeit',
+			id: 'ar-20261029-0099',
+			titel: 'Irgendwann einmal',
+			zustand: 'als-naechstes'
+		});
+		vi.stubGlobal('fetch', (url: string) => {
+			if (url.includes('vorrat=1')) return Promise.resolve(json({ ...basis, eintraege: [ruhend] }));
+			if (url === '/api/anstehend') return Promise.resolve(json(basis));
+			return Promise.resolve(json({ offen: 0, aufgaben: [] }));
+		});
+		zeige();
+		const ueberschrift = await screen.findByRole('heading', { level: 2, name: /^Vorrat/ });
+		const klapp = ueberschrift.closest('details');
+		if (klapp === null) throw new Error('Klappteil fehlt');
+		expect(klapp.open).toBe(false);
+		expect(ueberschrift).toHaveTextContent('Vorrat 1');
+		expect(within(klapp).getByText('Irgendwann einmal')).toBeInTheDocument();
+		// Die Zahlen oben bleiben die der Liste (wie im ersten Test der Seite).
+		const zahlen = screen.getByRole('list', { name: 'Anzahl nach Stufe' });
+		expect(zahlen).toHaveTextContent('1 Irgendwann');
+		expect(zahlen).toHaveTextContent('3 wartet auf dich');
+		klapp.open = true;
+		klapp.dispatchEvent(new Event('toggle'));
+		try {
+			await waitFor(() => {
+				expect(zugeklappt.has(KLAPP_VORRAT)).toBe(true);
+			});
+			expect(localStorage.getItem('dashboard-zugeklappt')).toContain(KLAPP_VORRAT);
+		} finally {
+			if (zugeklappt.has(KLAPP_VORRAT)) umklappen(KLAPP_VORRAT);
+		}
 	});
 });
