@@ -51,7 +51,7 @@ use crate::speicher::arbeiten::{AusDemSpeicher, einstufung_schluessel};
 use crate::speicher::meldungen;
 use crate::vertrag::api::{
     Aktualisierung, AmpelGrund, AnstehendEintrag, AnstehendListe, Arbeit, ArbeitsStand, ArchivFrist, EintragsArt, FehlGrund, Fehlbelegung, FrageAngabe,
-    FragenAuswahl, FragenPlatz, FristStufe, GesamtStand, Meldung, MeldungAngabe, ProjektStand, StandAmpel, Stufe, StufenAngabe, StufenGrund,
+    FragenAuswahl, FragenPlatz, FristStufe, GesamtStand, Meldung, MeldungAngabe, MeldungsArt, ProjektStand, StandAmpel, Stufe, StufenAngabe, StufenGrund,
 };
 use crate::vertrag::bedeutung::Bedeutung;
 use crate::vertrag::daten::{DatenInhalt, Frage};
@@ -585,7 +585,8 @@ pub fn alle_eintraege(inhalt: &Inhalt) -> Vec<AnstehendEintrag> {
         liste.push(e);
     }
     // Meldungen (Etappe A3): die offenen (ungelesen, nicht behoben), mit fester Stufe nach Art.
-    for m in inhalt.speicher.meldungen.iter().filter(|m| meldungen::offen(m)) {
+    // „Fertig“ verlangt nichts vom Inhaber und steht nur im Verlauf (Aktualisierungen).
+    for m in inhalt.speicher.meldungen.iter().filter(|m| m.art != MeldungsArt::Fertig && meldungen::offen(m)) {
         let s = m.art.stufe();
         let stufe = StufenAngabe { vorschlag: s, inhaber: None, wirksam: s, grund: StufenGrund::Fest };
         let mut e = basis(EintragsArt::Meldung, &m.projekt, &m.id, &m.titel, stufe, None);
@@ -1758,8 +1759,8 @@ zeitzone = \"Australia/Sydney\"
     }
 
     /// Etappe A3: offene Meldungen stehen in der Liste mit fester Stufe nach
-    /// Art; gelesene und behobene nicht; sie warten nicht auf den Inhaber; das Ziel
-    /// ist die Projektseite, Systemmeldungen die PC-Seite.
+    /// Art; gelesene, behobene und fertig nicht (fertig steht nur im Verlauf); sie
+    /// warten nicht auf den Inhaber; das Ziel ist die Projektseite, Systemmeldungen die PC-Seite.
     #[test]
     fn meldungen_in_der_liste() {
         use crate::vertrag::api::MeldungsArt as M;
@@ -1779,17 +1780,16 @@ zeitzone = \"Australia/Sydney\"
         i.speicher.meldungen.push(system);
         let l = alle_eintraege(&i);
         let m: Vec<&AnstehendEintrag> = l.iter().filter(|e| e.art == EintragsArt::Meldung).collect();
-        assert_eq!(m.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["m-1", "m-2", "m-4", "m-7", "m-3"], "neutral: Projekt, dann Kennung");
+        assert_eq!(m.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["m-1", "m-4", "m-7", "m-3"], "neutral: Projekt, dann Kennung");
         let stufen: Vec<(Stufe, StufenGrund)> = m.iter().map(|e| (e.stufe.wirksam, e.stufe.grund)).collect();
         assert_eq!(stufen[0], (Stufe::Jetzt, StufenGrund::Fest));
-        assert_eq!(stufen[1].0, Stufe::Bald);
-        assert_eq!(stufen[4].0, Stufe::Irgendwann);
+        assert_eq!(stufen[3].0, Stufe::Irgendwann);
         assert_eq!(m[0].ziel, "/projects/beispiel#meldung-m-1");
-        assert_eq!((m[3].ziel.as_str(), m[3].ziel_da), ("/pc#meldung-m-7", true));
+        assert_eq!((m[2].ziel.as_str(), m[2].ziel_da), ("/pc#meldung-m-7", true));
         assert!(m.iter().all(|e| e.wartet_auf.is_none() && !e.wartet_auf_dich && e.meldung.is_some() && e.zustand == "ungelesen"));
         // Filter nach Art.
         let f = Filter { art: Some(EintragsArt::Meldung), projekt: Some("beispiel".into()), ..Default::default() };
-        assert_eq!(ids(&anstehend(&i, &f).eintraege), ["m-1", "m-2"]);
+        assert_eq!(ids(&anstehend(&i, &f).eintraege), ["m-1"]);
     }
 
     /// Gleiche Vorgänge (Art und Titel, etwa zwei Bauten, die ein Lauf

@@ -84,6 +84,17 @@ function ohneWeg(wert: unknown): unknown {
 	return o;
 }
 
+/**
+ * Meldungen „fertig“ verlangen nichts vom Inhaber und stehen nur im Verlauf, nicht mehr in
+ * „Anstehend“. Für den Vergleich mit der alten Liste fallen sie dort heraus, samt ihrer Zahl.
+ */
+function ohneFertig(l: AltListe): AltListe {
+	const fertig = l.eintraege.filter((e) => e.meldung?.art === 'fertig');
+	const zaehler = { ...l.zaehler };
+	for (const e of fertig) zaehler[e.stufe.wirksam] -= 1;
+	return { ...l, eintraege: l.eintraege.filter((e) => !fertig.includes(e)), zaehler };
+}
+
 function lies(name: string): unknown {
 	return ohneWeg(ohnePlatz(JSON.parse(readFileSync(join(ORDNER, name), 'utf8'))));
 }
@@ -182,7 +193,7 @@ function altNachSchwerpunkt(eintraege: AltEintrag[], schwerpunkte: AltListe['sch
 const SLUGS = ['beispiel', 'dashboard', 'hallo'] as const;
 
 describe('Gleichwertig mit dem Server vor 3a+: /api/anstehend', () => {
-	const vorher = lies('alt/anstehend.json') as AltListe;
+	const vorher = ohneFertig(lies('alt/anstehend.json') as AltListe);
 	const roh = lies('neu/anstehend.json') as AnstehendListe;
 	const jetzt = auswerten(roh);
 
@@ -237,7 +248,7 @@ describe('Gleichwertig mit dem Server vor 3a+: /api/anstehend', () => {
 	});
 
 	it.each(SLUGS)('mit Filter projekt=%s: Einträge, Zahlen, Aktualisierungen', (slug) => {
-		const a = lies(`alt/anstehend-${slug}.json`) as AltListe;
+		const a = ohneFertig(lies(`alt/anstehend-${slug}.json`) as AltListe);
 		const n = auswerten(lies(`neu/anstehend-${slug}.json`) as AnstehendListe);
 		expect(n.eintraege.map(alt)).toEqual(a.eintraege);
 		expect(n.zaehler).toEqual(a.zaehler);
@@ -460,18 +471,8 @@ describe('Fälle aus Rust: Sortierung, eine Frage, Zahlen', () => {
 	it('Meldungen nach Stufe, dann Alter; Aktualisierungen neueste zuerst, höchstens fünf', () => {
 		const l = auswerten(lies('faelle/meldungen.json') as AnstehendListe);
 		const m = l.eintraege.filter((e) => e.art === 'meldung');
-		expect(ids(m)).toEqual([
-			'm-1',
-			'm-4',
-			'm-7',
-			'm-2',
-			'm-10',
-			'm-11',
-			'm-3',
-			'm-12',
-			'm-13',
-			'm-14'
-		]);
+		// m-2 ist „fertig“ und steht nur im Verlauf.
+		expect(ids(m)).toEqual(['m-1', 'm-4', 'm-7', 'm-10', 'm-11', 'm-3', 'm-12', 'm-13', 'm-14']);
 		const h = lies('faelle/meldungen-hallo.json') as AnstehendListe;
 		expect(h.aktualisierungen.length).toBeGreaterThan(5);
 		// Bei gleicher Zeit (m-3 und m-11 um 10 Uhr) nach Kennung absteigend, wie früher im Server.
