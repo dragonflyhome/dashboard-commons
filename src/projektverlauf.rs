@@ -77,7 +77,7 @@ pub fn aus_arbeiten(slug: &str, plan: Option<&Datei<Plan>>, arbeiten: &[(Arbeit,
 /// Schritt-Eintrag der Arbeit) und `oeffnen` (Klick-Protokoll, kein Projektereignis).
 pub fn aus_vorgaengen(slug: &str, vorgaenge: &[Vorgang]) -> Vec<Ereignis> {
     let mut liste = Vec::new();
-    for v in vorgaenge.iter().filter(|v| v.slug == slug && !matches!(v.art, VorgangsArt::Schritt | VorgangsArt::Oeffnen)) {
+    for v in vorgaenge.iter().filter(|v| v.slug == slug && !matches!(v.art, VorgangsArt::Schritt | VorgangsArt::Oeffnen | VorgangsArt::Aufraeumen)) {
         let ziel = format!("/vorgaenge#vorgang-{}", v.id);
         let e = match v.art {
             VorgangsArt::Bau => {

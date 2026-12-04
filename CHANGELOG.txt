@@ -14,6 +14,17 @@ Eine Fassung heißt „x.y.z - JJJJ-MM-TT“, ganz oben steht immer Unreleased.
 Unreleased
 ----------
 
+Hinzugefügt
+- Weckruf zum Aufräumen: Stehen Einträge eines Projekts lange unverändert
+  (Fragen und Aufgaben beim Inhaber über 7 Tage, Arbeiten „als nächstes“
+  außerhalb des Vorrats über 21 Tage, Arbeiten ohne Weg zur Antwort über 24
+  Stunden seit der letzten Antwort), legt der Server dem Chat des Projekts
+  einen Vorgang der neuen Art aufraeumen an, höchstens einen je Projekt in
+  sieben Tagen. Jeder Eintrag kommt einmal je Stand; ein liegen gebliebener
+  Weckruf wird nach einer Woche als überholt geschlossen und ersetzt, sobald
+  das Projekt wieder fällige Einträge hat. In
+  Aktualisierungen, Projekt- und PC-Verlauf erscheint er nicht.
+
 0.51.0 - 2026-12-04
 -------------------
 

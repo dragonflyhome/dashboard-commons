@@ -535,6 +535,219 @@ async fn fristen_lauf(state: &AppState, jetzt: Zeit) {
     }
 }
 
+// ----- Weckruf zum Aufräumen -----
+
+/// So viele Tage darf eine Frage oder Aufgabe beim Inhaber unverändert stehen.
+pub const AUFRAEUMEN_WARTET_TAGE: i64 = 7;
+/// So viele Tage darf eine Arbeit „als nächstes“ unverändert stehen (nur außerhalb des Vorrats).
+pub const AUFRAEUMEN_RUHT_TAGE: i64 = 21;
+/// So viele Stunden darf eine Fehlbelegung (wartet auf den Inhaber ohne Weg) stehen.
+pub const AUFRAEUMEN_OHNE_WEG_STUNDEN: i64 = 24;
+/// So viele Kennungen je Liste nennt die Notiz höchstens; den Rest findet der Chat in „Anstehend“.
+pub const AUFRAEUMEN_JE_LISTE: usize = 5;
+/// Alle so vielen Takte (je eine Minute) schaut der Weckruf nach: stündlich.
+const AUFRAEUMEN_TAKTE: u32 = 60;
+
+/// Was in einem Projekt lange unverändert steht (je Liste Kennungen, Fragen als `frage <id>`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Aufraeumen {
+    pub projekt: String,
+    /// Fragen und Aufgaben beim Inhaber, länger als [`AUFRAEUMEN_WARTET_TAGE`] unverändert.
+    pub wartet: Vec<String>,
+    /// Arbeiten „als nächstes“ außerhalb des Vorrats, länger als [`AUFRAEUMEN_RUHT_TAGE`] unverändert.
+    pub ruht: Vec<String>,
+    /// Fehlbelegungen, länger als [`AUFRAEUMEN_OHNE_WEG_STUNDEN`] ohne Weg; liegt der wartende
+    /// Schritt bei einem anderen Chat, steht er in Klammern dabei.
+    pub ohne_weg: Vec<String>,
+}
+
+impl Aufraeumen {
+    fn anzahl(&self) -> usize {
+        self.wartet.len() + self.ruht.len() + self.ohne_weg.len()
+    }
+
+    /// Titel des Vorgangs (höchstens 200 Zeichen).
+    pub fn titel(&self) -> String {
+        let n = self.anzahl();
+        format!("Aufräumen: {n} {} lange unverändert", if n == 1 { "Eintrag steht" } else { "Einträge stehen" })
+    }
+
+    /// Die Notiz mit höchstens `je` Kennungen je Liste, der Rest als „und N weitere“.
+    fn notiz_mit(&self, je: usize) -> String {
+        let mut teile = vec![
+            "Bitte prüfen: Geklärtes, Erledigtes oder Überholtes schließen, Doppeltes zusammenführen, Offenes auf den heutigen Stand bringen. Was berechtigt offen ist, darf so bleiben.".to_string(),
+        ];
+        for (satz, liste) in [
+            (format!("Seit über {AUFRAEUMEN_WARTET_TAGE} Tagen beim Inhaber"), &self.wartet),
+            (format!("Seit über {AUFRAEUMEN_RUHT_TAGE} Tagen als nächstes"), &self.ruht),
+            ("Wartet auf den Inhaber ohne Frage oder Aufgabe".to_string(), &self.ohne_weg),
+        ] {
+            if liste.is_empty() {
+                continue;
+            }
+            let mut text = liste.iter().take(je).cloned().collect::<Vec<_>>().join(", ");
+            match (je, liste.len().saturating_sub(je)) {
+                (_, 0) => {}
+                (0, n) => text.push_str(&format!("{n} {}", if n == 1 { "Eintrag" } else { "Einträge" })),
+                (_, n) => text.push_str(&format!(" und {n} weitere")),
+            }
+            teile.push(format!("{satz}: {text}."));
+        }
+        teile.join(" ")
+    }
+
+    /// Notiz des Vorgangs: was zu tun ist und welche Einträge, höchstens 500 Zeichen. Je Liste
+    /// höchstens [`AUFRAEUMEN_JE_LISTE`] Kennungen; passt es nicht, weniger, der Rest gezählt.
+    pub fn notiz(&self) -> String {
+        let passt = |t: &String| t.chars().count() <= crate::api::vorgaenge::NOTIZ_HOECHSTENS;
+        let text = (0..=AUFRAEUMEN_JE_LISTE).rev().map(|je| self.notiz_mit(je)).find(passt).unwrap_or_else(|| self.notiz_mit(0));
+        kuerzen(&text, crate::api::vorgaenge::NOTIZ_HOECHSTENS)
+    }
+}
+
+/// Wie alt ein Zeitpunkt (RFC 3339) oder Tag (JJJJ-MM-TT) ist, in Stunden; unlesbar `None`.
+fn alter_stunden(text: &str, jetzt: &Zeit) -> Option<i64> {
+    if let Ok(t) = chrono::DateTime::parse_from_rfc3339(text) {
+        return Some((*jetzt - t).num_hours());
+    }
+    let tag = chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d").ok()?;
+    Some((jetzt.date_naive() - tag).num_days() * 24)
+}
+
+/// Die Kandidaten für den Weckruf je Projekt; Projekte ohne Kandidaten fehlen, ebenso
+/// archivierte und solche ohne Projektordner. Unlesbare Zeiten zählen nicht (lieber kein
+/// Weckruf als ein falscher).
+///
+/// `letzte`: je Projekt, wann der letzte vom Chat erledigte Weckruf angelegt wurde. Einmal je
+/// Stand: Ein Eintrag zählt nur, wenn er damals noch nicht lange genug stand (also nicht darin
+/// stand) oder sich seither geändert hat. Was berechtigt offen ist, kommt so nicht jede Woche wieder.
+///
+/// `vorgaenge`: alle Vorgänge (nicht nur die Woche in `inhalt`), für die Antwortzeiten der
+/// Fehlbelegungen; sonst fiele eine Antwort, die beim letzten Weckruf jung war, bis zum nächsten
+/// aus dem Fenster, und die Fehlbelegung bliebe stumm.
+///
+/// shortcut: Verlässt eine Arbeit den Vorrat ohne neues `geaendert` (Frist rückt heran, der
+/// Inhaber stuft ein), nennt sie erst eine Änderung wieder. Aufrüsten, wenn das auffällt.
+pub fn aufraeumen_kandidaten(
+    inhalt: &Inhalt,
+    jetzt: &Zeit,
+    letzte: &std::collections::BTreeMap<String, Zeit>,
+    vorgaenge: &[crate::api::vertrag::Vorgang],
+) -> Vec<Aufraeumen> {
+    use std::collections::BTreeMap;
+    let archiviert = anstehend::archivierte(inhalt);
+    let bekannt: BTreeSet<&str> = inhalt.projekte.iter().map(|p| p.slug.as_str()).collect();
+    let mut je: BTreeMap<String, Aufraeumen> = BTreeMap::new();
+    // Zählt ein Eintrag mit diesen Zeiten (die späteste gilt) bei dieser Schwelle?
+    let faellig = |projekt: &str, zeiten: &[&str], stunden: i64| {
+        let alt_jetzt = zeiten.iter().all(|t| alter_stunden(t, jetzt).is_some_and(|h| h > stunden));
+        let neu_seit_letztem = letzte.get(projekt).is_none_or(|l| zeiten.iter().any(|t| alter_stunden(t, l).is_some_and(|h| h <= stunden)));
+        alt_jetzt && neu_seit_letztem
+    };
+    let mut eintragen = |projekt: &str, liste: fn(&mut Aufraeumen) -> &mut Vec<String>, wert: String| {
+        if archiviert.contains(projekt) || !bekannt.contains(projekt) {
+            return;
+        }
+        let a = je.entry(projekt.to_string()).or_insert_with(|| Aufraeumen { projekt: projekt.to_string(), wartet: vec![], ruht: vec![], ohne_weg: vec![] });
+        liste(a).push(wert);
+    };
+    let arbeit = |id: &str| inhalt.speicher.arbeiten.iter().find(|a| a.id == id);
+    for e in anstehend::alle_eintraege(inhalt) {
+        let seit = match e.art {
+            EintragsArt::Frage if e.wartet_auf_dich => Some((format!("frage {}", e.id), e.erstellt.clone())),
+            EintragsArt::Aufgabe if e.wartet_auf_dich => inhalt.speicher.aufgaben.iter().find(|a| a.id == e.id).map(|a| (e.id.clone(), a.geaendert.clone())),
+            _ => None,
+        };
+        if let Some((wert, zeit)) = seit
+            && faellig(&e.projekt, &[zeit.as_str()], AUFRAEUMEN_WARTET_TAGE * 24)
+        {
+            eintragen(&e.projekt, |a| &mut a.wartet, wert);
+        }
+        // Was im Vorrat steht, ruht mit Absicht.
+        if e.art == EintragsArt::Arbeit
+            && e.zustand == crate::api::vertrag::ArbeitsStand::AlsNaechstes.wort()
+            && !anstehend::im_vorrat(&e)
+            && arbeit(&e.id).is_some_and(|a| faellig(&e.projekt, &[a.geaendert.as_str()], AUFRAEUMEN_RUHT_TAGE * 24))
+        {
+            eintragen(&e.projekt, |a| &mut a.ruht, e.id.clone());
+        }
+    }
+    // Eine Fehlbelegung zählt ab ihrem Beginn: Hat der Inhaber den Verweis gerade beantwortet
+    // (Antwort-Vorgang zur Frage oder Aufgabe) oder ist die Aufgabe gerade geändert, steht sie
+    // noch nicht lange, auch wenn die Arbeit alt ist.
+    // shortcut: Zieht der Chat seine Aufgabe selbst zurück oder läuft sie ab, fehlt sie in
+    // `aufgaben` (nur offene); dann zählt die Arbeit. Aufrüsten, wenn das Weckrufe auslöst.
+    for f in anstehend::fehlbelegungen(inhalt, None) {
+        let Some(a) = arbeit(&f.id) else { continue };
+        let mut seit = vec![a.geaendert.as_str()];
+        if let Some(v) = f.verweis.as_deref() {
+            let (frage, aufgabe) = (format!("antwort:{}/{v}", f.projekt), format!("aufgabe:{v}"));
+            let zum_verweis = |b: &str| b == frage || b == aufgabe || b.starts_with(&format!("{aufgabe} "));
+            seit.extend(vorgaenge.iter().filter(|x| x.bezug.as_deref().is_some_and(zum_verweis)).map(|x| x.erstellt.as_str()));
+            seit.extend(inhalt.speicher.aufgaben.iter().filter(|x| x.id == v).map(|x| x.geaendert.as_str()));
+        }
+        if faellig(&f.projekt, &seit, AUFRAEUMEN_OHNE_WEG_STUNDEN) {
+            let fremd = f.besitzer.starts_with("chat:") && f.besitzer != format!("chat:{}", f.projekt);
+            let wert = if fremd { format!("{} ({})", f.id, f.besitzer) } else { f.id.clone() };
+            eintragen(&f.projekt, |a| &mut a.ohne_weg, wert);
+        }
+    }
+    je.into_values().collect()
+}
+
+/// Je Projekt, wann der letzte Weckruf angelegt wurde, den ein Chat erledigt hat (nicht der
+/// Server als überholt): die Grenze für „einmal je Stand“ in [`aufraeumen_kandidaten`].
+pub fn aufraeumen_letzte(vorgaenge: &[crate::api::vertrag::Vorgang]) -> std::collections::BTreeMap<String, Zeit> {
+    use crate::api::vertrag::{VorgangsArt, Zustand};
+    let mut letzte = std::collections::BTreeMap::new();
+    for v in vorgaenge.iter().filter(|v| v.art == VorgangsArt::Aufraeumen && v.zustand == Zustand::Erledigt) {
+        if v.notiz.as_deref() == Some(crate::speicher::vorgaenge::SATZ_UEBERHOLT) {
+            continue;
+        }
+        if let Ok(t) = chrono::DateTime::parse_from_rfc3339(&v.erstellt) {
+            letzte.entry(v.slug.clone()).and_modify(|alt: &mut Zeit| *alt = (*alt).max(t)).or_insert(t);
+        }
+    }
+    letzte
+}
+
+/// Legt für jedes Projekt mit Kandidaten einen Vorgang `aufraeumen` an (der Chat des Projekts
+/// bekommt ihn über sein Warten), über `Speicher::aufraeumen_anlegen`: höchstens einen je
+/// Projekt in sieben Tagen ab dem Anlegen; ein älterer, nicht erledigter wird dabei als überholt
+/// erledigt.
+pub async fn aufraeumen_lauf_mit(state: &AppState, inhalt: &Inhalt, jetzt: Zeit) {
+    let Some(speicher) = state.speicher.clone() else { return };
+    if inhalt.speicher_fehlt {
+        return;
+    }
+    let alle = match Speicher::im_hintergrund(speicher.clone(), |s| s.vorgaenge_alle()).await {
+        Ok(alle) => alle,
+        Err(e) => {
+            warn!("Aufräumen: {e}");
+            return;
+        }
+    };
+    for a in aufraeumen_kandidaten(inhalt, &jetzt, &aufraeumen_letzte(&alle), &alle) {
+        let (titel, notiz, projekt) = (a.titel(), a.notiz(), a.projekt.clone());
+        match Speicher::im_hintergrund(speicher.clone(), move |s| s.aufraeumen_anlegen(&projekt, &titel, &notiz, &jetzt)).await {
+            Ok(Some(ereignisse)) => {
+                for e in &ereignisse {
+                    crate::api::vorgaenge::melden(state, e);
+                }
+            }
+            Ok(None) => {}
+            Err(e) => warn!("Aufräumen für {}: {e}", a.projekt),
+        }
+    }
+}
+
+async fn aufraeumen_lauf(state: &AppState, jetzt: Zeit) {
+    match crate::api::anstehend::inhalt_sammeln(state).await {
+        Ok(inhalt) => aufraeumen_lauf_mit(state, &inhalt, jetzt).await,
+        Err(e) => warn!("Aufräumen: {}", e.fehler),
+    }
+}
+
 // ----- Bote -----
 
 /// Was mit der Meldung „Bote fehlt“ zu tun ist.
@@ -947,6 +1160,9 @@ pub fn spawn(state: AppState) {
                     lesbarkeit_lauf(&state, jetzt).await;
                     if platz_takt.is_multiple_of(PLATZ_TAKTE) {
                         platz_lauf(&state, jetzt).await;
+                    }
+                    if platz_takt.is_multiple_of(AUFRAEUMEN_TAKTE) {
+                        aufraeumen_lauf(&state, jetzt).await;
                     }
                     platz_takt = platz_takt.wrapping_add(1);
                     if let Some(bote) = state.bote.clone() {
@@ -1511,6 +1727,160 @@ mod tests {
         let m = meldungen(&state);
         assert!(m.iter().find(|x| x.schluessel.contains(&morgen.id)).unwrap().behoben.is_some());
         assert!(m.iter().find(|x| x.schluessel.contains(&vorbei.id)).unwrap().behoben.is_none());
+    }
+
+    /// Weckruf zum Aufräumen: Eine Arbeit „als nächstes“ in der Liste (nahe Frist), die seit
+    /// mehr als 21 Tagen steht, weckt den Chat ihres Projekts mit einem Vorgang (Notiz mit
+    /// Kennung), eine junge nicht, eine im Vorrat nicht; ein zweiter Lauf in derselben Woche
+    /// legt keinen zweiten an; der Inhaber sieht ihn nicht in den Aktualisierungen.
+    #[tokio::test]
+    async fn aufraeumen_weckt_den_chat_einmal_je_woche() {
+        use crate::api::vertrag::{ArbeitsStand, VorgangsArt};
+        let state = AppState::fuer_tests(&beispiel());
+        let jetzt = aufgaben::jetzt();
+        let s = state.speicher().unwrap();
+        let bald = (crate::kalender::orte::heute_heimat(&state.inhalt.bestand()) + chrono::Duration::days(3)).format("%Y-%m-%d").to_string();
+        let neu_arbeit = |titel: &str, frist: Option<String>| crate::speicher::arbeiten::NeueArbeit {
+            projekt: "dashboard".into(),
+            von: "chat:dashboard".into(),
+            titel: titel.into(),
+            stand: ArbeitsStand::AlsNaechstes,
+            wartet_auf: None,
+            verweis: None,
+            prioritaet: Stufe::Irgendwann,
+            frist,
+            notiz: None,
+            etappe: None,
+        };
+        let vor = |tage: i64| jetzt - chrono::Duration::days(tage);
+        let alt = s.arbeit_anlegen(neu_arbeit("Lange liegen geblieben", Some(bald.clone())), &vor(AUFRAEUMEN_RUHT_TAGE + 1)).unwrap();
+        let jung = s.arbeit_anlegen(neu_arbeit("Gerade erst angelegt", Some(bald)), &vor(AUFRAEUMEN_RUHT_TAGE - 1)).unwrap();
+        let vorrat = s.arbeit_anlegen(neu_arbeit("Ruht mit Absicht im Vorrat", None), &vor(AUFRAEUMEN_RUHT_TAGE + 1)).unwrap();
+        let inhalt = crate::api::anstehend::inhalt_sammeln(&state).await.unwrap();
+        let k = aufraeumen_kandidaten(&inhalt, &jetzt, &Default::default(), &[]);
+        let dashboard = k.iter().find(|a| a.projekt == "dashboard").expect("dashboard hat einen Kandidaten");
+        assert_eq!(dashboard.ruht, std::slice::from_ref(&alt.id), "{k:?}");
+        assert!(!dashboard.ruht.contains(&vorrat.id), "der Vorrat ruht mit Absicht");
+        assert!(!dashboard.notiz().contains(&jung.id) && dashboard.notiz().contains(&alt.id));
+        assert!(dashboard.titel().chars().count() <= crate::api::vorgaenge::TITEL_HOECHSTENS);
+        for _ in 0..2 {
+            let inhalt = crate::api::anstehend::inhalt_sammeln(&state).await.unwrap();
+            aufraeumen_lauf_mit(&state, &inhalt, jetzt).await;
+        }
+        let v: Vec<_> = s.vorgaenge_fuer("dashboard", false).unwrap().into_iter().filter(|v| v.art == VorgangsArt::Aufraeumen).collect();
+        assert_eq!(v.len(), 1, "einer je Projekt und Woche: {v:?}");
+        assert_eq!((v[0].von.as_str(), v[0].bezug.as_deref()), (VON_SERVER, Some("aufraeumen:dashboard")));
+        assert!(v[0].notiz.as_deref().is_some_and(|n| n.contains(&alt.id)), "{v:?}");
+        let inhalt = crate::api::anstehend::inhalt_sammeln(&state).await.unwrap();
+        let l = anstehend::anstehend(&inhalt, &anstehend::Filter { projekt: Some("dashboard".into()), ..Default::default() });
+        assert!(l.aktualisierungen.iter().all(|a| a.id != v[0].id), "der Inhaber sieht ihn nicht");
+    }
+
+    /// Die übrigen Regeln: eine alte Aufgabe beim Inhaber zählt (eine junge nicht); eine
+    /// Fehlbelegung zählt ab ihrem Beginn (Verweis gerade beantwortet: noch nicht, Verweis ins
+    /// Leere seit Tagen: ja). Kein Stapel und kein Stillstand: In der Woche kein zweiter; ein
+    /// übernommener, liegen gebliebener wird nach der Woche als überholt erledigt und durch
+    /// einen neuen ersetzt. Einmal je Stand: Nach einem vom Chat erledigten Weckruf nennt der
+    /// nächste dieselben, unveränderten Einträge nicht wieder.
+    #[tokio::test]
+    async fn aufraeumen_regeln_und_kein_stapel() {
+        use crate::api::vertrag::{ArbeitsStand, VorgangsArt, Zustand};
+        let state = AppState::fuer_tests(&beispiel());
+        let jetzt = aufgaben::jetzt();
+        let vor = |tage: i64| jetzt - chrono::Duration::days(tage);
+        let s = state.speicher().unwrap();
+        let aufgabe = |titel: &str, wann: &Zeit| {
+            let neu = crate::speicher::aufgaben::NeueAufgabe {
+                projekt: "dashboard".into(),
+                von: "chat:dashboard".into(),
+                titel: titel.into(),
+                link: None,
+                knopf: None,
+                frist: None,
+                ablauf: None,
+                prioritaet: None,
+                frist_bezug: None,
+            };
+            s.aufgabe_anlegen(neu, wann).unwrap()
+        };
+        let alt = aufgabe("Lange offen", &vor(AUFRAEUMEN_WARTET_TAGE + 1));
+        let jung = aufgabe("Gerade gestellt", &vor(1));
+        let verweis = aufgabe("Wird gleich beantwortet", &vor(3));
+        let wartend = |titel: &str, verweis: &str| crate::speicher::arbeiten::NeueArbeit {
+            projekt: "dashboard".into(),
+            von: "chat:dashboard".into(),
+            titel: titel.into(),
+            stand: ArbeitsStand::Wartet,
+            wartet_auf: Some(anstehend::INHABER.into()),
+            verweis: Some(verweis.into()),
+            prioritaet: Stufe::Bald,
+            frist: None,
+            notiz: None,
+            etappe: None,
+        };
+        let frisch = s.arbeit_anlegen(wartend("Verweis gerade zu", &verweis.id), &vor(3)).unwrap();
+        let leer = s.arbeit_anlegen(wartend("Verweis ins Leere", "a-20260101-9999"), &vor(3)).unwrap();
+        s.aufgabe_erledigt(&verweis.id, None, &jetzt).unwrap();
+        let inhalt = crate::api::anstehend::inhalt_sammeln(&state).await.unwrap();
+        let k =
+            aufraeumen_kandidaten(&inhalt, &jetzt, &Default::default(), &s.vorgaenge_alle().unwrap()).into_iter().find(|a| a.projekt == "dashboard").unwrap();
+        assert!(k.wartet.contains(&alt.id) && !k.wartet.contains(&jung.id), "{k:?}");
+        assert!(k.ohne_weg.contains(&leer.id) && !k.ohne_weg.contains(&frisch.id), "{k:?}");
+
+        let weckrufe = || s.vorgaenge_fuer("dashboard", false).unwrap().into_iter().filter(|v| v.art == VorgangsArt::Aufraeumen).collect::<Vec<_>>();
+        let spaeter = |tage: i64| jetzt + chrono::Duration::days(tage);
+        aufraeumen_lauf_mit(&state, &inhalt, jetzt).await;
+        aufraeumen_lauf_mit(&state, &inhalt, spaeter(6)).await;
+        assert_eq!(weckrufe().len(), 1, "in der Woche kein zweiter");
+        // Der Chat übernimmt und bricht ab: Nach der Woche erledigt der Server ihn als überholt.
+        let erster = weckrufe()[0].id.clone();
+        s.vorgang_weiter(&erster, Zustand::Uebernommen, "chat:dashboard", None).unwrap();
+        aufraeumen_lauf_mit(&state, &inhalt, spaeter(8)).await;
+        let w = weckrufe();
+        assert_eq!(w.len(), 2, "genau ein neuer: {w:?}");
+        let alter = w.iter().find(|v| v.id == erster).unwrap();
+        assert_eq!((alter.zustand, alter.notiz.as_deref()), (Zustand::Erledigt, Some(crate::speicher::vorgaenge::SATZ_UEBERHOLT)));
+        // Der Chat erledigt den neuen: Dieselben Einträge, unverändert, wecken nicht wieder.
+        let zweiter = w.iter().find(|v| v.id != erster).unwrap().id.clone();
+        s.vorgang_weiter(&zweiter, Zustand::Erledigt, "chat:dashboard", Some("geprüft, bleibt offen")).unwrap();
+        // Was im letzten Weckruf stand (alt, leer), kommt nicht wieder; was damals noch jung war
+        // (die junge Aufgabe, die gerade beantwortete Fehlbelegung) und inzwischen alt ist, schon.
+        let alle = s.vorgaenge_alle().unwrap();
+        let letzte = aufraeumen_letzte(&alle);
+        let k = aufraeumen_kandidaten(&inhalt, &spaeter(16), &letzte, &alle).into_iter().find(|a| a.projekt == "dashboard").unwrap();
+        assert_eq!((k.wartet.as_slice(), k.ohne_weg.as_slice()), (std::slice::from_ref(&jung.id), std::slice::from_ref(&frisch.id)), "einmal je Stand: {k:?}");
+        // Ohne neu fällig Gewordenes: kein dritter Weckruf.
+        assert!(aufraeumen_kandidaten(&inhalt, &spaeter(1), &letzte, &alle).iter().all(|a| a.projekt != "dashboard"), "nichts Neues");
+
+        // N1: Die Antwort lag 12 h vor dem erledigten Weckruf und ist beim nächsten Lauf (nach
+        // 8 Tagen) aus der Woche in `inhalt` gefallen; über alle Vorgänge zählt sie trotzdem.
+        let mut ohne_woche = crate::api::anstehend::inhalt_sammeln(&state).await.unwrap();
+        ohne_woche.speicher.vorgaenge.clear();
+        let nach_antwort: std::collections::BTreeMap<String, Zeit> = [("dashboard".to_string(), jetzt + chrono::Duration::hours(12))].into();
+        let k = aufraeumen_kandidaten(&ohne_woche, &spaeter(8), &nach_antwort, &alle).into_iter().find(|a| a.projekt == "dashboard").unwrap();
+        assert!(k.ohne_weg.contains(&frisch.id), "{k:?}");
+    }
+
+    /// Ränder der Zeit: ein Tag (JJJJ-MM-TT) zählt ab Mitternacht, Unlesbares nie.
+    #[test]
+    fn aufraeumen_alter_an_den_raendern() {
+        let jetzt = chrono::DateTime::parse_from_rfc3339("2026-12-04T12:00:00+01:00").unwrap();
+        assert_eq!(alter_stunden("2026-12-03T12:00:00+01:00", &jetzt), Some(24));
+        assert_eq!(alter_stunden("2026-11-27", &jetzt), Some(7 * 24));
+        assert_eq!(alter_stunden("gestern", &jetzt), None);
+        let a = Aufraeumen { projekt: "p".into(), wartet: vec!["frage x".into()], ruht: vec![], ohne_weg: vec!["ar-1".into()] };
+        assert_eq!(a.titel(), "Aufräumen: 2 Einträge stehen lange unverändert");
+        let viele = Aufraeumen { projekt: "p".into(), wartet: vec![], ruht: (0..100).map(|i| format!("ar-20261204-{i:04}")).collect(), ohne_weg: vec![] };
+        assert!(viele.notiz().chars().count() <= crate::api::vorgaenge::NOTIZ_HOECHSTENS);
+        assert!(viele.notiz().contains("ar-20261204-0004 und 95 weitere."), "{}", viele.notiz());
+        // Drei volle Gruppen: weniger Kennungen je Gruppe, nie mitten in einer abgeschnitten.
+        let liste = |p: &str| (0..100).map(|i| format!("{p}-20261204-{i:04}")).collect::<Vec<_>>();
+        let voll = Aufraeumen { projekt: "p".into(), wartet: liste("a"), ruht: liste("ar"), ohne_weg: liste("ar") };
+        let n = voll.notiz();
+        assert!(n.chars().count() <= crate::api::vorgaenge::NOTIZ_HOECHSTENS && n.ends_with("weitere.") && !n.contains('…'), "{n}");
+        // Ohne Kennung heißt der Rest „N Einträge“, nicht „N weitere“.
+        let a = Aufraeumen { projekt: "p".into(), wartet: vec!["frage x".into()], ruht: vec![], ohne_weg: vec![] };
+        assert!(a.notiz_mit(0).ends_with("beim Inhaber: 1 Eintrag."), "{}", a.notiz_mit(0));
     }
 
     /// Ein Projekt im Temp-Ordner (neue Form) mit `daten/fragen.toml`.

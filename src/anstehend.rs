@@ -51,7 +51,7 @@ use crate::speicher::arbeiten::{AusDemSpeicher, einstufung_schluessel};
 use crate::speicher::meldungen;
 use crate::vertrag::api::{
     Aktualisierung, AmpelGrund, AnstehendEintrag, AnstehendListe, Arbeit, ArbeitsStand, ArchivFrist, EintragsArt, FehlGrund, Fehlbelegung, FrageAngabe,
-    FragenAuswahl, FragenPlatz, FristStufe, GesamtStand, Meldung, MeldungAngabe, ProjektStand, StandAmpel, Stufe, StufenAngabe, StufenGrund,
+    FragenAuswahl, FragenPlatz, FristStufe, GesamtStand, Meldung, MeldungAngabe, ProjektStand, StandAmpel, Stufe, StufenAngabe, StufenGrund, VorgangsArt,
 };
 use crate::vertrag::bedeutung::Bedeutung;
 use crate::vertrag::daten::{DatenInhalt, Frage};
@@ -659,7 +659,8 @@ pub fn aktualisierungen(inhalt: &Inhalt, slug: &str) -> Vec<Aktualisierung> {
     // Gleiche Vorgänge (Art und Titel) sind eine Zeile mit Anzahl, wie Meldungen:
     // die neueste (Zeit, dann Kennung) bleibt mit Ziel und Zeit.
     let mut vorgaenge: BTreeMap<(String, String), Aktualisierung> = BTreeMap::new();
-    for v in inhalt.speicher.vorgaenge.iter().filter(|v| v.slug == slug) {
+    // Der Weckruf zum Aufräumen geht nur den Chat an.
+    for v in inhalt.speicher.vorgaenge.iter().filter(|v| v.slug == slug && v.art != VorgangsArt::Aufraeumen) {
         let neu = Aktualisierung {
             quelle: "vorgang".to_string(),
             id: v.id.clone(),

@@ -422,9 +422,10 @@ pub async fn anlegen(State(state): State<AppState>, kopf: HeaderMap, koerper: By
     // Etappe 7c: passkey-antrag legt nur der Server selbst an (beim Antrag auf /anmelden),
     // oeffnen ebenso (beim Öffnen eines Orts, Entscheidung lokal-oeffnen),
     // schritt auch (beim Anbieten und Zurückwecken eines Teilschritts, T3),
-    // einmal-code auch (Ausgabe, Anlegen und Verfall eines Einmal-Codes, macOS-Folge 7b).
+    // einmal-code auch (Ausgabe, Anlegen und Verfall eines Einmal-Codes, macOS-Folge 7b),
+    // aufraeumen auch (lange unveränderte Einträge eines Projekts).
     let art = VorgangsArt::aus_wort(&neu.art)
-        .filter(|a| !matches!(a, VorgangsArt::PasskeyAntrag | VorgangsArt::Oeffnen | VorgangsArt::Schritt | VorgangsArt::EinmalCode))
+        .filter(|a| !matches!(a, VorgangsArt::PasskeyAntrag | VorgangsArt::Oeffnen | VorgangsArt::Schritt | VorgangsArt::EinmalCode | VorgangsArt::Aufraeumen))
         .ok_or_else(|| AppError::unlesbar("Diese Art gibt es nicht. Möglich sind antwort, frage, wunsch, bau, abnahme und merge."))?;
     slug_pruefen(&neu.slug)?;
     let merge = if art == VorgangsArt::Merge {
@@ -760,6 +761,8 @@ mod tests {
             (r#"{"art": "brief", "slug": "a", "titel": "t"}"#.to_string(), "Art"),
             // Legt nur der Server selbst an (Einmal-Code, macOS-Folge 7b).
             (r#"{"art": "einmal-code", "slug": "a", "titel": "t"}"#.to_string(), "Art"),
+            // Den Weckruf zum Aufräumen auch.
+            (r#"{"art": "aufraeumen", "slug": "a", "titel": "t"}"#.to_string(), "Art"),
             (r#"{"art": "bau", "slug": "Gross", "titel": "t"}"#.to_string(), "Slug"),
             (r#"{"art": "bau", "slug": "a", "titel": "  "}"#.to_string(), "Titel"),
             (format!(r#"{{"art": "bau", "slug": "a", "titel": "{lang}"}}"#), "zu lang"),

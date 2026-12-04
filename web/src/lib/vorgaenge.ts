@@ -35,7 +35,7 @@ export function zustandWort(z: VorgangsZustand): string {
 	}
 }
 
-/** Art als kurzes Etikett (`oeffnen`, `schritt` und `einmal-code` legt nur der Server an: beim Knopf „Öffnen“, beim Anbieten und Zurückwecken eines Teilschritts, bei Ausgabe, Einlösen und Verfall eines Einmal-Codes außerhalb von Windows). */
+/** Art als kurzes Etikett (`oeffnen`, `schritt`, `einmal-code` und `aufraeumen` legt nur der Server an: beim Knopf „Öffnen“, beim Anbieten und Zurückwecken eines Teilschritts, bei Ausgabe, Einlösen und Verfall eines Einmal-Codes außerhalb von Windows, bei lange unveränderten Einträgen eines Projekts). */
 export function artWort(a: VorgangsArt): string {
 	switch (a) {
 		case 'antwort':
@@ -58,6 +58,8 @@ export function artWort(a: VorgangsArt): string {
 			return 'Teilschritt';
 		case 'einmal-code':
 			return 'Einmal-Code';
+		case 'aufraeumen':
+			return 'Aufräumen';
 	}
 }
 

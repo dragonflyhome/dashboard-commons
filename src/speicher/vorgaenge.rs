@@ -21,6 +21,10 @@ use crate::api::vertrag::{BauStand, BauZustand, ChatZeile, Ereignis, MergeAntrag
 
 /// So viele Vorgänge zeigt die Übersicht (die zuletzt geänderten).
 pub const UEBERSICHT_HOECHSTENS: usize = 100;
+/// Höchstens ein Weckruf zum Aufräumen je Projekt in so vielen Tagen (ab dem Anlegen).
+pub const AUFRAEUMEN_SPERRE_TAGE: i64 = 7;
+/// Notiz, mit der der Server einen alten, nicht erledigten Weckruf schließt.
+pub const SATZ_UEBERHOLT: &str = "Überholt durch einen neuen Weckruf.";
 
 /// Ergebnis von `Speicher::zustellen`.
 #[derive(Debug)]
@@ -332,6 +336,51 @@ impl Speicher {
         let (v, e) = vorgang_anlegen_in(&txn, art, slug, titel, bezug, von)?;
         self.festschreiben(txn, &[super::Bereich::Vorgaenge])?;
         Ok((v, e))
+    }
+
+    /// Weckruf zum Aufräumen anlegen, wenn frei, in einer Transaktion: Ist für das Projekt in
+    /// den letzten [`AUFRAEUMEN_SPERRE_TAGE`] Tagen schon einer angelegt oder übernommen, nichts
+    /// (`Ok(None)`). Sonst erledigt der Server noch offene ältere mit [`SATZ_UEBERHOLT`] (ein Chat,
+    /// der übernommen und abgebrochen hat, schaltet das Aufräumen so nicht ab) und legt einen
+    /// neuen an (`von` server, Bezug `aufraeumen:<slug>`). Gibt alle Ereignisse zurück.
+    pub fn aufraeumen_anlegen(&self, slug: &str, titel: &str, notiz: &str, jetzt: &DateTime<FixedOffset>) -> Result<Option<Vec<Ereignis>>, SpeicherFehler> {
+        let txn = self.db.begin_write()?;
+        let mut alte = Vec::new();
+        {
+            let index = txn.open_table(VORGAENGE_JE_SLUG)?;
+            let vorgaenge = txn.open_table(VORGAENGE)?;
+            for eintrag in index.range::<(&str, &str)>((slug, "")..)? {
+                let (k, _) = eintrag?;
+                let (s, id) = k.value();
+                if s != slug {
+                    break;
+                }
+                // Ein unlesbarer Vorgang darf das Aufräumen des Projekts nicht für immer sperren.
+                match vorgang_aus(&vorgaenge, id) {
+                    Ok(Some(v)) if v.art == VorgangsArt::Aufraeumen => alte.push(v),
+                    Ok(_) => {}
+                    Err(e) => warn!("vorgaenge: {} ({})", e, e.einzelheiten()),
+                }
+            }
+        }
+        let grenze = *jetzt - chrono::Duration::days(AUFRAEUMEN_SPERRE_TAGE);
+        let juenger = |t: &str| DateTime::parse_from_rfc3339(t).is_ok_and(|t| t > grenze);
+        // Übernommen zählt ab der Übernahme: Wer am sechsten Tag übernimmt, hat noch eine Woche.
+        if alte.iter().any(|v| juenger(&v.erstellt) || (v.zustand == Zustand::Uebernommen && juenger(&v.geaendert))) {
+            // Ohne Commit: nichts geschrieben.
+            return Ok(None);
+        }
+        let mut ereignisse = Vec::new();
+        for v in alte.iter().filter(|v| v.zustand < Zustand::Erledigt) {
+            if let Some((_, e)) = vorgang_weiter_in(&txn, &v.id, Zustand::Erledigt, "server", Some(SATZ_UEBERHOLT))? {
+                ereignisse.push(e);
+            }
+        }
+        let bezug = format!("aufraeumen:{slug}");
+        let (_, e) = vorgang_anlegen_mit_notiz_in(&txn, VorgangsArt::Aufraeumen, slug, titel, Some(&bezug), "server", Some(notiz))?;
+        ereignisse.push(e);
+        self.festschreiben(txn, &[super::Bereich::Vorgaenge])?;
+        Ok(Some(ereignisse))
     }
 
     /// Legt einen Merge-Request an (Art `merge`, Etappe 4b): Vorgang im
