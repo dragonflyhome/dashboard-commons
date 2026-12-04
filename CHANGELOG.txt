@@ -14,6 +14,9 @@ Eine Fassung heißt „x.y.z - JJJJ-MM-TT“, ganz oben steht immer Unreleased.
 Unreleased
 ----------
 
+0.51.0 - 2026-12-04
+-------------------
+
 Hinzugefügt
 - „Anstehend“ hat unten einen zugeklappten „Vorrat“: Arbeiten, die als
   Nächstes kommen, aber niemand betreibt, ohne eigene Stufe des Inhabers und
