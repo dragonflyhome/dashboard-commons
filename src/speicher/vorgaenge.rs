@@ -339,7 +339,7 @@ impl Speicher {
     }
 
     /// Weckruf zum Aufräumen anlegen, wenn frei, in einer Transaktion: Ist für das Projekt in
-    /// den letzten [`AUFRAEUMEN_SPERRE_TAGE`] Tagen (ab `erstellt`) schon einer angelegt, nichts
+    /// den letzten [`AUFRAEUMEN_SPERRE_TAGE`] Tagen schon einer angelegt oder übernommen, nichts
     /// (`Ok(None)`). Sonst erledigt der Server noch offene ältere mit [`SATZ_UEBERHOLT`] (ein Chat,
     /// der übernommen und abgebrochen hat, schaltet das Aufräumen so nicht ab) und legt einen
     /// neuen an (`von` server, Bezug `aufraeumen:<slug>`). Gibt alle Ereignisse zurück.
@@ -355,13 +355,18 @@ impl Speicher {
                 if s != slug {
                     break;
                 }
-                if let Some(v) = vorgang_aus(&vorgaenge, id)?.filter(|v| v.art == VorgangsArt::Aufraeumen) {
-                    alte.push(v);
+                // Ein unlesbarer Vorgang darf das Aufräumen des Projekts nicht für immer sperren.
+                match vorgang_aus(&vorgaenge, id) {
+                    Ok(Some(v)) if v.art == VorgangsArt::Aufraeumen => alte.push(v),
+                    Ok(_) => {}
+                    Err(e) => warn!("vorgaenge: {} ({})", e, e.einzelheiten()),
                 }
             }
         }
         let grenze = *jetzt - chrono::Duration::days(AUFRAEUMEN_SPERRE_TAGE);
-        if alte.iter().any(|v| DateTime::parse_from_rfc3339(&v.erstellt).is_ok_and(|t| t > grenze)) {
+        let juenger = |t: &str| DateTime::parse_from_rfc3339(t).is_ok_and(|t| t > grenze);
+        // Übernommen zählt ab der Übernahme: Wer am sechsten Tag übernimmt, hat noch eine Woche.
+        if alte.iter().any(|v| juenger(&v.erstellt) || (v.zustand == Zustand::Uebernommen && juenger(&v.geaendert))) {
             // Ohne Commit: nichts geschrieben.
             return Ok(None);
         }

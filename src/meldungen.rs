@@ -586,8 +586,10 @@ impl Aufraeumen {
                 continue;
             }
             let mut text = liste.iter().take(je).cloned().collect::<Vec<_>>().join(", ");
-            if liste.len() > je {
-                text.push_str(&format!("{}{} weitere", if je == 0 { "" } else { " und " }, liste.len() - je));
+            match (je, liste.len().saturating_sub(je)) {
+                (_, 0) => {}
+                (0, n) => text.push_str(&format!("{n} {}", if n == 1 { "Eintrag" } else { "Einträge" })),
+                (_, n) => text.push_str(&format!(" und {n} weitere")),
             }
             teile.push(format!("{satz}: {text}."));
         }
@@ -619,7 +621,19 @@ fn alter_stunden(text: &str, jetzt: &Zeit) -> Option<i64> {
 /// `letzte`: je Projekt, wann der letzte vom Chat erledigte Weckruf angelegt wurde. Einmal je
 /// Stand: Ein Eintrag zählt nur, wenn er damals noch nicht lange genug stand (also nicht darin
 /// stand) oder sich seither geändert hat. Was berechtigt offen ist, kommt so nicht jede Woche wieder.
-pub fn aufraeumen_kandidaten(inhalt: &Inhalt, jetzt: &Zeit, letzte: &std::collections::BTreeMap<String, Zeit>) -> Vec<Aufraeumen> {
+///
+/// `vorgaenge`: alle Vorgänge (nicht nur die Woche in `inhalt`), für die Antwortzeiten der
+/// Fehlbelegungen; sonst fiele eine Antwort, die beim letzten Weckruf jung war, bis zum nächsten
+/// aus dem Fenster, und die Fehlbelegung bliebe stumm.
+///
+/// shortcut: Verlässt eine Arbeit den Vorrat ohne neues `geaendert` (Frist rückt heran, der
+/// Inhaber stuft ein), nennt sie erst eine Änderung wieder. Aufrüsten, wenn das auffällt.
+pub fn aufraeumen_kandidaten(
+    inhalt: &Inhalt,
+    jetzt: &Zeit,
+    letzte: &std::collections::BTreeMap<String, Zeit>,
+    vorgaenge: &[crate::api::vertrag::Vorgang],
+) -> Vec<Aufraeumen> {
     use std::collections::BTreeMap;
     let archiviert = anstehend::archivierte(inhalt);
     let bekannt: BTreeSet<&str> = inhalt.projekte.iter().map(|p| p.slug.as_str()).collect();
@@ -660,8 +674,7 @@ pub fn aufraeumen_kandidaten(inhalt: &Inhalt, jetzt: &Zeit, letzte: &std::collec
     }
     // Eine Fehlbelegung zählt ab ihrem Beginn: Hat der Inhaber den Verweis gerade beantwortet
     // (Antwort-Vorgang zur Frage oder Aufgabe) oder ist die Aufgabe gerade geändert, steht sie
-    // noch nicht lange, auch wenn die Arbeit alt ist. Antworten älter als die Woche in
-    // `vorgaenge` sind ohnehin alt genug.
+    // noch nicht lange, auch wenn die Arbeit alt ist.
     // shortcut: Zieht der Chat seine Aufgabe selbst zurück oder läuft sie ab, fehlt sie in
     // `aufgaben` (nur offene); dann zählt die Arbeit. Aufrüsten, wenn das Weckrufe auslöst.
     for f in anstehend::fehlbelegungen(inhalt, None) {
@@ -670,11 +683,12 @@ pub fn aufraeumen_kandidaten(inhalt: &Inhalt, jetzt: &Zeit, letzte: &std::collec
         if let Some(v) = f.verweis.as_deref() {
             let (frage, aufgabe) = (format!("antwort:{}/{v}", f.projekt), format!("aufgabe:{v}"));
             let zum_verweis = |b: &str| b == frage || b == aufgabe || b.starts_with(&format!("{aufgabe} "));
-            seit.extend(inhalt.speicher.vorgaenge.iter().filter(|x| x.bezug.as_deref().is_some_and(zum_verweis)).map(|x| x.erstellt.as_str()));
+            seit.extend(vorgaenge.iter().filter(|x| x.bezug.as_deref().is_some_and(zum_verweis)).map(|x| x.erstellt.as_str()));
             seit.extend(inhalt.speicher.aufgaben.iter().filter(|x| x.id == v).map(|x| x.geaendert.as_str()));
         }
         if faellig(&f.projekt, &seit, AUFRAEUMEN_OHNE_WEG_STUNDEN) {
-            let wert = if f.besitzer == format!("chat:{}", f.projekt) { f.id.clone() } else { format!("{} ({})", f.id, f.besitzer) };
+            let fremd = f.besitzer.starts_with("chat:") && f.besitzer != format!("chat:{}", f.projekt);
+            let wert = if fremd { format!("{} ({})", f.id, f.besitzer) } else { f.id.clone() };
             eintragen(&f.projekt, |a| &mut a.ohne_weg, wert);
         }
     }
@@ -706,14 +720,14 @@ pub async fn aufraeumen_lauf_mit(state: &AppState, inhalt: &Inhalt, jetzt: Zeit)
     if inhalt.speicher_fehlt {
         return;
     }
-    let letzte = match Speicher::im_hintergrund(speicher.clone(), |s| s.vorgaenge_alle()).await {
-        Ok(alle) => aufraeumen_letzte(&alle),
+    let alle = match Speicher::im_hintergrund(speicher.clone(), |s| s.vorgaenge_alle()).await {
+        Ok(alle) => alle,
         Err(e) => {
             warn!("Aufräumen: {e}");
             return;
         }
     };
-    for a in aufraeumen_kandidaten(inhalt, &jetzt, &letzte) {
+    for a in aufraeumen_kandidaten(inhalt, &jetzt, &aufraeumen_letzte(&alle), &alle) {
         let (titel, notiz, projekt) = (a.titel(), a.notiz(), a.projekt.clone());
         match Speicher::im_hintergrund(speicher.clone(), move |s| s.aufraeumen_anlegen(&projekt, &titel, &notiz, &jetzt)).await {
             Ok(Some(ereignisse)) => {
@@ -1743,7 +1757,7 @@ mod tests {
         let jung = s.arbeit_anlegen(neu_arbeit("Gerade erst angelegt", Some(bald)), &vor(AUFRAEUMEN_RUHT_TAGE - 1)).unwrap();
         let vorrat = s.arbeit_anlegen(neu_arbeit("Ruht mit Absicht im Vorrat", None), &vor(AUFRAEUMEN_RUHT_TAGE + 1)).unwrap();
         let inhalt = crate::api::anstehend::inhalt_sammeln(&state).await.unwrap();
-        let k = aufraeumen_kandidaten(&inhalt, &jetzt, &Default::default());
+        let k = aufraeumen_kandidaten(&inhalt, &jetzt, &Default::default(), &[]);
         let dashboard = k.iter().find(|a| a.projekt == "dashboard").expect("dashboard hat einen Kandidaten");
         assert_eq!(dashboard.ruht, std::slice::from_ref(&alt.id), "{k:?}");
         assert!(!dashboard.ruht.contains(&vorrat.id), "der Vorrat ruht mit Absicht");
@@ -1808,7 +1822,8 @@ mod tests {
         let leer = s.arbeit_anlegen(wartend("Verweis ins Leere", "a-20260101-9999"), &vor(3)).unwrap();
         s.aufgabe_erledigt(&verweis.id, None, &jetzt).unwrap();
         let inhalt = crate::api::anstehend::inhalt_sammeln(&state).await.unwrap();
-        let k = aufraeumen_kandidaten(&inhalt, &jetzt, &Default::default()).into_iter().find(|a| a.projekt == "dashboard").unwrap();
+        let k =
+            aufraeumen_kandidaten(&inhalt, &jetzt, &Default::default(), &s.vorgaenge_alle().unwrap()).into_iter().find(|a| a.projekt == "dashboard").unwrap();
         assert!(k.wartet.contains(&alt.id) && !k.wartet.contains(&jung.id), "{k:?}");
         assert!(k.ohne_weg.contains(&leer.id) && !k.ohne_weg.contains(&frisch.id), "{k:?}");
 
@@ -1830,11 +1845,20 @@ mod tests {
         s.vorgang_weiter(&zweiter, Zustand::Erledigt, "chat:dashboard", Some("geprüft, bleibt offen")).unwrap();
         // Was im letzten Weckruf stand (alt, leer), kommt nicht wieder; was damals noch jung war
         // (die junge Aufgabe, die gerade beantwortete Fehlbelegung) und inzwischen alt ist, schon.
-        let letzte = aufraeumen_letzte(&s.vorgaenge_alle().unwrap());
-        let k = aufraeumen_kandidaten(&inhalt, &spaeter(16), &letzte).into_iter().find(|a| a.projekt == "dashboard").unwrap();
+        let alle = s.vorgaenge_alle().unwrap();
+        let letzte = aufraeumen_letzte(&alle);
+        let k = aufraeumen_kandidaten(&inhalt, &spaeter(16), &letzte, &alle).into_iter().find(|a| a.projekt == "dashboard").unwrap();
         assert_eq!((k.wartet.as_slice(), k.ohne_weg.as_slice()), (std::slice::from_ref(&jung.id), std::slice::from_ref(&frisch.id)), "einmal je Stand: {k:?}");
         // Ohne neu fällig Gewordenes: kein dritter Weckruf.
-        assert!(aufraeumen_kandidaten(&inhalt, &spaeter(1), &letzte).iter().all(|a| a.projekt != "dashboard"), "nichts Neues");
+        assert!(aufraeumen_kandidaten(&inhalt, &spaeter(1), &letzte, &alle).iter().all(|a| a.projekt != "dashboard"), "nichts Neues");
+
+        // N1: Die Antwort lag 12 h vor dem erledigten Weckruf und ist beim nächsten Lauf (nach
+        // 8 Tagen) aus der Woche in `inhalt` gefallen; über alle Vorgänge zählt sie trotzdem.
+        let mut ohne_woche = crate::api::anstehend::inhalt_sammeln(&state).await.unwrap();
+        ohne_woche.speicher.vorgaenge.clear();
+        let nach_antwort: std::collections::BTreeMap<String, Zeit> = [("dashboard".to_string(), jetzt + chrono::Duration::hours(12))].into();
+        let k = aufraeumen_kandidaten(&ohne_woche, &spaeter(8), &nach_antwort, &alle).into_iter().find(|a| a.projekt == "dashboard").unwrap();
+        assert!(k.ohne_weg.contains(&frisch.id), "{k:?}");
     }
 
     /// Ränder der Zeit: ein Tag (JJJJ-MM-TT) zählt ab Mitternacht, Unlesbares nie.
@@ -1854,6 +1878,9 @@ mod tests {
         let voll = Aufraeumen { projekt: "p".into(), wartet: liste("a"), ruht: liste("ar"), ohne_weg: liste("ar") };
         let n = voll.notiz();
         assert!(n.chars().count() <= crate::api::vorgaenge::NOTIZ_HOECHSTENS && n.ends_with("weitere.") && !n.contains('…'), "{n}");
+        // Ohne Kennung heißt der Rest „N Einträge“, nicht „N weitere“.
+        let a = Aufraeumen { projekt: "p".into(), wartet: vec!["frage x".into()], ruht: vec![], ohne_weg: vec![] };
+        assert!(a.notiz_mit(0).ends_with("beim Inhaber: 1 Eintrag."), "{}", a.notiz_mit(0));
     }
 
     /// Ein Projekt im Temp-Ordner (neue Form) mit `daten/fragen.toml`.
