@@ -235,46 +235,6 @@
       "erstellt": "2026-10-29T08:00:00+01:00"
     },
     {
-      "art": "meldung",
-      "id": "m-2",
-      "projekt": "beispiel",
-      "projekt_titel": "Projekt beispiel",
-      "schwerpunkt": "Arbeit",
-      "schwerpunkt_reihenfolge": 2,
-      "wartet_auf_dich": false,
-      "titel": "Meldung m-2",
-      "stufe": {
-        "vorschlag": "bald",
-        "inhaber": null,
-        "wirksam": "bald",
-        "grund": "fest"
-      },
-      "frist": null,
-      "tage_bis": null,
-      "frist_stufe": null,
-      "zustand": "ungelesen",
-      "wartet_auf": null,
-      "verweis": null,
-      "vermerk": null,
-      "ziel": "/projects/beispiel#meldung-m-2",
-      "ziel_da": true,
-      "quelle": "datenspeicher:meldungen",
-      "hat_link": false,
-      "knopf": null,
-      "gestellt": null,
-      "frage": null,
-      "meldung": {
-        "art": "fertig",
-        "anzahl": 1,
-        "zuletzt": "2026-10-29T09:00:00+01:00",
-        "text": null,
-        "system": false,
-        "schluessel": "beispiel/m-2"
-      },
-      "von": "server",
-      "erstellt": "2026-10-29T09:00:00+01:00"
-    },
-    {
       "art": "aufgabe",
       "id": "a-20261029-0001",
       "projekt": "dashboard",

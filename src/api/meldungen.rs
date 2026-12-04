@@ -234,14 +234,16 @@ mod tests {
         assert_eq!(liste.len(), 2, "{l}");
         let fertig = liste.iter().find(|m| m["art"] == "fertig").unwrap();
         assert_eq!((fertig["schluessel"].as_str(), fertig["titel"].as_str()), (Some(format!("dashboard/fertig:{ar}").as_str()), Some("Fertig: Server bauen")));
-        // In „Anstehend“: als Meldung mit fester Stufe (fertig Bald, info Irgendwann), Ziel mit Anker.
+        // In „Anstehend“: info als Meldung mit fester Stufe und Ziel mit Anker; fertig verlangt
+        // nichts vom Inhaber und steht nur im Verlauf des Projekts (aktualisierungen).
         let (_, an) = schicke(&state, get("/api/anstehend?art=meldung")).await;
         let e = an["eintraege"].as_array().unwrap();
-        assert_eq!(e.len(), 2);
-        let f = e.iter().find(|x| x["meldung"]["art"] == "fertig").unwrap();
-        assert_eq!((f["stufe"]["wirksam"].as_str(), f["stufe"]["grund"].as_str()), (Some("bald"), Some("fest")));
-        assert_eq!(f["ziel"], format!("/projects/dashboard#meldung-{}", f["id"].as_str().unwrap()));
+        assert_eq!(e.len(), 1, "{an}");
+        assert!(e.iter().all(|x| x["meldung"]["art"] != "fertig"));
+        let (_, pr) = schicke(&state, get("/api/anstehend?projekt=dashboard")).await;
+        assert!(pr["aktualisierungen"].as_array().unwrap().iter().any(|x| x["titel"] == "Fertig: Server bauen"), "{pr}");
         let i = e.iter().find(|x| x["meldung"]["art"] == "info").unwrap();
+        assert_eq!(i["ziel"], format!("/projects/dashboard#meldung-{}", i["id"].as_str().unwrap()));
         assert_eq!((i["stufe"]["wirksam"].as_str(), i["meldung"]["anzahl"].as_u64()), (Some("irgendwann"), Some(2)));
         assert!(e.iter().all(|x| x["wartet_auf"].is_null()), "Meldungen warten nicht auf den Inhaber");
         let (_, nur) = schicke(&state, get("/api/anstehend?nur_fuer_mich=1")).await;

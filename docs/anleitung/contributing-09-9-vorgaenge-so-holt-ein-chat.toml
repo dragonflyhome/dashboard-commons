@@ -439,12 +439,12 @@ zeilen = [
   ['Prüfung deiner Seite rot (Fehler, nicht Hinweise)', 'fehler', 'dein Projekt; behoben, sobald pruefe ohne Fehler ist'],
   ['Frist einer Aufgabe, Frage oder Arbeit in höchstens zwei Tagen, oder vorbei', 'frist', 'das Projekt des Eintrags; behoben, wenn erledigt oder verschoben (nicht, wenn sich deine fragen.toml gerade nicht lesen lässt)'],
   ['Bote fehlt länger als zehn Minuten, während der Inhaber angemeldet ist', 'fehler (System)', 'dashboard, Ziel PC-Seite'],
-  ['Deine Arbeit steht auf fertig', 'fertig', 'dein Projekt'],
+  ['Deine Arbeit steht auf fertig', 'fertig', 'dein Projekt; nur im Verlauf (Aktualisierungen), nicht in „Anstehend“'],
 ]
 
 [[block]]
 text = '''
-Die Stufe einer Meldung ist fest: fehler und frist Jetzt, fertig Bald, info Irgendwann. Der Inhaber kann sie nicht umstufen, nur wegklicken. Wiederholt sich etwas (derselbe schluessel), entsteht keine zweite Meldung: anzahl zählt hoch, und sie ist wieder ungelesen. Ein Zustand (Prüfung rot, Frist nah, Bote fehlt) meldet sich nur einmal, bis er behoben ist.
+Die Stufe einer Meldung ist fest: fehler und frist Jetzt, fertig Bald, info Irgendwann. Eine Meldung fertig verlangt nichts vom Inhaber: Sie steht nur im Verlauf des Projekts (Aktualisierungen), nicht in „Anstehend“, im Band oder in der Zahl am Reiter, und braucht keinen Klick. Der Inhaber kann sie nicht umstufen, nur wegklicken. Wiederholt sich etwas (derselbe schluessel), entsteht keine zweite Meldung: anzahl zählt hoch, und sie ist wieder ungelesen. Ein Zustand (Prüfung rot, Frist nah, Bote fehlt) meldet sich nur einmal, bis er behoben ist.
 
 Selbst melden (nur fertig oder info, nur für dein Projekt):'''
 
