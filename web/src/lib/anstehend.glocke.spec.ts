@@ -71,7 +71,12 @@ describe('Glocke und Zähler „wartet“ (anstehend.ts)', () => {
 					'2026-10-30T09:30:00+01:00',
 					'2026-10-30T09:00:00+01:00'
 				),
-				roh('d', '2026-10-30T09:00:00+01:00', null, '2026-10-30T10:00:00+01:00')
+				roh('d', '2026-10-30T09:00:00+01:00', null, '2026-10-30T10:00:00+01:00'),
+				// „fertig“ verlangt nichts vom Inhaber, auch behoben nicht.
+				{
+					...roh('e', '2026-10-30T09:00:00+01:00', null, '2026-10-30T11:00:00+01:00'),
+					art: 'fertig'
+				}
 			]).map((x) => x.id)
 		).toEqual(['d', 'a']);
 	});

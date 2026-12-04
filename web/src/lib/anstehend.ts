@@ -530,9 +530,15 @@ export function glocke(eintraege: readonly AnstehendEintrag[]): GlockenAnsicht {
  * „behoben“ in der Liste der Glocke; neueste zuerst. Sie zählen nicht.
  */
 export function behobenUngelesen(meldungen: readonly Meldung[]): Meldung[] {
-	return meldungen
-		.filter((m) => m.behoben !== null && m.gelesen === null && m.archiviert === null)
-		.sort((a, b) => zeitWert(b.zuletzt) - zeitWert(a.zuletzt) || vergleich(b.id, a.id));
+	return (
+		meldungen
+			// Eine Meldung „fertig“ verlangt nichts vom Inhaber, auch behoben nicht.
+			.filter(
+				(m) =>
+					m.behoben !== null && m.gelesen === null && m.archiviert === null && m.art !== 'fertig'
+			)
+			.sort((a, b) => zeitWert(b.zuletzt) - zeitWert(a.zuletzt) || vergleich(b.id, a.id))
+	);
 }
 
 /**

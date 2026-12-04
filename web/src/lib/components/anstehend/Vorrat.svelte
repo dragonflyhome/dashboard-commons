@@ -4,14 +4,16 @@
 	 * Frist und ohne eigene Stufe des Inhabers (`/api/anstehend?vorrat=1`, die Regel steht im
 	 * Server: `im_vorrat`). Sie sind nicht aktuell, darum fehlen sie in der Liste darüber und
 	 * zählen weder am Reiter noch im Titel. Stuft der Inhaber eine davon selbst ein oder rückt
-	 * ihre Frist näher, steht sie wieder oben.
+	 * ihre Frist näher, steht sie wieder oben. Die Filter der Seite gelten auch hier.
 	 *
 	 * Zugeklappt, bis der Inhaber ihn aufklappt; gemerkt je Gerät (`zugeklappt`, Schlüssel
-	 * {@link KLAPP_VORRAT}). Lädt neu wie „Alle Fristen“.
+	 * {@link KLAPP_VORRAT}). Lädt neu wie „Alle Fristen“; schlägt ein Laden fehl, bleibt die
+	 * letzte Liste stehen, ohne Anmeldung verschwindet sie.
 	 */
+	import { tick } from 'svelte';
 	import EintragZeile from './EintragZeile.svelte';
 	import { anstehend } from '#lib/anstehend.svelte.ts';
-	import { ladeAnstehend, ordnen } from '#lib/anstehend.ts';
+	import { gefiltert, ladeAnstehend, ordnen, type AnstehendFilter } from '#lib/anstehend.ts';
 	import { freierKanal } from '#lib/freikanal.svelte.ts';
 	import { beiNeuemTagAmBlickort } from '#lib/himmel.svelte.ts';
 	import { live } from '#lib/live.svelte.ts';
@@ -20,25 +22,41 @@
 	import type { AnstehendEintrag, Stufe } from '$vertrag';
 
 	interface Props {
+		/** Die Filter der Seite (Art, nur für mich, Gruppe). */
+		filter: AnstehendFilter;
+		/** Fokusziel, wenn nach dem Umstufen auch das Klappteil verschwindet (die Überschrift der Seite). */
+		titel?: HTMLElement | null;
 		/** Für Tests; sonst das globale fetch. */
 		fetchFn?: typeof fetch;
 	}
-	let { fetchFn = (...a) => fetch(...a) }: Props = $props();
+	let { filter, titel = null, fetchFn = (...a) => fetch(...a) }: Props = $props();
 
 	let liste = $state<AnstehendEintrag[] | null>(null);
+	let kopf = $state<HTMLElement | null>(null);
 	let anfrage = 0;
 	const offen = $derived(zugeklappt.has(KLAPP_VORRAT));
+	const sichtbar = $derived(liste === null ? [] : gefiltert(liste, filter));
 
 	async function laden(): Promise<void> {
 		const nr = ++anfrage;
 		const l = await ladeAnstehend(mitZugang(fetchFn), null, true);
-		if (nr === anfrage)
-			liste = Array.isArray(l.liste?.eintraege) ? ordnen(l.liste.eintraege) : null;
+		if (nr !== anfrage) return;
+		if (l.stand === 'fehler') return;
+		// Eine Antwort ohne Liste (fremde Form) zählt wie keine; sonst die Einträge, geordnet.
+		const eintraege: unknown = l.liste?.eintraege;
+		liste = Array.isArray(eintraege) ? ordnen(eintraege as AnstehendEintrag[]) : null;
 	}
 
+	/**
+	 * Nach dem Umstufen verschwindet die Zeile samt ihrem Knopf (sie steht jetzt oben). Liegt
+	 * der Fokus danach nirgends, geht er auf den Kopf des Vorrats, sonst auf die Überschrift.
+	 */
 	async function umstufen(e: AnstehendEintrag, stufe: Stufe | null): Promise<void> {
 		await anstehend.umstufen(e, stufe);
 		await laden();
+		await tick();
+		const aktiv = document.activeElement;
+		if (aktiv === null || aktiv === document.body) (kopf ?? titel)?.focus();
 	}
 	const onumstufen = (e: AnstehendEintrag, stufe: Stufe | null): void => {
 		void umstufen(e, stufe);
@@ -72,7 +90,7 @@
 	});
 </script>
 
-{#if liste !== null && liste.length > 0}
+{#if sichtbar.length > 0}
 	<details
 		class="card vorrat"
 		open={offen}
@@ -80,18 +98,15 @@
 			if (ev.currentTarget.open !== offen) umklappen(KLAPP_VORRAT);
 		}}
 	>
-		<summary>
-			<h2>Vorrat <span class="anzahl">{liste.length}</span></h2>
+		<summary bind:this={kopf}>
+			<h2>Vorrat <span class="anzahl">{sichtbar.length}</span></h2>
 		</summary>
 		<p class="muted small">
 			Arbeiten, die als Nächstes kommen, aber gerade niemand betreibt; ohne nahe Frist. Sie zählen
 			nicht oben. Stufst du eine selbst ein, steht sie wieder in der Liste.
 		</p>
-		{#if anstehend.umstufenFehler}
-			<p class="block-error" role="alert">{anstehend.umstufenFehler}</p>
-		{/if}
 		<ul class="plain liste">
-			{#each liste as e (`${e.art}-${e.projekt}-${e.id}`)}
+			{#each sichtbar as e (`${e.art}-${e.projekt}-${e.id}`)}
 				<EintragZeile
 					eintrag={e}
 					gesperrt={anstehend.beschaeftigt !== null}

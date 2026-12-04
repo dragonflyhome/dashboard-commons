@@ -105,7 +105,7 @@ function ohneVorrat(l: AltListe): AltListe {
 		(e) =>
 			e.art === 'arbeit' &&
 			e.zustand === 'als-naechstes' &&
-			e.stufe.grund !== 'inhaber' &&
+			e.stufe.inhaber === null &&
 			(e.tage_bis === null || e.tage_bis > l.frist_bald_tage)
 	);
 	const zaehler = { ...l.zaehler };

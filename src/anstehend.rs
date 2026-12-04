@@ -445,7 +445,8 @@ pub fn im_vorrat(e: &AnstehendEintrag) -> bool {
     e.art == EintragsArt::Arbeit
         && e.zustand == ArbeitsStand::AlsNaechstes.wort()
         && !e.schritte.iter().any(|s| matches!(s.stand, ArbeitsStand::Laeuft | ArbeitsStand::Wartet))
-        && e.stufe.grund != StufenGrund::Inhaber
+        // Die Stufe des Inhabers selbst, nicht der Grund: Eine Frist kann den Grund überschreiben.
+        && e.stufe.inhaber.is_none()
         && e.tage_bis.is_none_or(|t| t > FRIST_BALD_TAGE)
 }
 
@@ -1789,7 +1790,7 @@ zeitzone = \"Australia/Sydney\"
         let mut e = alle_eintraege(&i).into_iter().find(|e| e.art == EintragsArt::Arbeit).unwrap();
         e.zustand = ArbeitsStand::AlsNaechstes.wort().into();
         e.schritte.clear();
-        e.stufe.grund = StufenGrund::Vorschlag;
+        (e.stufe.grund, e.stufe.inhaber) = (StufenGrund::Vorschlag, None);
         e.tage_bis = None;
         assert!(im_vorrat(&e), "ruhend, ohne Frist");
         let mit = |f: &dyn Fn(&mut AnstehendEintrag)| {
@@ -1800,7 +1801,8 @@ zeitzone = \"Australia/Sydney\"
         assert!(!mit(&|x| x.tage_bis = Some(FRIST_BALD_TAGE)), "Frist genau am Grenztag");
         assert!(mit(&|x| x.tage_bis = Some(FRIST_BALD_TAGE + 1)), "Frist danach");
         assert!(!mit(&|x| x.tage_bis = Some(-1)), "Frist gestern");
-        assert!(!mit(&|x| x.stufe.grund = StufenGrund::Inhaber), "Stufe vom Inhaber");
+        assert!(!mit(&|x| x.stufe.inhaber = Some(Stufe::Bald)), "Stufe vom Inhaber");
+        assert!(!mit(&|x| (x.stufe.inhaber, x.stufe.grund) = (Some(Stufe::Bald), StufenGrund::Frist)), "Stufe vom Inhaber, Grund Frist");
         assert!(mit(&|x| x.stufe.grund = StufenGrund::Vorschlag), "Stufe nur vorgeschlagen");
         let schritt = |stand, angeboten: Option<&str>| Schritt {
             nr: 1,

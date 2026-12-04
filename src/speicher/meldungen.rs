@@ -57,7 +57,9 @@ pub enum Wiederholung {
     /// Ist sie behoben und kommt der Zustand wieder, zählt das wie `Zaehlen`.
     Zustand,
     /// Einmal genug (Arbeit fertig, Chat meldet fertig mit Verweis auf sie):
-    /// gibt es sie schon, bleibt sie, wie sie ist.
+    /// gibt es sie schon, bleibt sie, wie sie ist. Gesucht wird nur außerhalb des
+    /// Archivs: Ist eine Fertig-Meldung nach sieben Tagen archiviert, entsteht beim
+    /// nächsten Fertig derselben Arbeit eine neue (selten doppelt im Verlauf).
     Einmal,
 }
 

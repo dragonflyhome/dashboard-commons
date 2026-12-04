@@ -255,7 +255,7 @@
 	{/if}
 
 	<!-- Was niemand betreibt und keine nahe Frist hat, zugeklappt unter der Liste. -->
-	<Vorrat />
+	<Vorrat {filter} {titel} />
 	<!-- Etappe B3: die Fristen aller Projekte, zugeklappt unter der Liste. -->
 	<AlleFristen />
 {/if}

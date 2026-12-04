@@ -463,3 +463,60 @@ describe('Seite „Anstehend“: Vorrat', () => {
 		}
 	});
 });
+
+describe('Seite „Anstehend“: Vorrat umstufen und filtern', () => {
+	it('Umstufen holt die Arbeit nach oben; der Fokus geht auf die Überschrift', async () => {
+		const basis = beispielListe();
+		const ruhend = eintrag({
+			art: 'arbeit',
+			id: 'ar-20261029-0099',
+			titel: 'Irgendwann einmal',
+			zustand: 'als-naechstes'
+		});
+		let eingestuft = false;
+		vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+			if (init?.method === 'POST') {
+				eingestuft = true;
+				return Promise.resolve(json({ einstufung: {}, geaendert: true }));
+			}
+			if (url.includes('vorrat=1'))
+				return Promise.resolve(json({ ...basis, eintraege: eingestuft ? [] : [ruhend] }));
+			if (url === '/api/anstehend') {
+				const oben = { ...ruhend, stufe: { ...ruhend.stufe, inhaber: 'jetzt', wirksam: 'jetzt' } };
+				return Promise.resolve(
+					json(eingestuft ? { ...basis, eintraege: [oben, ...basis.eintraege] } : basis)
+				);
+			}
+			return Promise.resolve(json({ offen: 0, aufgaben: [] }));
+		});
+		zeige();
+		const gruppe = await screen.findByRole('group', { name: 'Wann dran? Irgendwann einmal' });
+		const knopf = within(gruppe).getByRole('button', { name: 'Jetzt' });
+		knopf.focus();
+		await fireEvent.click(knopf);
+		await waitFor(() => {
+			expect(screen.queryByRole('heading', { level: 2, name: /^Vorrat/ })).toBeNull();
+		});
+		const jetzt = screen.getByRole('region', { name: /Jetzt/ });
+		expect(within(jetzt).getByText('Irgendwann einmal')).toBeInTheDocument();
+		await waitFor(() => {
+			expect(document.activeElement).toBe(
+				screen.getByRole('heading', { level: 1, name: 'Anstehend' })
+			);
+		});
+	});
+
+	it('die Filter der Seite gelten auch im Vorrat', async () => {
+		const basis = beispielListe();
+		const ruhend = eintrag({ art: 'arbeit', id: 'ar-20261029-0099', zustand: 'als-naechstes' });
+		vi.stubGlobal('fetch', (url: string) => {
+			if (url.includes('vorrat=1')) return Promise.resolve(json({ ...basis, eintraege: [ruhend] }));
+			if (url === '/api/anstehend') return Promise.resolve(json(basis));
+			return Promise.resolve(json({ offen: 0, aufgaben: [] }));
+		});
+		zeige('?art=frage');
+		await screen.findByRole('list', { name: 'Anzahl nach Stufe' });
+		await ruhe();
+		expect(screen.queryByRole('heading', { level: 2, name: /^Vorrat/ })).toBeNull();
+	});
+});
