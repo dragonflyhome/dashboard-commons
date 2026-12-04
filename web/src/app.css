@@ -884,8 +884,11 @@ select {
 	--knopf-gewicht: 600;
 	--pille-rundung: 0.6rem;
 	--symbol-strich: 1.75;
-	/* Die Leiste unten wie dunkle Erde: Hintergrund mit dem dunklen Braun der Rolle --b-wartet-auf. */
-	--kopf-flaeche: color-mix(in srgb, var(--hintergrund) 70%, var(--b-wartet-auf));
+	/* Die Leiste unten wie dunkle Erde, nur im dunklen Schema: hell machte das Braun Nebentext und Links zu leise (kontrast.spec.ts). */
+	--kopf-flaeche: light-dark(
+		color-mix(in srgb, var(--flaeche) 85%, transparent),
+		color-mix(in srgb, var(--hintergrund) 70%, var(--b-wartet-auf))
+	);
 }
 :root[data-vorlage='klar'],
 [data-vorlage-vorschau='klar'] {
@@ -990,6 +993,15 @@ select {
 	body::after {
 		display: none;
 	}
+	/* Auch die Schatten der Vorlagen; den Mond blendet Mondbild.svelte selbst aus. */
+	:root[data-vorlage],
+	[data-vorlage-vorschau] {
+		--shadow: none;
+		--shadow-hover: none;
+		--shadow-gross: none;
+		--shadow-bild: none;
+		--knopf-schatten: none;
+	}
 }
 
 @keyframes vorlage-atmen {
@@ -1058,6 +1070,25 @@ select {
 }
 :root[data-kopf-lage='unten'] footer {
 	order: 2;
+}
+/* Haftende Hinweise und der Knopf „Vorlesen“ (Vorlesen.svelte) stehen über der
+   Leiste, nie unter oder auf ihr (Live-Punkt, Schloss); der Rollabstand hält den
+   Fokus über beiden (WCAG 2.4.11). Die Regeln mit :has stehen nach der Lage, damit sie gewinnen.
+   Nur breit: Unter 37.5rem steht die Leiste nicht haftend am Seitenende (+layout.svelte),
+   dort läge der angehobene Knopf auf Schloss und Live-Punkt. */
+@media (width > 37.5rem) {
+	:root[data-kopf-lage='unten'] .haftend {
+		bottom: calc(var(--kopf-hoehe) + 8px);
+	}
+	:root[data-kopf-lage='unten'] .vorlesen {
+		bottom: calc(var(--kopf-hoehe) + 1rem);
+	}
+	:root[data-kopf-lage='unten']:has(.vorlesen) {
+		scroll-padding-bottom: calc(var(--kopf-hoehe) + 4rem);
+	}
+	:root[data-kopf-lage='unten']:has(.haftend) {
+		scroll-padding-bottom: calc(40vh + 16px + var(--kopf-hoehe));
+	}
 }
 @media (min-width: 64rem) {
 	/* Die feste Seitenleiste klebt dann oben am Fenster. */

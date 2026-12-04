@@ -109,6 +109,18 @@ export const UEBRIGE_NAMEN = /** @type {const} */ ([
 ]);
 
 /**
+ * Die Namen aus UEBRIGE_NAMEN, die Maße ändern (Höhe, Rand, Griff, Symbol). Eine
+ * Vorlage, die einen davon setzt, kann Zeilen sprengen; darum läuft sie in
+ * tests/skripte/thema-edge.mjs bei 360 und 1280 px.
+ */
+export const MASS_NAMEN = /** @type {const} */ ([
+	'--knopf-hoehe',
+	'--knopf-rand',
+	'--regler-griff-groesse',
+	'--symbol-groesse'
+]);
+
+/**
  * Vorsilben, unter denen jeder Name gilt: die nummerierten Reihen, die Maße
  * des Toolkits und die externen Vorgaben (für die gelten eigene Auflagen,
  * siehe src/stilregeln.js). Bewusst keine Vorsilbe `--text-`.

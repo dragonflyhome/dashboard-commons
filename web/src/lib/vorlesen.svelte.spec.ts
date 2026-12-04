@@ -2,6 +2,8 @@
  * Vorlesen: nur Stimmen auf dem Gerät, Markierung nur im Hauptbereich, nie
  * die Glocke; der Knopf erscheint nur mit Wahl „An“ und lokaler Stimme.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -156,5 +158,28 @@ describe('Knopf „Vorlesen“', () => {
 		await vi.waitFor(() => {
 			expect(screen.queryByRole('button')).toBeNull();
 		});
+	});
+
+	it('Leiste unten: der Knopf steht über ihr, nie auf Live-Punkt und Schloss', async () => {
+		ausgabe([stimme('de-DE', true)]);
+		vorlesenSetzen('an');
+		render(Knopf);
+		// app.css trifft den Knopf über seine Klasse; ohne Layout in jsdom zählen die Regeln.
+		expect(await screen.findByRole('button', { name: 'Vorlesen' })).toHaveClass('vorlesen');
+		const stil = readFileSync(join(import.meta.dirname, '..', 'app.css'), 'utf8').replace(
+			/\s+/g,
+			' '
+		);
+		// Nur breit: Unter 37.5rem steht die Leiste am Seitenende, angehoben läge der Knopf auf Schloss und Live-Punkt.
+		const ab = stil.indexOf('@media (width > 37.5rem) {');
+		expect(ab).toBeGreaterThan(-1);
+		const breit = stil.slice(ab, stil.indexOf('} }', ab) + 3);
+		expect(stil.replace(breit, '')).not.toContain(":root[data-kopf-lage='unten'] .vorlesen");
+		expect(breit).toContain(
+			":root[data-kopf-lage='unten'] .vorlesen { bottom: calc(var(--kopf-hoehe) + 1rem); }"
+		);
+		expect(breit).toContain(
+			":root[data-kopf-lage='unten']:has(.vorlesen) { scroll-padding-bottom: calc(var(--kopf-hoehe) + 4rem); }"
+		);
 	});
 });

@@ -14,6 +14,8 @@
  * mit gesperrtem Speicher gilt einfach System.
  */
 
+import { titelleisteFaerben } from './farbset.ts';
+
 /** Schlüssel im localStorage, derselbe wie im Skript in app.html. */
 export const THEMA_SCHLUESSEL = 'dashboard-thema';
 
@@ -92,6 +94,8 @@ export function themaAnwenden(
 			fuer === 'dunkel' ? '(prefers-color-scheme: dark)' : '(prefers-color-scheme: light)';
 		meta.setAttribute('media', gilt === null ? system : gilt === fuer ? 'all' : 'not all');
 	}
+	// Bei einem Farbset folgt die Titelleiste dem neuen Hintergrund.
+	titelleisteFaerben(doc);
 }
 
 /** Merkt die Wahl (System löscht sie) und wendet sie an. */

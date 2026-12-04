@@ -60,10 +60,21 @@
 		'Hell von Sonnenaufgang bis Sonnenuntergang an deinem Blickort, sonst dunkel. Ohne Anmeldung wie dein PC.';
 
 	let thema = $state<Thema>('system');
-	/** Was zuletzt angewendet wurde; daraus wird beim Wechsel die vorige Wahl. */
-	let stand: Thema = 'system';
-	let vorige = $state<Thema | null>(null);
+	/** Was zuletzt angewendet wurde, je Achse; daraus wird beim Wechsel die vorige Wahl (bind:wert ist dann schon neu). */
+	let stand = {
+		thema: 'system' as Thema,
+		vorlage: 'standard' as Vorlage,
+		farbset: 'standard' as Farbset,
+		bewegung: 'system' as Bewegung,
+		vorlesen: 'aus' as Vorlesen
+	};
+	/** „Rückgängig“ für die zuletzt geänderte Achse; null vor der ersten Wahl. */
+	let rueckgaengig = $state<(() => void) | null>(null);
 	let meldung = $state('');
+	/** Vorlesen steht weiter unten; der Knopf hier oben nennt darum seine Achse. */
+	const rueckName = $derived(
+		meldung.startsWith('Vorlesen:') ? 'Vorlesen rückgängig' : 'Rückgängig'
+	);
 	let systemDunkel = $state(false);
 	let bewegung = $state<Bewegung>('system');
 	let vorlage = $state<Vorlage>('standard');
@@ -92,11 +103,11 @@
 
 	onMount(() => {
 		thema = themaLesen();
-		stand = thema;
 		bewegung = bewegungLesen();
 		vorlage = vorlageLesen();
 		farbset = farbsetLesen();
 		vorlesen = vorlesenLesen();
+		stand = { thema, vorlage, farbset, bewegung, vorlesen };
 		const stimmeAb = stimmeBeobachten((s) => {
 			stimmeDa = s !== null;
 		});
@@ -113,42 +124,67 @@
 	});
 
 	function anwenden(neu: Thema): void {
-		if (neu === stand) return;
-		vorige = stand;
-		stand = neu;
+		if (neu === stand.thema) return;
+		const alt = stand.thema;
+		rueckgaengig = () => {
+			anwenden(alt);
+		};
+		stand.thema = neu;
 		thema = neu;
 		themaSetzen(neu);
 		meldung = `Hell oder dunkel: ${name(neu)}.`;
 	}
 
-	function vorlageWaehlen(neu: Vorlage): void {
+	/** Die Vorlage bringt ihr Farbset mit; „Rückgängig“ gibt beide zurück, wie sie vorher waren. */
+	function vorlageWaehlen(neu: Vorlage, set: Farbset = vorlageDaten(neu).farbset): void {
+		const { vorlage: altV, farbset: altF } = stand;
+		rueckgaengig = () => {
+			vorlageWaehlen(altV, altF);
+		};
+		stand.vorlage = neu;
+		stand.farbset = set;
 		vorlage = neu;
 		vorlageSetzen(neu);
-		farbset = vorlageDaten(neu).farbset;
-		farbsetSetzen(farbset);
-		meldung = `Vorlage: ${vorlageDaten(neu).text}, mit dem Farbset ${farbsetName(farbset)}.`;
+		farbset = set;
+		farbsetSetzen(set);
+		meldung = `Vorlage: ${vorlageDaten(neu).text}, mit dem Farbset ${farbsetName(set)}.`;
 	}
 
 	function farbsetWaehlen(neu: Farbset): void {
+		const alt = stand.farbset;
+		rueckgaengig = () => {
+			farbsetWaehlen(alt);
+		};
+		stand.farbset = neu;
 		farbset = neu;
 		farbsetSetzen(neu);
 		meldung = `Farbset: ${farbsetName(neu)}.`;
 	}
 
 	function bewegungWaehlen(neu: Bewegung): void {
+		const alt = stand.bewegung;
+		rueckgaengig = () => {
+			bewegungWaehlen(alt);
+		};
+		stand.bewegung = neu;
 		bewegung = neu;
 		bewegungSetzen(neu);
 		meldung = neu === 'aus' ? 'Bewegung: aus.' : 'Bewegung: wie dein PC.';
 	}
 
 	function vorlesenWaehlen(neu: Vorlesen): void {
+		const alt = stand.vorlesen;
+		rueckgaengig = () => {
+			vorlesenWaehlen(alt);
+		};
+		stand.vorlesen = neu;
 		vorlesen = neu;
 		vorlesenSetzen(neu);
 		meldung = neu === 'an' ? 'Vorlesen: an.' : 'Vorlesen: aus.';
 	}
 
 	function zurueck(): void {
-		if (vorige !== null) anwenden(vorige);
+		rueckgaengig?.();
 	}
 </script>
 
@@ -253,8 +289,8 @@
 	</Wahl>
 	<p class="wahl-zeile small">
 		<span role="status">{meldung}</span>
-		{#if vorige !== null}
-			<button type="button" class="zurueck" onclick={zurueck}>Rückgängig</button>
+		{#if rueckgaengig !== null}
+			<button type="button" class="zurueck" onclick={zurueck}>{rueckName}</button>
 		{/if}
 	</p>
 	<Wahl

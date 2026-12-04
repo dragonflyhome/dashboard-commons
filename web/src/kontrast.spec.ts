@@ -808,3 +808,154 @@ describe('Farbsets', () => {
 		expect(kopf).not.toContain('data-vorlage');
 	});
 });
+
+/**
+ * Gestaltungsvorlagen über jedem Farbset, hell und dunkel: Text, Nebentext und
+ * Links auf der Kopfleiste (+layout.svelte, --kopf-flaeche, durchscheinend über
+ * der Seite) und, bei einer Vorlage mit Mondbild, auf dem Mond hinter dem
+ * Inhalt (Mondbild.svelte). Für „kontrast“ gilt Text ab 7:1 wie oben.
+ */
+const vorlageBlock = (wert: string): Token =>
+	wert === 'standard'
+		? {}
+		: token(
+				block(
+					CSS,
+					new RegExp(
+						`^:root\\[data-vorlage='${wert}'\\],\\s*\\[data-vorlage-vorschau='${wert}'\\]\\s*\\{`,
+						'm'
+					)
+				)
+			);
+const GESTALT_FAELLE: [string, string, 'hell' | 'dunkel', Token][] = VORLAGEN.flatMap((v) =>
+	FARBSETS.flatMap((f) =>
+		(['hell', 'dunkel'] as const).map((schema): [string, string, 'hell' | 'dunkel', Token] => [
+			v.wert,
+			f.wert,
+			schema,
+			{
+				...(schema === 'hell' ? HELL : DUNKEL),
+				...(f.wert === 'standard' ? {} : farbsetBlock(f.wert)),
+				...vorlageBlock(v.wert),
+				__schema: schema
+			}
+		])
+	)
+);
+const TEXT_AUF: [string, string][] = [
+	['--vordergrund', 'Text'],
+	['--vordergrund-leise', 'Nebentext'],
+	['--grundfarbe', 'Links']
+];
+
+/**
+ * Kontrast von `vorne` auf dem hellsten Fleck des Monds (Mondbild.svelte): der
+ * beleuchtete Teil (--mond) über der Scheibe über der Seite. Schein und Scheibe
+ * malen mit --mond und höchstens so kräftig.
+ */
+function aufDemMond(t: Token, vorne: string): number {
+	const mond = quelle('lib', 'components', 'Mondbild.svelte');
+	const name = /--mond: (light-dark\(.*?\)\));/.exec(mond)?.[1];
+	const scheibe =
+		/\.dunkel \{ fill: (color-mix\(in srgb, var\(--mond\) [\d.]+%, transparent\));/.exec(mond)?.[1];
+	if (
+		name === undefined ||
+		scheibe === undefined ||
+		!mond.includes('.hell { fill: var(--mond); }') ||
+		!mond.includes('filter: drop-shadow(0 0 1.5rem var(--mond));')
+	)
+		throw new Error('Mondbild.svelte anders gebaut');
+	const tm: Token = { ...t, '--mond': name };
+	const unten = ueber(
+		farbe('var(--mond)', tm),
+		ueber(farbe(scheibe, tm), farbe('var(--hintergrund)', tm))
+	);
+	const lo = leuchtdichte(ueber(farbe(wert(vorne), tm), unten));
+	const lu = leuchtdichte(unten);
+	return (Math.max(lo, lu) + 0.05) / (Math.min(lo, lu) + 0.05);
+}
+
+describe('Gestaltungsvorlagen: Kopfleiste und Mond', () => {
+	const mindest = (farbset: string): number => (farbset === 'kontrast' ? 7 : 4.5);
+
+	it.each(GESTALT_FAELLE)(
+		'Vorlage „%s“, Farbset „%s“, %s: Text auf der Kopfleiste',
+		(_v, f, _s, t) => {
+			const zu = TEXT_AUF.map(([vorne, was]) => ({
+				was,
+				k: Number(kontrast(t, vorne, '--kopf-flaeche', '--hintergrund').toFixed(2))
+			})).filter((z) => z.k < mindest(f));
+			expect(zu).toEqual([]);
+		}
+	);
+
+	it.each(GESTALT_FAELLE.filter(([v]) => v === 'mondnacht'))(
+		'Vorlage „%s“, Farbset „%s“, %s: Text auf dem Mond',
+		(_v, f, _s, t) => {
+			const zu = TEXT_AUF.map(([vorne, was]) => ({
+				was,
+				k: Number(aufDemMond(t, vorne).toFixed(2))
+			})).filter((z) => z.k < mindest(f));
+			expect(zu).toEqual([]);
+		}
+	);
+
+	it('der Mond gehört zu genau den Vorlagen mit Fähigkeit mondbild', () => {
+		expect(
+			VORLAGEN.filter((v) => (v.faehigkeiten as readonly string[]).includes('mondbild')).map(
+				(v) => v.wert
+			)
+		).toEqual(['mondnacht']);
+	});
+
+	it('mehr Kontrast, erzwungene Farben und Druck: kein Mond, keine Schatten der Vorlagen', () => {
+		const abfrage = '@media (forced-colors: active), (prefers-contrast: more), print';
+		expect(quelle('lib', 'components', 'Mondbild.svelte')).toContain(
+			`${abfrage} { .mondbild { display: none; } }`
+		);
+		const regel = token(
+			block(
+				block(CSS, new RegExp(`${abfrage.replace(/[()]/g, '\\$&')}\\s*\\{`)),
+				/:root\[data-vorlage\],\s*\[data-vorlage-vorschau\]\s*\{/
+			)
+		);
+		expect(regel).toEqual({
+			'--shadow': 'none',
+			'--shadow-hover': 'none',
+			'--shadow-gross': 'none',
+			'--shadow-bild': 'none',
+			'--knopf-schatten': 'none'
+		});
+	});
+});
+
+/**
+ * Erzwungene Farben (Windows-Kontrast): Der Browser malt Flächen in Canvas;
+ * was einen Zustand nur über background zeigt (Schalter an/aus, gewähltes
+ * Segment, markierter Eintrag), bekommt dort Systemfarben.
+ */
+describe('Erzwungene Farben: Zustand bleibt sichtbar', () => {
+	it.each([
+		[
+			'Schalter.svelte',
+			[
+				'.daumen { background: CanvasText;',
+				".spur[data-state='checked'] { background: Highlight;",
+				".daumen[data-state='checked'] { background: HighlightText;"
+			]
+		],
+		[
+			'Wahl.svelte',
+			[".segment[data-state='checked'] { background: Highlight; color: HighlightText;"]
+		],
+		[
+			'Auswahl.svelte',
+			['.eintrag[data-highlighted] { background: Highlight; color: HighlightText;']
+		]
+	])('%s', (datei, stellen) => {
+		const text = quelle('lib', 'katalog', 'grund', datei);
+		const ab = text.indexOf('@media (forced-colors: active) {');
+		expect(ab).toBeGreaterThan(-1);
+		for (const s of stellen) expect(text.slice(ab)).toContain(s);
+	});
+});

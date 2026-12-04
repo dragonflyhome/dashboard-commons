@@ -136,6 +136,15 @@
 		color: var(--on-accent);
 		font-weight: 600;
 	}
+	/* Erzwungene Farben: Der Browser malte das gewählte Segment wie die anderen in Canvas. */
+	/* stylelint-disable scale-unlimited/declaration-strict-value -- Systemfarben gelten nur bei erzwungenen Farben; Token gibt es dort keine */
+	@media (forced-colors: active) {
+		.segment[data-state='checked'] {
+			background: Highlight;
+			color: HighlightText;
+		}
+	}
+	/* stylelint-enable scale-unlimited/declaration-strict-value */
 	/* Karten-Form (Etappe S2): die Gruppe nimmt die Breite, der Name steht darüber. */
 	.wahl.mit-karten {
 		display: flex;

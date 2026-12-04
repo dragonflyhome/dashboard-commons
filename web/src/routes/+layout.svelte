@@ -100,11 +100,10 @@
 		// Titelleiste (theme-color, angeheftete App). Das tat bis S2 der Schalter im Fuß;
 		// gewählt wird jetzt auf der Seite Einstellungen.
 		themaAnwenden(themaLesen());
-		// Gestaltungsvorlagen: Lage der Kopfleiste und Fähigkeiten aus der Vorlage,
-		// Titelleiste in der Farbe des Farbsets; Wechsel kommen aus den Einstellungen.
+		// Gestaltungsvorlagen: Lage der Kopfleiste und Fähigkeiten aus der Vorlage; die Titelleiste
+		// in der Farbe des Farbsets färbt themaAnwenden oben. Wechsel kommen aus den Einstellungen.
 		vorlage = vorlageLesen();
 		vorlageAnwenden(vorlage);
-		titelleisteFaerben();
 		const gestaltung = (): void => {
 			vorlage = vorlageLesen();
 			titelleisteFaerben();

@@ -160,6 +160,8 @@ spalten = ['Datei', 'Regel', 'Anzahl', 'Grund']
 zeilen = [
   ['app.css', 'dashboard/feste-farbe', '1', 'Token-Definitionen: nur hier entstehen die Farben'],
   ['app.css', 'declaration-no-important', '2', 'Bewegung abschalten muss jede Animation überstimmen, auch die in Bausteinen; gesperrt (gestrichelter Rand, Etappe B2) muss den Rand jedes Bausteins überstimmen'],
+  ['lib/katalog/grund/Wahl.svelte', 'scale-unlimited/declaration-strict-value', '1', 'Systemfarben gelten nur bei erzwungenen Farben; Token gibt es dort keine'],
+  ['lib/katalog/grund/Auswahl.svelte', 'scale-unlimited/declaration-strict-value', '1', 'Systemfarben gelten nur bei erzwungenen Farben; Token gibt es dort keine'],
   ['lib/components/anstehend/EintragZeile.svelte', 'svelte/no-navigation-without-resolve', '1', 'zielHref baut mit resolve()'],
   ['lib/components/aufgaben/AufgabenKasten.svelte', 'svelte/no-navigation-without-resolve', '1', 'Ziel liegt außerhalb der App (vom Server geprüft: https oder localhost)'],
   ['lib/components/kopf/Brotkrumen.svelte', 'svelte/no-navigation-without-resolve', '1', 'adresse() baut mit resolve(), dazu die Sprungmarke #projekte'],

@@ -32,14 +32,21 @@
 		width: min(28vw, 14rem);
 		height: min(28vw, 14rem);
 		pointer-events: none;
-		filter: drop-shadow(0 0 1.5rem color-mix(in srgb, var(--vordergrund) 25%, transparent));
+		/* Der hellste Ton des Monds, so gedämpft, dass Text davor 4,5:1 behält (kontrast.spec.ts):
+		   hell die Kartenfläche (heller als die Seite), dunkel wenig Textfarbe. */
+		--mond: light-dark(var(--flaeche), color-mix(in srgb, var(--vordergrund) 11%, transparent));
+		filter: drop-shadow(0 0 1.5rem var(--mond));
 	}
 	.dunkel {
-		fill: color-mix(in srgb, var(--vordergrund) 12%, transparent);
+		fill: color-mix(in srgb, var(--mond) 40%, transparent);
 	}
-	/* Gedämpft, damit Text davor lesbar bleibt. */
 	.hell {
-		fill: var(--vordergrund);
-		opacity: 0.35;
+		fill: var(--mond);
+	}
+	/* Mehr Kontrast, erzwungene Farben und Druck: kein Schmuck hinter dem Text. */
+	@media (forced-colors: active), (prefers-contrast: more), print {
+		.mondbild {
+			display: none;
+		}
 	}
 </style>

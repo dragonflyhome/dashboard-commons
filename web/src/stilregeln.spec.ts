@@ -12,6 +12,7 @@ import {
 	ALTE_NAMEN,
 	FARBROLLEN,
 	FARBROLLEN_JE_SCHEMA,
+	MASS_NAMEN,
 	UEBRIGE_NAMEN,
 	VORSILBEN
 } from './lib/rollen.js';
@@ -501,6 +502,18 @@ describe('Liste der Namen', () => {
 			(n) => !inAppCss.has(n) && n !== '--karte-oben'
 		);
 		expect(ohne).toEqual([]);
+	});
+
+	it('führt die Maß-Namen als Teil der übrigen Namen', () => {
+		for (const name of MASS_NAMEN) expect(uebrige).toContain(name);
+	});
+
+	it('die Vorlagen mit Maß-Namen sind die, die thema-edge.mjs bei 360 und 1280 px lädt (dieselbe Suche)', () => {
+		// Wie massVorlagen() in tests/skripte/thema-edge.mjs.
+		const mass = [...css.matchAll(/^:root\[data-vorlage='([a-z]+)'\],[^{]*\{([^}]*)\}/gm)]
+			.filter(([, , inhalt = '']) => MASS_NAMEN.some((n) => inhalt.includes(`${n}:`)))
+			.map(([, wert]) => wert);
+		expect(mass).toEqual(['papier', 'garten', 'polarlicht', 'klar']);
 	});
 
 	it('führt die Farbrollen je Schema als Teil der Farbrollen', () => {

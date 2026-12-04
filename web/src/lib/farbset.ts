@@ -60,15 +60,18 @@ export function farbsetSetzen(f: Farbset, doc: Document = document): void {
 
 /**
  * Farbe der Titelleiste (theme-color, angeheftete Edge-App) bei einem
- * Farbset: der berechnete Hintergrund der Seite. Ohne Farbset bleiben die
- * festen Werte aus app.html.
+ * Farbset: der berechnete Hintergrund der Seite. Ohne Farbset gelten wieder
+ * die festen Werte aus app.html; jedes meta merkt sich seinen beim ersten Mal
+ * (data-farbe). themaAnwenden ruft das nach jedem Wechsel hell/dunkel.
  * shortcut: folgt einem Wechsel hell/dunkel des Systems erst nach dem nächsten Anwenden, aufrüsten mit einem Hörer auf prefers-color-scheme
  */
 export function titelleisteFaerben(doc: Document = document): void {
-	if (!doc.documentElement.hasAttribute('data-farbset')) return;
-	const farbe = getComputedStyle(doc.body).backgroundColor;
-	if (farbe === '') return;
+	const mitSet = doc.documentElement.hasAttribute('data-farbset');
+	const farbe = mitSet ? getComputedStyle(doc.body).backgroundColor : '';
+	if (mitSet && farbe === '') return;
 	for (const meta of doc.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
-		meta.setAttribute('content', farbe);
+		const fest = meta.getAttribute('data-farbe') ?? meta.getAttribute('content') ?? '';
+		meta.setAttribute('data-farbe', fest);
+		meta.setAttribute('content', mitSet ? farbe : fest);
 	}
 }

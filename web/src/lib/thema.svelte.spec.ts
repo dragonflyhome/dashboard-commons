@@ -17,7 +17,7 @@ import {
 	themaSetzen
 } from './thema.ts';
 import { BEWEGUNG_SCHLUESSEL } from './bewegung.ts';
-import { FARBSETS, FARBSET_SCHLUESSEL } from './farbset.ts';
+import { FARBSETS, FARBSET_SCHLUESSEL, farbsetAnwenden } from './farbset.ts';
 import { KOPF_LAGE_SCHLUESSEL, RUHIG_SCHLUESSEL, VORLAGEN, VORLAGE_SCHLUESSEL } from './vorlage.ts';
 
 const APP_HTML = readFileSync(join(import.meta.dirname, '..', 'app.html'), 'utf8');
@@ -181,6 +181,27 @@ describe('thema.ts', () => {
 		expect(media()).toEqual(['all', 'not all']);
 		themaAnwenden('system');
 		expect(media()).toEqual(['(prefers-color-scheme: light)', '(prefers-color-scheme: dark)']);
+	});
+
+	it('Titelleiste bei Farbset: Wald färbt, ein Wechsel hell/dunkel färbt nach, Standard gibt die festen Werte zurück', () => {
+		const [hell, dunkel] = metas();
+		const inhalt = (): (string | null | undefined)[] => [
+			hell?.getAttribute('content'),
+			dunkel?.getAttribute('content')
+		];
+		document.body.style.backgroundColor = 'rgb(1, 2, 3)';
+		farbsetAnwenden('wald');
+		expect(inhalt()).toEqual(['rgb(1, 2, 3)', 'rgb(1, 2, 3)']);
+		// Hell/dunkel wechselt den Hintergrund; die Titelleiste folgt ohne neues Farbset.
+		document.body.style.backgroundColor = 'rgb(4, 5, 6)';
+		themaAnwenden('dunkel');
+		expect(inhalt()).toEqual(['rgb(4, 5, 6)', 'rgb(4, 5, 6)']);
+		farbsetAnwenden('standard');
+		expect(inhalt()).toEqual(['a', 'b']);
+		// Ohne Farbset ändert ein Wechsel hell/dunkel die festen Werte nicht.
+		themaAnwenden('hell');
+		expect(inhalt()).toEqual(['a', 'b']);
+		document.body.style.removeProperty('background-color');
 	});
 });
 
