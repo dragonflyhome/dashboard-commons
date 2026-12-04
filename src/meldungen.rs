@@ -543,6 +543,10 @@ pub const AUFRAEUMEN_WARTET_TAGE: i64 = 7;
 pub const AUFRAEUMEN_RUHT_TAGE: i64 = 21;
 /// So viele Stunden darf eine Fehlbelegung (wartet auf den Inhaber ohne Weg) stehen.
 pub const AUFRAEUMEN_OHNE_WEG_STUNDEN: i64 = 24;
+/// So viele Kennungen je Liste nennt die Notiz; den Rest findet der Chat in „Anstehend“.
+pub const AUFRAEUMEN_JE_LISTE: usize = 5;
+/// Alle so vielen Takte (je eine Minute) schaut der Weckruf nach: stündlich.
+const AUFRAEUMEN_TAKTE: u32 = 60;
 
 /// Was in einem Projekt lange unverändert steht (je Liste Kennungen, Fragen als `frage <id>`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -567,7 +571,8 @@ impl Aufraeumen {
         format!("Aufräumen: {n} {} lange unverändert", if n == 1 { "Eintrag steht" } else { "Einträge stehen" })
     }
 
-    /// Notiz des Vorgangs: was zu tun ist und welche Einträge (höchstens 500 Zeichen).
+    /// Notiz des Vorgangs: was zu tun ist und welche Einträge (höchstens 500 Zeichen; je Liste
+    /// höchstens [`AUFRAEUMEN_JE_LISTE`] Kennungen, dann „und N weitere“).
     pub fn notiz(&self) -> String {
         let mut teile = vec![
             "Bitte prüfen: Geklärtes, Erledigtes oder Überholtes schließen, Doppeltes zusammenführen, Offenes auf den heutigen Stand bringen.".to_string(),
@@ -577,9 +582,14 @@ impl Aufraeumen {
             (format!("Seit über {AUFRAEUMEN_RUHT_TAGE} Tagen als nächstes"), &self.ruht),
             ("Wartet auf den Inhaber ohne Frage oder Aufgabe".to_string(), &self.ohne_weg),
         ] {
-            if !liste.is_empty() {
-                teile.push(format!("{satz}: {}.", liste.join(", ")));
+            if liste.is_empty() {
+                continue;
             }
+            let mut text = liste.iter().take(AUFRAEUMEN_JE_LISTE).cloned().collect::<Vec<_>>().join(", ");
+            if liste.len() > AUFRAEUMEN_JE_LISTE {
+                text.push_str(&format!(" und {} weitere", liste.len() - AUFRAEUMEN_JE_LISTE));
+            }
+            teile.push(format!("{satz}: {text}."));
         }
         kuerzen(&teile.join(" "), crate::api::vorgaenge::NOTIZ_HOECHSTENS)
     }
@@ -627,8 +637,22 @@ pub fn aufraeumen_kandidaten(inhalt: &Inhalt, jetzt: &Zeit) -> Vec<Aufraeumen> {
             eintragen(&e.projekt, |a| &mut a.ruht, e.id.clone());
         }
     }
+    // Eine Fehlbelegung zählt ab ihrem Beginn: Hat der Inhaber den Verweis gerade beantwortet
+    // (Antwort-Vorgang zur Frage oder Aufgabe) oder ist die Aufgabe gerade geändert, steht sie
+    // noch nicht lange, auch wenn die Arbeit alt ist. Antworten älter als die Woche in
+    // `vorgaenge` sind ohnehin alt genug.
+    // shortcut: Zieht der Chat seine Aufgabe selbst zurück oder läuft sie ab, fehlt sie in
+    // `aufgaben` (nur offene); dann zählt die Arbeit. Aufrüsten, wenn das Weckrufe auslöst.
     for f in anstehend::fehlbelegungen(inhalt, None) {
-        if arbeit(&f.id).is_some_and(|a| aelter(&a.geaendert, AUFRAEUMEN_OHNE_WEG_STUNDEN)) {
+        let Some(a) = arbeit(&f.id) else { continue };
+        let mut seit = vec![a.geaendert.as_str()];
+        if let Some(v) = f.verweis.as_deref() {
+            let (frage, aufgabe) = (format!("antwort:{}/{v}", f.projekt), format!("aufgabe:{v}"));
+            let zum_verweis = |b: &str| b == frage || b == aufgabe || b.starts_with(&format!("{aufgabe} "));
+            seit.extend(inhalt.speicher.vorgaenge.iter().filter(|x| x.bezug.as_deref().is_some_and(zum_verweis)).map(|x| x.erstellt.as_str()));
+            seit.extend(inhalt.speicher.aufgaben.iter().filter(|x| x.id == v).map(|x| x.geaendert.as_str()));
+        }
+        if seit.iter().all(|t| aelter(t, AUFRAEUMEN_OHNE_WEG_STUNDEN)) {
             eintragen(&f.projekt, |a| &mut a.ohne_weg, f.id.clone());
         }
     }
@@ -637,9 +661,11 @@ pub fn aufraeumen_kandidaten(inhalt: &Inhalt, jetzt: &Zeit) -> Vec<Aufraeumen> {
 
 /// Legt für jedes Projekt mit Kandidaten einen Vorgang `aufraeumen` an (der Chat des
 /// Projekts bekommt ihn über sein Warten), höchstens einen je Projekt und Woche: Steht in
-/// den Vorgängen der letzten sieben Tage (`inhalt.speicher.vorgaenge`) schon einer, nichts.
+/// den Vorgängen der letzten sieben Tage (`inhalt.speicher.vorgaenge`) schon einer, nichts;
+/// ebenso, solange einer nicht erledigt ist, wie alt er auch sei (kein Stapel, wenn niemand
+/// ihn abholt).
 pub async fn aufraeumen_lauf_mit(state: &AppState, inhalt: &Inhalt, jetzt: Zeit) {
-    use crate::api::vertrag::VorgangsArt;
+    use crate::api::vertrag::{VorgangsArt, Zustand};
     let Some(speicher) = state.speicher.clone() else { return };
     if inhalt.speicher_fehlt {
         return;
@@ -649,10 +675,15 @@ pub async fn aufraeumen_lauf_mit(state: &AppState, inhalt: &Inhalt, jetzt: Zeit)
         let (titel, notiz, bezug) = (a.titel(), a.notiz(), format!("aufraeumen:{}", a.projekt));
         let s = speicher.clone();
         let projekt = a.projekt.clone();
-        match Speicher::im_hintergrund(s, move |s| s.vorgang_anlegen_mit_notiz(VorgangsArt::Aufraeumen, &projekt, &titel, Some(&bezug), VON_SERVER, &notiz))
-            .await
-        {
-            Ok((_, e)) => crate::api::vorgaenge::melden(state, &e),
+        let anlegen = move |s: &Speicher| {
+            if s.vorgaenge_fuer(&projekt, false)?.iter().any(|v| v.art == VorgangsArt::Aufraeumen && v.zustand < Zustand::Erledigt) {
+                return Ok(None);
+            }
+            s.vorgang_anlegen_mit_notiz(VorgangsArt::Aufraeumen, &projekt, &titel, Some(&bezug), VON_SERVER, &notiz).map(Some)
+        };
+        match Speicher::im_hintergrund(s, anlegen).await {
+            Ok(Some((_, e))) => crate::api::vorgaenge::melden(state, &e),
+            Ok(None) => {}
             Err(e) => warn!("Aufräumen für {}: {e}", a.projekt),
         }
     }
@@ -1077,6 +1108,8 @@ pub fn spawn(state: AppState) {
                     lesbarkeit_lauf(&state, jetzt).await;
                     if platz_takt.is_multiple_of(PLATZ_TAKTE) {
                         platz_lauf(&state, jetzt).await;
+                    }
+                    if platz_takt.is_multiple_of(AUFRAEUMEN_TAKTE) {
                         aufraeumen_lauf(&state, jetzt).await;
                     }
                     platz_takt = platz_takt.wrapping_add(1);
@@ -1687,6 +1720,67 @@ mod tests {
         assert!(l.aktualisierungen.iter().all(|a| a.id != v[0].id), "der Inhaber sieht ihn nicht");
     }
 
+    /// Die übrigen Regeln: eine alte Aufgabe beim Inhaber zählt (eine junge nicht); eine
+    /// Fehlbelegung zählt ab ihrem Beginn (Verweis gerade beantwortet: noch nicht, Verweis ins
+    /// Leere seit Tagen: ja); ein offener Weckruf, der aus der Woche gefallen ist, verhindert
+    /// einen zweiten, ein erledigter nicht.
+    #[tokio::test]
+    async fn aufraeumen_regeln_und_kein_stapel() {
+        use crate::api::vertrag::{ArbeitsStand, VorgangsArt, Zustand};
+        let state = AppState::fuer_tests(&beispiel());
+        let jetzt = aufgaben::jetzt();
+        let vor = |tage: i64| jetzt - chrono::Duration::days(tage);
+        let s = state.speicher().unwrap();
+        let aufgabe = |titel: &str, wann: &Zeit| {
+            let neu = crate::speicher::aufgaben::NeueAufgabe {
+                projekt: "dashboard".into(),
+                von: "chat:dashboard".into(),
+                titel: titel.into(),
+                link: None,
+                knopf: None,
+                frist: None,
+                ablauf: None,
+                prioritaet: None,
+                frist_bezug: None,
+            };
+            s.aufgabe_anlegen(neu, wann).unwrap()
+        };
+        let alt = aufgabe("Lange offen", &vor(AUFRAEUMEN_WARTET_TAGE + 1));
+        let jung = aufgabe("Gerade gestellt", &vor(1));
+        let verweis = aufgabe("Wird gleich beantwortet", &vor(3));
+        let wartend = |titel: &str, verweis: &str| crate::speicher::arbeiten::NeueArbeit {
+            projekt: "dashboard".into(),
+            von: "chat:dashboard".into(),
+            titel: titel.into(),
+            stand: ArbeitsStand::Wartet,
+            wartet_auf: Some(anstehend::INHABER.into()),
+            verweis: Some(verweis.into()),
+            prioritaet: Stufe::Bald,
+            frist: None,
+            notiz: None,
+            etappe: None,
+        };
+        let frisch = s.arbeit_anlegen(wartend("Verweis gerade zu", &verweis.id), &vor(3)).unwrap();
+        let leer = s.arbeit_anlegen(wartend("Verweis ins Leere", "a-20260101-9999"), &vor(3)).unwrap();
+        s.aufgabe_erledigt(&verweis.id, None, &jetzt).unwrap();
+        let inhalt = crate::api::anstehend::inhalt_sammeln(&state).await.unwrap();
+        let k = aufraeumen_kandidaten(&inhalt, &jetzt).into_iter().find(|a| a.projekt == "dashboard").unwrap();
+        assert!(k.wartet.contains(&alt.id) && !k.wartet.contains(&jung.id), "{k:?}");
+        assert!(k.ohne_weg.contains(&leer.id) && !k.ohne_weg.contains(&frisch.id), "{k:?}");
+
+        // Kein Stapel: Fällt der offene Weckruf aus der Woche (hier: die Liste ohne ihn), entsteht
+        // kein zweiter; erst wenn er erledigt ist.
+        let weckrufe = || s.vorgaenge_fuer("dashboard", false).unwrap().into_iter().filter(|v| v.art == VorgangsArt::Aufraeumen).collect::<Vec<_>>();
+        aufraeumen_lauf_mit(&state, &inhalt, jetzt).await;
+        let mut ohne_woche = crate::api::anstehend::inhalt_sammeln(&state).await.unwrap();
+        ohne_woche.speicher.vorgaenge.clear();
+        aufraeumen_lauf_mit(&state, &ohne_woche, jetzt).await;
+        assert_eq!(weckrufe().len(), 1, "offen: kein zweiter");
+        s.vorgang_weiter(&weckrufe()[0].id, Zustand::Erledigt, "chat:dashboard", None).unwrap();
+        aufraeumen_lauf_mit(&state, &ohne_woche, jetzt).await;
+        assert_eq!(weckrufe().len(), 2, "erledigt und aus der Woche: ein neuer");
+    }
+
     /// Ränder der Zeit: ein Tag (JJJJ-MM-TT) zählt ab Mitternacht, Unlesbares nie.
     #[test]
     fn aufraeumen_alter_an_den_raendern() {
@@ -1698,6 +1792,7 @@ mod tests {
         assert_eq!(a.titel(), "Aufräumen: 2 Einträge stehen lange unverändert");
         let viele = Aufraeumen { projekt: "p".into(), wartet: vec![], ruht: (0..100).map(|i| format!("ar-20261204-{i:04}")).collect(), ohne_weg: vec![] };
         assert!(viele.notiz().chars().count() <= crate::api::vorgaenge::NOTIZ_HOECHSTENS);
+        assert!(viele.notiz().contains("ar-20261204-0004 und 95 weitere."), "{}", viele.notiz());
     }
 
     /// Ein Projekt im Temp-Ordner (neue Form) mit `daten/fragen.toml`.
