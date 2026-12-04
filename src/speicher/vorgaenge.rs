@@ -21,6 +21,10 @@ use crate::api::vertrag::{BauStand, BauZustand, ChatZeile, Ereignis, MergeAntrag
 
 /// So viele Vorgänge zeigt die Übersicht (die zuletzt geänderten).
 pub const UEBERSICHT_HOECHSTENS: usize = 100;
+/// Höchstens ein Weckruf zum Aufräumen je Projekt in so vielen Tagen (ab dem Anlegen).
+pub const AUFRAEUMEN_SPERRE_TAGE: i64 = 7;
+/// Notiz, mit der der Server einen alten, nicht erledigten Weckruf schließt.
+pub const SATZ_UEBERHOLT: &str = "Überholt durch einen neuen Weckruf.";
 
 /// Ergebnis von `Speicher::zustellen`.
 #[derive(Debug)]
@@ -334,21 +338,44 @@ impl Speicher {
         Ok((v, e))
     }
 
-    /// Wie `vorgang_anlegen`, mit einer Notiz am ersten Ereignis und am Vorgang
-    /// (etwa die Liste der Einträge beim Weckruf zum Aufräumen).
-    pub fn vorgang_anlegen_mit_notiz(
-        &self,
-        art: VorgangsArt,
-        slug: &str,
-        titel: &str,
-        bezug: Option<&str>,
-        von: &str,
-        notiz: &str,
-    ) -> Result<(Vorgang, Ereignis), SpeicherFehler> {
+    /// Weckruf zum Aufräumen anlegen, wenn frei, in einer Transaktion: Ist für das Projekt in
+    /// den letzten [`AUFRAEUMEN_SPERRE_TAGE`] Tagen (ab `erstellt`) schon einer angelegt, nichts
+    /// (`Ok(None)`). Sonst erledigt der Server noch offene ältere mit [`SATZ_UEBERHOLT`] (ein Chat,
+    /// der übernommen und abgebrochen hat, schaltet das Aufräumen so nicht ab) und legt einen
+    /// neuen an (`von` server, Bezug `aufraeumen:<slug>`). Gibt alle Ereignisse zurück.
+    pub fn aufraeumen_anlegen(&self, slug: &str, titel: &str, notiz: &str, jetzt: &DateTime<FixedOffset>) -> Result<Option<Vec<Ereignis>>, SpeicherFehler> {
         let txn = self.db.begin_write()?;
-        let (v, e) = vorgang_anlegen_mit_notiz_in(&txn, art, slug, titel, bezug, von, Some(notiz))?;
+        let mut alte = Vec::new();
+        {
+            let index = txn.open_table(VORGAENGE_JE_SLUG)?;
+            let vorgaenge = txn.open_table(VORGAENGE)?;
+            for eintrag in index.range::<(&str, &str)>((slug, "")..)? {
+                let (k, _) = eintrag?;
+                let (s, id) = k.value();
+                if s != slug {
+                    break;
+                }
+                if let Some(v) = vorgang_aus(&vorgaenge, id)?.filter(|v| v.art == VorgangsArt::Aufraeumen) {
+                    alte.push(v);
+                }
+            }
+        }
+        let grenze = *jetzt - chrono::Duration::days(AUFRAEUMEN_SPERRE_TAGE);
+        if alte.iter().any(|v| DateTime::parse_from_rfc3339(&v.erstellt).is_ok_and(|t| t > grenze)) {
+            // Ohne Commit: nichts geschrieben.
+            return Ok(None);
+        }
+        let mut ereignisse = Vec::new();
+        for v in alte.iter().filter(|v| v.zustand < Zustand::Erledigt) {
+            if let Some((_, e)) = vorgang_weiter_in(&txn, &v.id, Zustand::Erledigt, "server", Some(SATZ_UEBERHOLT))? {
+                ereignisse.push(e);
+            }
+        }
+        let bezug = format!("aufraeumen:{slug}");
+        let (_, e) = vorgang_anlegen_mit_notiz_in(&txn, VorgangsArt::Aufraeumen, slug, titel, Some(&bezug), "server", Some(notiz))?;
+        ereignisse.push(e);
         self.festschreiben(txn, &[super::Bereich::Vorgaenge])?;
-        Ok((v, e))
+        Ok(Some(ereignisse))
     }
 
     /// Legt einen Merge-Request an (Art `merge`, Etappe 4b): Vorgang im

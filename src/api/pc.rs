@@ -227,8 +227,12 @@ async fn pc_quellen(
             ereignisse.extend(pc.into_iter().map(|a| a.ereignis));
             ereignisse.extend(meldungen.iter().filter(|m| m.system).map(aus_meldung));
             // Entscheidung archiv-status: kein Merge-Antrag für ein archiviertes Projekt.
+            // Der Weckruf zum Aufräumen geht nur den Chat an, nicht den Verlauf des Inhabers.
             let ohne = state.archivierte();
-            ereignisse.extend(vorgaenge.iter().filter(|v| v.slug == VORGAENGE_SLUG && !crate::speicher::vorgaenge::ist_still(v, &ohne)).map(aus_vorgang));
+            let sichtbar = |v: &&crate::api::vertrag::Vorgang| {
+                v.slug == VORGAENGE_SLUG && v.art != crate::api::vertrag::VorgangsArt::Aufraeumen && !crate::speicher::vorgaenge::ist_still(v, &ohne)
+            };
+            ereignisse.extend(vorgaenge.iter().filter(sichtbar).map(aus_vorgang));
         }
     }
     // Wo der offene Speicher sichert (im Dienst `pfade.sicherung`), sonst der Ordner aus den Einstellungen.
@@ -600,6 +604,8 @@ mod tests {
     #[tokio::test]
     async fn verlauf_mit_anmeldung_mit_meldungen_und_vorgaengen() {
         let (state, jetzt) = zustand_mit_daten();
+        // Ein Weckruf zum Aufräumen des Dashboard-Chats gehört nicht in den PC-Verlauf.
+        state.speicher().unwrap().aufraeumen_anlegen(VORGAENGE_SLUG, "Aufräumen: 1 Eintrag steht lange unverändert", "Bitte prüfen.", &jetzt).unwrap();
         let app = router_angemeldet(state);
         let (status, v) = hole(&app, "/api/pc/verlauf").await;
         assert_eq!(status, StatusCode::OK, "{v}");
