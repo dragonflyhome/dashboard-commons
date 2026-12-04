@@ -33,8 +33,8 @@ mod tests;
 
 /// Name der Datei im Daten-Ordner des Inhalts.
 pub const DATEI: &str = "postfach.toml";
-/// Eigene Frist des Boten für die ganze Anfrage.
-pub const HOECHSTENS: Duration = Duration::from_secs(30);
+/// Eigene Frist des Boten für die ganze Anfrage (eine Quelle: der Katalog im Vertrag).
+pub const HOECHSTENS: Duration = crate::vertrag::bote::POSTFACH_HOECHSTENS;
 /// Innerhalb dieser Zeit sind alle Konten abgerufen; der Rest von `HOECHSTENS`
 /// bleibt für das Antworten.
 const GESAMT: Duration = Duration::from_secs(25);

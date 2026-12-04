@@ -38,6 +38,7 @@ pub mod fristen;
 pub mod gebete;
 pub mod gruppen;
 pub mod kalender;
+pub mod katalog;
 pub mod lesen;
 pub mod passkey;
 pub mod plan;

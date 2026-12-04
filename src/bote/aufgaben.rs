@@ -12,8 +12,8 @@ use crate::pc::{inventory, sysapps};
 use crate::schluessel;
 use crate::vertrag::bote::{Anfrage, Antwort};
 
-/// Höchste Dauer einer Aufgabe.
-pub const HOECHSTENS: Duration = Duration::from_secs(300);
+/// Höchste Dauer einer Aufgabe (eine Quelle: der Katalog im Vertrag).
+pub const HOECHSTENS: Duration = crate::vertrag::bote::AUFGABE_HOECHSTENS;
 /// Höchste Dauer eines Baus: das Zeitlimit für npm (120 s, Etappe 4b) und die
 /// Prüfungen davor (`bau::PRUEFUNG_HOECHSTENS`).
 pub const BAU_HOECHSTENS: Duration = Duration::from_secs(super::bau::ZEITLIMIT.as_secs() + super::bau::PRUEFUNG_HOECHSTENS.as_secs());
@@ -321,14 +321,19 @@ pub async fn ausfuehren(anfrage: Anfrage, k: &Kontext) -> Antwort {
 /// Führt eine Anfrage aus; `client_sid`: das Konto des Clients an der Pipe
 /// (die Schleife des Boten liest es per Impersonation, nur für „Öffnen“).
 pub async fn ausfuehren_von(anfrage: Anfrage, k: &Kontext, client_sid: Option<String>) -> Antwort {
-    let frist = match anfrage {
-        Anfrage::Bau => k.bau_zeitlimit + Duration::from_secs(60),
-        Anfrage::Postfach => super::postfach::HOECHSTENS,
-        _ => HOECHSTENS,
-    };
+    let frist = frist_von(&anfrage, k);
     match tokio::time::timeout(frist, ausfuehren_ohne_frist(anfrage, k, client_sid)).await {
         Ok(a) => a,
         Err(_) => Antwort::fehler(format!("Die Aufgabe hat länger als {} s gedauert und wurde abgebrochen.", frist.as_secs())),
+    }
+}
+
+/// Die Frist einer Aufgabe aus dem Katalog. Ausnahme Bau: das Bau-Zeitlimit des Boten (in Tests
+/// kürzer) + 60 s; der Katalog nennt die Obergrenze. Ohne Eintrag (Tresor schreiben) [`HOECHSTENS`].
+fn frist_von(anfrage: &Anfrage, k: &Kontext) -> Duration {
+    match anfrage {
+        Anfrage::Bau => k.bau_zeitlimit + Duration::from_secs(60),
+        a => a.eintrag().map_or(HOECHSTENS, |e| e.zeitlimit),
     }
 }
 
@@ -455,6 +460,22 @@ mod tests {
             oeffner: std::sync::Arc::new(crate::bote::oeffnen::Verweigerer),
             dienst_sid: None,
             oeffnungen: Default::default(),
+        }
+    }
+
+    /// Eine Quelle für Fristen: Die Frist jeder Art ist die aus ihrem Katalogeintrag; Bau nimmt
+    /// das eigene Zeitlimit + 60 s und bleibt unter der Obergrenze im Katalog; ohne Eintrag
+    /// (Tresor schreiben) gilt [`HOECHSTENS`].
+    #[test]
+    fn fristen_aus_dem_katalog() {
+        let k = kontext();
+        for a in crate::vertrag::bote::beispiele() {
+            let frist = frist_von(&a, &k);
+            match (&a, a.eintrag()) {
+                (Anfrage::Bau, Some(e)) => assert!(frist == k.bau_zeitlimit + Duration::from_secs(60) && frist <= e.zeitlimit, "{frist:?} {e:?}"),
+                (_, Some(e)) => assert_eq!(frist, e.zeitlimit, "{}", a.art()),
+                (_, None) => assert_eq!(frist, HOECHSTENS, "{}", a.art()),
+            }
         }
     }
 
