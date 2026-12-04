@@ -94,6 +94,7 @@ describe('artWort', () => {
 		expect(artWort('passkey-antrag')).toBe('Passkey-Antrag');
 		expect(artWort('oeffnen')).toBe('Geöffnet');
 		expect(artWort('einmal-code')).toBe('Einmal-Code');
+		expect(artWort('aufraeumen')).toBe('Aufräumen');
 		expect(artWort('abnahme')).toBe('Abnahme');
 		expect(artWort('schritt')).toBe('Teilschritt');
 	});

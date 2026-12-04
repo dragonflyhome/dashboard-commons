@@ -334,6 +334,23 @@ impl Speicher {
         Ok((v, e))
     }
 
+    /// Wie `vorgang_anlegen`, mit einer Notiz am ersten Ereignis und am Vorgang
+    /// (etwa die Liste der Einträge beim Weckruf zum Aufräumen).
+    pub fn vorgang_anlegen_mit_notiz(
+        &self,
+        art: VorgangsArt,
+        slug: &str,
+        titel: &str,
+        bezug: Option<&str>,
+        von: &str,
+        notiz: &str,
+    ) -> Result<(Vorgang, Ereignis), SpeicherFehler> {
+        let txn = self.db.begin_write()?;
+        let (v, e) = vorgang_anlegen_mit_notiz_in(&txn, art, slug, titel, bezug, von, Some(notiz))?;
+        self.festschreiben(txn, &[super::Bereich::Vorgaenge])?;
+        Ok((v, e))
+    }
+
     /// Legt einen Merge-Request an (Art `merge`, Etappe 4b): Vorgang im
     /// Zustand `offen` mit den Angaben in `merge`, alles in einer Transaktion.
     pub fn merge_anlegen(&self, slug: &str, titel: &str, bezug: Option<&str>, von: &str, antrag: MergeAntrag) -> Result<(Vorgang, Ereignis), SpeicherFehler> {

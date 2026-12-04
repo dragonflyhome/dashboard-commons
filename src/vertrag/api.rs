@@ -474,11 +474,28 @@ pub enum VorgangsArt {
     /// der Code. Weckt keinen Chat.
     #[serde(rename = "einmal-code")]
     EinmalCode,
+    /// Einträge eines Projekts stehen lange unverändert (Fragen und Aufgaben beim
+    /// Inhaber, Arbeiten „als nächstes“, Fehlbelegungen): Der Chat prüft sie, schließt
+    /// Geklärtes und bringt Offenes auf den heutigen Stand. Nur der Server legt ihn an
+    /// (`crate::meldungen::aufraeumen_lauf_mit`), höchstens einen je Projekt und Woche;
+    /// der Inhaber sieht ihn nicht in den Aktualisierungen.
+    Aufraeumen,
 }
 
 impl VorgangsArt {
-    pub const ALLE: [VorgangsArt; 10] =
-        [Self::Antwort, Self::Frage, Self::Wunsch, Self::Bau, Self::Abnahme, Self::Merge, Self::PasskeyAntrag, Self::Oeffnen, Self::Schritt, Self::EinmalCode];
+    pub const ALLE: [VorgangsArt; 11] = [
+        Self::Antwort,
+        Self::Frage,
+        Self::Wunsch,
+        Self::Bau,
+        Self::Abnahme,
+        Self::Merge,
+        Self::PasskeyAntrag,
+        Self::Oeffnen,
+        Self::Schritt,
+        Self::EinmalCode,
+        Self::Aufraeumen,
+    ];
 
     pub fn wort(self) -> &'static str {
         match self {
@@ -492,6 +509,7 @@ impl VorgangsArt {
             Self::Oeffnen => "oeffnen",
             Self::Schritt => "schritt",
             Self::EinmalCode => "einmal-code",
+            Self::Aufraeumen => "aufraeumen",
         }
     }
 

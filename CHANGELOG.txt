@@ -24,6 +24,11 @@ Hinzugefügt
   darüber und zählen nicht am Reiter; rückt ihre Frist näher oder stuft der
   Inhaber sie selbst ein, stehen sie wieder oben. Die Projektseite zeigt
   weiter alle. GET /api/anstehend?vorrat=1 liefert genau den Vorrat.
+- Weckruf zum Aufräumen: Stehen Einträge eines Projekts lange unverändert
+  (Fragen und Aufgaben beim Inhaber über 7 Tage, Arbeiten „als nächstes“
+  über 21 Tage, Arbeiten ohne Weg zur Antwort über 24 Stunden), legt der
+  Server dem Chat des Projekts einen Vorgang der neuen Art aufraeumen an,
+  höchstens einen je Projekt und Woche. Der Inhaber sieht davon nichts.
 
 Behoben
 - Meldungen „Fertig“ zählen auf der Projektseite nicht mehr als neu, nicht
