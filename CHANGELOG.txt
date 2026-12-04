@@ -22,6 +22,16 @@ Hinzugefügt
   ihre eigene Liste nutzen. Wie Dienst und Bote miteinander sprechen,
   bleibt gleich.
 
+Behoben
+- Die Browser-Probe für Hell und Dunkel suchte seit den Gestaltungsvorlagen
+  die falsche Wahl auf der Seite Einstellungen und war darum rot, ohne dass
+  es auffiel. Sie findet die Wahl jetzt über ihren Namen; die Prüfungen
+  bleiben gleich streng. Jede Browser-Probe merkt sich ihr Ergebnis, und die
+  Freigabe nennt, wann welche zuletzt lief und wie viele Prüfungen rot waren.
+- Der Test für die Projektliste aus dem Git-Zwischenspeicher hielt unter der
+  Last der Freigabe manchmal nicht; seine Grenze ist jetzt 500 ms statt
+  150 ms.
+
 0.52.1 - 2026-12-04
 -------------------
 

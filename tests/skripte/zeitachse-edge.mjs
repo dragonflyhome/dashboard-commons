@@ -92,7 +92,8 @@ import {
 	inhaltOrt,
 	ohneAnmeldungPruefen,
 	projektSlugs,
-	projektTitel
+	projektTitel,
+	laufMerken
 } from './edge-gemeinsam.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -1269,6 +1270,7 @@ async function main() {
 		`\nSeiten geprüft: ${alle.length} je Breite (${seiten.length} Projektseiten, / und /pc)`
 	);
 	console.log(`Bestanden: ${bestanden} Prüfungen. Nicht bestanden: ${fehlgeschlagen.length}.`);
+	laufMerken("zeitachse", bestanden, fehlgeschlagen.length);
 	for (const f of fehlgeschlagen) console.log(`  - ${f}`);
 	if (bilder.length > 0) console.log(`Bilder:\n${bilder.map((b) => `  ${b}`).join('\n')}`);
 }

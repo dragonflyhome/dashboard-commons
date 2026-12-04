@@ -43,7 +43,7 @@
  *    prüfen hat, entscheidet die Bauliste selbst, nicht die Zahl geschützter
  *    Teile (auch die leere Bauliste ist ein geschützter Teil).
  */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createConnection, createServer } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -55,6 +55,24 @@ import { antwortAbwarten } from "./cdp-frist.mjs";
  * entscheidungen }`. `wurzel` ist das Git-Repo des Inhalts (für
  * `git ls-files data`).
  */
+/**
+ * Merkt sich das Ergebnis eines Edge-Laufs unter %LOCALAPPDATA%\Dashboard\cache\edge-laeufe\
+ * <skript>.json ({ zeit, bestanden, rot }), damit die Freigabe nennt, wann welche Probe zuletzt
+ * lief und wie viele Prüfungen rot waren. Ohne LOCALAPPDATA (nicht Windows) nichts; ein
+ * Schreibfehler hält den Lauf nicht auf.
+ */
+export function laufMerken(skript, bestanden, rot) {
+  const basis = process.env.LOCALAPPDATA;
+  if (!basis) return;
+  try {
+    const ordner = join(basis, "Dashboard", "cache", "edge-laeufe");
+    mkdirSync(ordner, { recursive: true });
+    writeFileSync(join(ordner, `${skript}.json`), JSON.stringify({ zeit: new Date().toISOString(), bestanden, rot }) + "\n");
+  } catch (e) {
+    console.error(`Ergebnis nicht gemerkt: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
 export function inhaltOrt(repo) {
   const kandidaten = [process.env.DASHBOARD_INHALT, join(dirname(resolve(repo)), "dashboard-inhalt")].filter(Boolean);
   const da = kandidaten.find((k) => existsSync(join(k, "projects")));

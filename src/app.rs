@@ -1979,10 +1979,10 @@ mod tests {
             let bytes = res.into_body().collect().await.unwrap().to_bytes();
             (start.elapsed(), serde_json::from_slice(&bytes).unwrap())
         }
-        // 50 ms sind das Ziel; die Grenze hat Luft für einen langsamen Testlauf
-        // (Auflage aus der Abnahme des Git-Zwischenspeichers), im vollen Lauf
-        // mehr (392 ms gesehen, während alle Tests zugleich liefen).
-        let grenze = crate::zeitgrenze(std::time::Duration::from_millis(150), std::time::Duration::from_millis(1000));
+        // Nachzuweisen ist, dass kein git läuft (das hängende Repo bräuchte sein Budget von 3 s),
+        // nicht 50 ms: 500 ms weisen das genauso nach und halten die Last der Freigabe aus, in der
+        // alle Tests zugleich laufen; im vollen Lauf mehr (392 ms gesehen).
+        let grenze = crate::zeitgrenze(std::time::Duration::from_millis(500), std::time::Duration::from_millis(1000));
 
         // Leer: kein Stand, kein Fehler, kein Zweig.
         let (dauer, v) = messen(&app, "/api/projects").await;

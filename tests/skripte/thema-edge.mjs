@@ -64,6 +64,7 @@ import {
   mitFrist,
   portePruefen,
   inhaltOrt,
+  laufMerken,
 } from "./edge-gemeinsam.mjs";
 import { MASS_NAMEN } from "../../web/src/lib/rollen.js";
 
@@ -532,8 +533,13 @@ async function speicherSetzen(cdp, eintraege) {
   })()`);
 }
 
-/** Der Name einer Karte der Wahl „Farben“: das Element, auf das aria-labelledby zeigt. */
+/** Der Name einer Karte der Wahl „Hell oder dunkel“: das Element, auf das aria-labelledby zeigt. */
 const KARTEN_NAME = `(e) => document.getElementById(e?.getAttribute('aria-labelledby') ?? '')?.textContent.trim()`;
+/**
+ * Die Wahl „Hell oder dunkel“ (früher „Farben“), gefunden über ihren Namen: Seit den
+ * Gestaltungsvorlagen stehen davor die Wahlen „Vorlage“ und „Farbset“.
+ */
+const GRUPPE_THEMA = `[...document.querySelectorAll('main [role="radiogroup"]')].find((g) => (${KARTEN_NAME})(g) === 'Hell oder dunkel')`;
 
 async function themaPruefen(cdp, system, wahl) {
   const soll =
@@ -564,7 +570,7 @@ async function themaPruefen(cdp, system, wahl) {
   await cdp.oeffnen("/einstellungen");
   await pause(300);
   const gewaehlt = await cdp.auswerten(
-    `(${KARTEN_NAME})(document.querySelector('main [role="radio"][aria-checked="true"]'))`,
+    `(${KARTEN_NAME})((${GRUPPE_THEMA})?.querySelector('[role="radio"][aria-checked="true"]'))`,
   );
   pruefe(
     gewaehlt ===
@@ -640,7 +646,7 @@ async function main() {
   // Echtes Tab: Fokus auf das letzte bedienbare Element vor der Gruppe, dann
   // die Tab-Taste. Wohin der Fokus geht, entscheidet der Browser.
   const davor = await cdp.auswerten(`(() => {
-    const gruppe = document.querySelector('main [role="radiogroup"]');
+    const gruppe = ${GRUPPE_THEMA} ?? null;
     const alle = [...document.querySelectorAll('a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])')]
       .filter((e) => e.tabIndex >= 0 && e.getClientRects().length > 0);
     const vor = alle.filter((e) => gruppe !== null && !gruppe.contains(e) && (e.compareDocumentPosition(gruppe) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
@@ -651,7 +657,7 @@ async function main() {
   })()`);
   pruefe(
     davor === true,
-    "Fokus steht auf dem Element vor der Gruppe „Farben“",
+    "Fokus steht auf dem Element vor der Gruppe „Hell oder dunkel“",
     String(davor),
   );
   await cdp.taste("Tab", 9);
@@ -697,8 +703,9 @@ async function main() {
     await cdp.breite(breite);
     await cdp.oeffnen("/einstellungen");
     const r = await cdp.auswerten(`(() => {
-      const k = [...document.querySelectorAll('main .karten > .karte')];
-      const raster = k[0]?.parentElement;
+      // Das Raster der Wahl „Hell oder dunkel“ (die Gruppe selbst); die anderen Wahlen haben eigene Raster.
+      const raster = ${GRUPPE_THEMA} ?? null;
+      const k = raster === null ? [] : [...raster.querySelectorAll(':scope > .karte')];
       if (!raster) return null;
       const karten = k.map((e) => {
         const b = e.getBoundingClientRect();
@@ -714,7 +721,8 @@ async function main() {
       const soll = noetig.reduce((a, b) => a + b, 0) + (parseFloat(getComputedStyle(raster).rowGap) || 0) * (reihen.length - 1);
       return { reihen: reihen.length, hoch: hoch.map(Math.round), noetig: noetig.map(Math.round), raster: Math.round(raster.getBoundingClientRect().height), soll: Math.round(soll) };
     })()`);
-    const reihenSoll = breite >= 1024 ? 1 : 2;
+    // Seit „Nach der Sonne“ vier Karten: erst ab 1280 px in einer Reihe, darunter in zwei.
+    const reihenSoll = breite >= 1280 ? 1 : 2;
     pruefe(
       r !== null && r.reihen === reihenSoll && r.hoch.every((h, i) => h <= r.noetig[i] + 2) && r.raster <= r.soll + 2,
       `${breite} px: Karten in ${reihenSoll === 1 ? "einer Reihe" : "zwei Reihen"}, nicht höher als ihr Inhalt`,
@@ -964,6 +972,7 @@ async function main() {
   console.log(
     `\nBestanden: ${bestanden} Prüfungen. Nicht bestanden: ${fehlgeschlagen.length}.`,
   );
+  laufMerken("thema", bestanden, fehlgeschlagen.length);
   for (const f of fehlgeschlagen) console.log(`  - ${f}`);
 }
 

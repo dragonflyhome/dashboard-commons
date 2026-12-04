@@ -68,7 +68,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { antwortAbwarten } from "./cdp-frist.mjs";
-import { beiAbbruch, browserSperren, mitFrist, portePruefen, inhaltOrt } from "./edge-gemeinsam.mjs";
+import { beiAbbruch, browserSperren, mitFrist, portePruefen, inhaltOrt, laufMerken } from "./edge-gemeinsam.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 // Umzug des Inhalts: Kopien aus dashboard-inhalt, wenn es ihn gibt (edge-gemeinsam.mjs).
@@ -1183,6 +1183,7 @@ async function main() {
   console.log(
     `\nBestanden: ${bestanden} Prüfungen. Nicht bestanden: ${fehlgeschlagen.length}.`,
   );
+  laufMerken("katalog", bestanden, fehlgeschlagen.length);
   for (const f of fehlgeschlagen) console.log(`  - ${f}`);
   if (hinweise.length > 0)
     console.log(`Hinweise:\n${hinweise.map((h) => `  ${h}`).join("\n")}`);
