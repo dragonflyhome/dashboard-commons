@@ -14,6 +14,9 @@ Eine Fassung heißt „x.y.z - JJJJ-MM-TT“, ganz oben steht immer Unreleased.
 Unreleased
 ----------
 
+0.50.0 - 2026-12-04
+-------------------
+
 Geändert
 - Meldungen „Fertig“ stehen nicht mehr in „Anstehend“, im Band und in der
   Zahl am Reiter, sondern nur im Verlauf des Projekts (Aktualisierungen). Sie
