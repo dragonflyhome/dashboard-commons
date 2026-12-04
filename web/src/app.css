@@ -1073,18 +1073,22 @@ select {
 }
 /* Haftende Hinweise und der Knopf „Vorlesen“ (Vorlesen.svelte) stehen über der
    Leiste, nie unter oder auf ihr (Live-Punkt, Schloss); der Rollabstand hält den
-   Fokus über beiden (WCAG 2.4.11). Die Regeln mit :has stehen nach der Lage, damit sie gewinnen. */
-:root[data-kopf-lage='unten'] .haftend {
-	bottom: calc(var(--kopf-hoehe) + 8px);
-}
-:root[data-kopf-lage='unten'] .vorlesen {
-	bottom: calc(var(--kopf-hoehe) + 1rem);
-}
-:root[data-kopf-lage='unten']:has(.vorlesen) {
-	scroll-padding-bottom: calc(var(--kopf-hoehe) + 4rem);
-}
-:root[data-kopf-lage='unten']:has(.haftend) {
-	scroll-padding-bottom: calc(40vh + 16px + var(--kopf-hoehe));
+   Fokus über beiden (WCAG 2.4.11). Die Regeln mit :has stehen nach der Lage, damit sie gewinnen.
+   Nur breit: Unter 37.5rem steht die Leiste nicht haftend am Seitenende (+layout.svelte),
+   dort läge der angehobene Knopf auf Schloss und Live-Punkt. */
+@media (width > 37.5rem) {
+	:root[data-kopf-lage='unten'] .haftend {
+		bottom: calc(var(--kopf-hoehe) + 8px);
+	}
+	:root[data-kopf-lage='unten'] .vorlesen {
+		bottom: calc(var(--kopf-hoehe) + 1rem);
+	}
+	:root[data-kopf-lage='unten']:has(.vorlesen) {
+		scroll-padding-bottom: calc(var(--kopf-hoehe) + 4rem);
+	}
+	:root[data-kopf-lage='unten']:has(.haftend) {
+		scroll-padding-bottom: calc(40vh + 16px + var(--kopf-hoehe));
+	}
 }
 @media (min-width: 64rem) {
 	/* Die feste Seitenleiste klebt dann oben am Fenster. */

@@ -170,10 +170,15 @@ describe('Knopf „Vorlesen“', () => {
 			/\s+/g,
 			' '
 		);
-		expect(stil).toContain(
+		// Nur breit: Unter 37.5rem steht die Leiste am Seitenende, angehoben läge der Knopf auf Schloss und Live-Punkt.
+		const ab = stil.indexOf('@media (width > 37.5rem) {');
+		expect(ab).toBeGreaterThan(-1);
+		const breit = stil.slice(ab, stil.indexOf('} }', ab) + 3);
+		expect(stil.replace(breit, '')).not.toContain(":root[data-kopf-lage='unten'] .vorlesen");
+		expect(breit).toContain(
 			":root[data-kopf-lage='unten'] .vorlesen { bottom: calc(var(--kopf-hoehe) + 1rem); }"
 		);
-		expect(stil).toContain(
+		expect(breit).toContain(
 			":root[data-kopf-lage='unten']:has(.vorlesen) { scroll-padding-bottom: calc(var(--kopf-hoehe) + 4rem); }"
 		);
 	});

@@ -71,6 +71,10 @@
 	/** „Rückgängig“ für die zuletzt geänderte Achse; null vor der ersten Wahl. */
 	let rueckgaengig = $state<(() => void) | null>(null);
 	let meldung = $state('');
+	/** Vorlesen steht weiter unten; der Knopf hier oben nennt darum seine Achse. */
+	const rueckName = $derived(
+		meldung.startsWith('Vorlesen:') ? 'Vorlesen rückgängig' : 'Rückgängig'
+	);
 	let systemDunkel = $state(false);
 	let bewegung = $state<Bewegung>('system');
 	let vorlage = $state<Vorlage>('standard');
@@ -286,7 +290,7 @@
 	<p class="wahl-zeile small">
 		<span role="status">{meldung}</span>
 		{#if rueckgaengig !== null}
-			<button type="button" class="zurueck" onclick={zurueck}>Rückgängig</button>
+			<button type="button" class="zurueck" onclick={zurueck}>{rueckName}</button>
 		{/if}
 	</p>
 	<Wahl

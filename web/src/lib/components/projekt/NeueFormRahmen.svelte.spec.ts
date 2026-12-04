@@ -309,12 +309,19 @@ describe('Rahmen fängt Fehler in Klick-Funktionen (Etappe 4b)', () => {
 		);
 		expect(stil).toContain('html:has(.haftend) { scroll-padding-bottom: calc(40vh + 16px); }');
 		// Leiste unten (Vorlage Mondnacht): Hinweise über der Leiste, Fokus über beiden.
-		expect(stil).toContain(
+		// Nur breit: Unter 37.5rem steht die Leiste nicht haftend am Seitenende.
+		const ab = stil.indexOf('@media (width > 37.5rem) {');
+		expect(ab).toBeGreaterThan(-1);
+		const breit = stil.slice(ab, stil.indexOf('} }', ab) + 3);
+		expect(breit).toContain(
 			":root[data-kopf-lage='unten'] .haftend { bottom: calc(var(--kopf-hoehe) + 8px); }"
 		);
-		expect(stil).toContain(
+		expect(breit).toContain(
 			":root[data-kopf-lage='unten']:has(.haftend) { scroll-padding-bottom: calc(40vh + 16px + var(--kopf-hoehe)); }"
 		);
+		// Außerhalb der Abfrage hebt keine Regel die Hinweise an.
+		expect(stil.replace(breit, '')).not.toContain(":root[data-kopf-lage='unten'] .haftend");
+		expect(stil.replace(breit, '')).not.toContain(":root[data-kopf-lage='unten']:has(");
 		// Die Regel mit :has steht nach der allgemeinen Lage-Regel und gewinnt bei gleicher Spezifität.
 		expect(stil.indexOf(":root[data-kopf-lage='unten']:has(.haftend)")).toBeGreaterThan(
 			stil.indexOf(":root[data-kopf-lage='unten'] { scroll-padding-bottom")

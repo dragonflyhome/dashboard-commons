@@ -375,6 +375,25 @@ describe('Etappe S2: das Layout wendet die gemerkte Farbwahl an', () => {
 			document.head.innerHTML = '';
 		}
 	});
+
+	it('mit Farbset färbt das Layout die Titelleiste beim Start (über themaAnwenden, einmal genügt)', () => {
+		document.head.innerHTML =
+			'<meta name="theme-color" content="#f4f6fb" media="(prefers-color-scheme: light)">' +
+			'<meta name="theme-color" content="#0f1420" media="(prefers-color-scheme: dark)">';
+		document.documentElement.setAttribute('data-farbset', 'wald');
+		document.body.style.backgroundColor = 'rgb(1, 2, 3)';
+		try {
+			zeige('/pc');
+			const inhalt = [...document.head.querySelectorAll('meta[name="theme-color"]')].map((m) =>
+				m.getAttribute('content')
+			);
+			expect(inhalt).toEqual(['rgb(1, 2, 3)', 'rgb(1, 2, 3)']);
+		} finally {
+			document.documentElement.removeAttribute('data-farbset');
+			document.body.style.removeProperty('background-color');
+			document.head.innerHTML = '';
+		}
+	});
 });
 
 describe('Live-Lücken im Layout: gezielt statt refreshAll', () => {

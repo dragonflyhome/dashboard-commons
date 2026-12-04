@@ -31,6 +31,8 @@
  *   - jede Vorlage, die einen Maß-Namen setzt (MASS_NAMEN in
  *     web/src/lib/rollen.js): / und /einstellungen bei 360 und 1280 px ohne
  *     seitliches Scrollen, ohne Fehler in der Konsole
+ *   - Leiste unten (Mondnacht) bei 360 px, ans Seitenende gerollt: der Knopf
+ *     „Vorlesen“ schneidet weder Schloss noch Live-Punkt
  *   - keine Fehler in der Konsole, keine Anfrage außerhalb 127.0.0.1
  *
  * Aufruf aus dem Repo (vorher `cargo build` und ein Bau der Oberfläche):
@@ -923,6 +925,36 @@ async function main() {
       }
     }
   }
+
+  console.log("\n== Leiste unten bei 360 px: Vorlesen liegt nicht auf Schloss und Live-Punkt ==");
+  // Unter 37.5rem steht die Leiste nicht haftend am Seitenende; der Knopf bleibt dort unten rechts.
+  await cdp.breite(360);
+  await speicherSetzen(cdp, {
+    "dashboard-vorlage": "mondnacht",
+    "dashboard-kopf-lage": "unten",
+    "dashboard-vorlesen": "an",
+  });
+  await cdp.oeffnen("/");
+  await cdp.auswerten(`window.scrollTo(0, document.documentElement.scrollHeight)`);
+  await pause(300);
+  const deckung = await cdp.auswerten(`(() => {
+    const kasten = (s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, o: r.top, u: r.bottom }; };
+    const schneidet = (a, b) => a !== null && b !== null && a.l < b.r && b.l < a.r && a.o < b.u && b.o < a.u;
+    const knopf = kasten('.vorlesen');
+    const schloss = kasten('.top .schloss');
+    const live = kasten('.top [data-live-punkt]');
+    return { lage: document.documentElement.getAttribute('data-kopf-lage'), knopf, schloss, live, aufSchloss: schneidet(knopf, schloss), aufLive: schneidet(knopf, live) };
+  })()`);
+  pruefe(
+    deckung.lage === "unten" && deckung.knopf !== null && deckung.schloss !== null && deckung.live !== null,
+    "360 px, Leiste unten: Knopf „Vorlesen“, Schloss und Live-Punkt sind da (Knopf braucht eine deutsche Stimme)",
+    JSON.stringify(deckung),
+  );
+  pruefe(
+    !deckung.aufSchloss && !deckung.aufLive,
+    "360 px, Leiste unten, am Seitenende: der Knopf schneidet weder Schloss noch Live-Punkt",
+    JSON.stringify(deckung),
+  );
 
   pruefe(
     cdp.gesperrt.length === 0,

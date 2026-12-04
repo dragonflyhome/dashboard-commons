@@ -282,6 +282,23 @@ describe('Seite Einstellungen: Gestaltungsvorlagen und Bewegung', () => {
 		);
 	});
 
+	it('„Rückgängig“ nach Vorlesen nennt die Achse und stellt Vorlesen zurück', async () => {
+		system(false);
+		render(Page);
+		const gruppe = screen.getByRole('radiogroup', { name: 'Knopf „Vorlesen“' });
+		await fireEvent.click(within(gruppe).getByRole('radio', { name: 'An' }));
+		expect(screen.queryByRole('button', { name: 'Rückgängig' })).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: 'Vorlesen rückgängig' }));
+		expect(within(gruppe).getByRole('radio', { name: 'Aus' })).toHaveAttribute(
+			'aria-checked',
+			'true'
+		);
+		// Eine andere Achse danach heißt wieder nur „Rückgängig“.
+		const bewegung = screen.getByRole('radiogroup', { name: 'Bewegung' });
+		await fireEvent.click(within(bewegung).getByRole('radio', { name: 'Aus' }));
+		expect(screen.getByRole('button', { name: 'Rückgängig' })).toBeInTheDocument();
+	});
+
 	it('„Bewegung“: Aus merkt die Wahl und setzt data-bewegung; Wie mein PC löscht beides', async () => {
 		system(false);
 		render(Page);
