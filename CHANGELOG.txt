@@ -18,9 +18,9 @@ Hinzugefügt
 - Jede Aufgabe des Boten hat jetzt feste Angaben: wer sie auslöst, ob sie
   wiederholt werden darf, wie lange sie dauern darf, ob sie nach außen
   spricht und ob sie als Vorgang erscheint (Vertrag „ein Helfer je System“,
-  Fassung 1). Die Form und ihre Prüfung kann auch ein anderes System für
-  seine eigene Liste nutzen. Am Weg zwischen Dienst und Bote ändert sich
-  nichts.
+  Fassung 1). Diese Form und ihre Prüfung können auch andere Systeme für
+  ihre eigene Liste nutzen. Wie Dienst und Bote miteinander sprechen,
+  bleibt gleich.
 
 0.52.1 - 2026-12-04
 -------------------

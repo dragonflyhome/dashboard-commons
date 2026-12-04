@@ -23,6 +23,7 @@
 //! - `passkey`: Passkeys und ihre Wege (Etappe 7c)
 //! - `system_seiten`: Entscheidungen und Zielbild aus `docs/` (Etappe 4d)
 //! - `verlauf`: Ereignisse für den Verlauf (PC und Zeitstrahl, Etappe 2e)
+//! - `katalog`: Form und Prüfung des Katalogs der Arten eines Helfers (Vertrag Fassung 1, ohne TypeScript)
 //! - `export`: TypeScript schreiben und prüfen (nur in Tests)
 
 pub mod abgeleitet;

@@ -55,17 +55,18 @@ pub fn katalog_pruefen(eintraege: &[Katalogeintrag]) -> Result<(), Vec<String>> 
     let mut fehler = Vec::new();
     let mut gesehen = BTreeSet::new();
     for e in eintraege {
+        let name = if e.name.is_empty() { "(ohne Namen)".to_string() } else { format!("„{}“", e.name) };
         if !name_gueltig(e.name) {
-            fehler.push(format!("„{}“: Der Name passt nicht zum Muster oder ist länger als {NAME_HOECHSTENS} Zeichen.", e.name));
+            fehler.push(format!("{name}: Der Name passt nicht zum Muster oder ist länger als {NAME_HOECHSTENS} Zeichen."));
         }
         if !gesehen.insert(e.name) {
-            fehler.push(format!("„{}“: Der Name steht doppelt im Katalog.", e.name));
+            fehler.push(format!("{name}: Der Name steht doppelt im Katalog."));
         }
         if e.ausloeser.is_empty() {
-            fehler.push(format!("„{}“: Es fehlt ein Auslöser.", e.name));
+            fehler.push(format!("{name}: Es fehlt ein Auslöser."));
         }
         if e.zeitlimit.is_zero() {
-            fehler.push(format!("„{}“: Das Zeitlimit ist null.", e.name));
+            fehler.push(format!("{name}: Das Zeitlimit ist null."));
         }
     }
     if fehler.is_empty() { Ok(()) } else { Err(fehler) }
@@ -116,5 +117,10 @@ mod tests {
         ] {
             assert!(f.iter().any(|s| s.starts_with(teil)), "{teil}: {f:?}");
         }
+        // Mehrere Verstöße in einem Eintrag: jeder einzeln; ein leerer Name heißt „(ohne Namen)“.
+        let alles_falsch = Katalogeintrag { name: "", ausloeser: &[], zeitlimit: Duration::ZERO, ..RICHTIG };
+        let f = katalog_pruefen(&[alles_falsch]).unwrap_err();
+        assert_eq!(f.len(), 3, "{f:?}");
+        assert!(f.iter().all(|s| s.starts_with("(ohne Namen): ")), "{f:?}");
     }
 }

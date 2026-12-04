@@ -477,6 +477,10 @@ mod tests {
                 (_, None) => assert_eq!(frist, HOECHSTENS, "{}", a.art()),
             }
         }
+        // Feste Werte, damit der Test nicht nur sich selbst prüft.
+        assert_eq!(frist_von(&Anfrage::Postfach, &k), Duration::from_secs(30));
+        assert_eq!(frist_von(&Anfrage::Hallo, &k), Duration::from_secs(300));
+        assert_eq!(frist_von(&Anfrage::Bau, &k), super::super::bau::ZEITLIMIT + Duration::from_secs(60));
     }
 
     /// Git-Stand nur für Repos aus den Projektseiten (im Beispiel nur

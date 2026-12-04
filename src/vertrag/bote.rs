@@ -149,7 +149,9 @@ impl Anfrage {
 
     /// Der Katalogeintrag dieser Art (Vertrag „ein Helfer je System“, Fassung 1,
     /// `vertrag::katalog`). `TresorSchreiben` hat keinen: Sie trägt ein Geheimnis. Ohne `_`,
-    /// damit eine neue Art ohne Entscheidung über ihren Eintrag nicht baut.
+    /// damit eine neue Art ohne Entscheidung über ihren Eintrag nicht baut. Das Zeitlimit gilt
+    /// für den Boten; wie lange der Dienst auf die Antwort wartet (`bote::client::frist`), ist
+    /// Sache der Leitung und kann kürzer sein.
     pub fn eintrag(&self) -> Option<Katalogeintrag> {
         use Ausloeser::{Dashboard, Mensch};
         const NUR_DASHBOARD: &[Ausloeser] = &[Dashboard];
@@ -383,14 +385,19 @@ impl Antwort {
     }
 }
 
-/// Für Tests: je Art genau ein Beispiel. [`nummer`] zählt die Arten ohne `_`; eine neue Art
-/// baut erst mit einer neuen Nummer, und dann fehlt ihr Beispiel hier, bis es dasteht.
+/// Für Tests: die Marke in jedem [`Wert`] der Beispiele. Steht sie im JSON einer Art mit
+/// Katalogeintrag, trägt diese Art ein Geheimnis, gleich unter welchem Namen und in welcher Tiefe.
+#[cfg(test)]
+pub(crate) const GEHEIM: &str = "geheim-marke-7f3a";
+
+/// Für Tests: je Art genau ein Beispiel, jeder [`Wert`] mit [`GEHEIM`]. Dass keine Art fehlt,
+/// prüft `katalog_unter_windows` gegen die Arten, die serde selbst kennt.
 #[cfg(test)]
 pub(crate) fn beispiele() -> Vec<Anfrage> {
     vec![
         Anfrage::Hallo,
         Anfrage::TresorInfo { ziel: "ranke/test-x".into() },
-        Anfrage::TresorSchreiben { ziel: "ranke/test-x".into(), benutzer: "b".into(), wert: Wert::neu("geheim-123") },
+        Anfrage::TresorSchreiben { ziel: "ranke/test-x".into(), benutzer: "b".into(), wert: Wert::neu(GEHEIM) },
         Anfrage::Winget,
         Anfrage::Autostart,
         Anfrage::Inventar { wurzel: None },
@@ -404,54 +411,54 @@ pub(crate) fn beispiele() -> Vec<Anfrage> {
     ]
 }
 
-/// Für Tests: die Nummer einer Art (siehe [`beispiele`]).
-#[cfg(test)]
-pub(crate) fn nummer(a: &Anfrage) -> usize {
-    match a {
-        Anfrage::Hallo => 0,
-        Anfrage::TresorInfo { .. } => 1,
-        Anfrage::TresorSchreiben { .. } => 2,
-        Anfrage::Winget => 3,
-        Anfrage::Autostart => 4,
-        Anfrage::Inventar { .. } => 5,
-        Anfrage::Werkzeuge => 6,
-        Anfrage::GitStatus { .. } => 7,
-        Anfrage::RepoStempel { .. } => 8,
-        Anfrage::Bau => 9,
-        Anfrage::Oeffnen { .. } => 10,
-        Anfrage::Fortschritt => 11,
-        Anfrage::Postfach => 12,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Vertrag Fassung 1 unter Windows: Jede Art hat genau ein Beispiel; jede hat einen
-    /// Eintrag außer `tresor_schreiben`; die Liste besteht die gemeinsame Prüfung; der Name ist
-    /// der serde-Tag `art`; keine Art mit Eintrag trägt ein Feld `wert` (Geheimnis).
+    /// Die Arten, die serde selbst kennt: aus der Fehlermeldung zu einer unbekannten Art
+    /// („unknown variant `?`, expected one of `hallo`, …“). Keine Liste von Hand.
+    fn arten_laut_serde() -> std::collections::BTreeSet<String> {
+        let satz = serde_json::from_str::<Anfrage>(r#"{"art":"?"}"#).unwrap_err().to_string();
+        let liste = satz.split_once("expected one of").map(|(_, r)| r).unwrap_or_else(|| panic!("{satz}"));
+        liste.split('`').skip(1).step_by(2).map(str::to_string).collect()
+    }
+
+    /// Vertrag Fassung 1 unter Windows: Jede Art, die serde kennt, hat genau ein Beispiel; jede
+    /// hat einen Eintrag außer `tresor_schreiben`; die Liste besteht die gemeinsame Prüfung; der
+    /// Name ist der serde-Tag `art`; keine Art mit Eintrag trägt ein Geheimnis (die Marke
+    /// [`GEHEIM`] steht in keinem ihrer JSON, in keiner Tiefe); die Werte der Tabelle aus Ticket 16.
     #[test]
     fn katalog_unter_windows() {
         let alle = beispiele();
-        let nummern: Vec<usize> = alle.iter().map(nummer).collect();
-        assert_eq!(nummern, (0..alle.len()).collect::<Vec<_>>(), "je Art genau ein Beispiel, in der Reihenfolge von nummer()");
+        let namen: Vec<&str> = alle.iter().map(Anfrage::art).collect();
+        let arten = arten_laut_serde();
+        assert_eq!(arten.len(), 13, "{arten:?}");
+        assert_eq!(namen.iter().map(|n| n.to_string()).collect::<std::collections::BTreeSet<_>>(), arten, "je Art ein Beispiel");
+        assert_eq!(namen.len(), arten.len(), "keine Art doppelt: {namen:?}");
         let eintraege: Vec<Katalogeintrag> = alle.iter().filter_map(Anfrage::eintrag).collect();
         assert_eq!(super::super::katalog::katalog_pruefen(&eintraege), Ok(()));
         for a in &alle {
-            let json: serde_json::Value = serde_json::to_value(a).unwrap();
+            let json = serde_json::to_string(a).unwrap();
+            let wert: serde_json::Value = serde_json::from_str(&json).unwrap();
             match a.eintrag() {
                 Some(e) => {
-                    assert_eq!(json["art"], e.name, "{json}");
-                    assert_eq!(e.name, a.art());
-                    assert!(json.get("daten").and_then(|d| d.get("wert")).is_none(), "kein Geheimnis in {json}");
+                    assert_eq!((wert["art"].as_str(), e.name), (Some(a.art()), a.art()), "{json}");
+                    assert!(!json.contains(GEHEIM), "kein Geheimnis in {json}");
                 }
-                None => assert_eq!(a.art(), "tresor_schreiben", "nur das Schreiben in den Tresor hat keinen Eintrag"),
+                None => {
+                    assert_eq!(a.art(), "tresor_schreiben", "nur das Schreiben in den Tresor hat keinen Eintrag");
+                    assert!(json.contains(GEHEIM), "die Marke wirkt: {json}");
+                }
             }
         }
-        let postfach = Anfrage::Postfach.eintrag().unwrap();
-        assert!(postfach.aussen && postfach.ausloeser == [Ausloeser::Mensch], "{postfach:?}");
-        assert!(!Anfrage::Oeffnen { pfad: "C:/x".into() }.eintrag().unwrap().wiederholbar);
+        // Die Werte der Tabelle: aussen nur postfach, vorgang nie, wiederholbar außer oeffnen,
+        // Mensch genau bei tresor_info, bau, oeffnen und postfach (Dashboard bei allen außer oeffnen und postfach).
+        let mit = |w: fn(&Katalogeintrag) -> bool| eintraege.iter().filter(|e| w(e)).map(|e| e.name).collect::<Vec<_>>();
+        assert_eq!(mit(|e| e.aussen), ["postfach"]);
+        assert!(mit(|e| e.vorgang).is_empty());
+        assert_eq!(mit(|e| !e.wiederholbar), ["oeffnen"]);
+        assert_eq!(mit(|e| e.ausloeser.contains(&Ausloeser::Mensch)), ["tresor_info", "bau", "oeffnen", "postfach"]);
+        assert_eq!(mit(|e| !e.ausloeser.contains(&Ausloeser::Dashboard)), ["oeffnen", "postfach"]);
     }
 
     #[test]
