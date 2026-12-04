@@ -308,6 +308,17 @@ describe('Rahmen fängt Fehler in Klick-Funktionen (Etappe 4b)', () => {
 			'.haftend .haftend { position: static; max-height: none; overflow-y: visible; }'
 		);
 		expect(stil).toContain('html:has(.haftend) { scroll-padding-bottom: calc(40vh + 16px); }');
+		// Leiste unten (Vorlage Mondnacht): Hinweise über der Leiste, Fokus über beiden.
+		expect(stil).toContain(
+			":root[data-kopf-lage='unten'] .haftend { bottom: calc(var(--kopf-hoehe) + 8px); }"
+		);
+		expect(stil).toContain(
+			":root[data-kopf-lage='unten']:has(.haftend) { scroll-padding-bottom: calc(40vh + 16px + var(--kopf-hoehe)); }"
+		);
+		// Die Regel mit :has steht nach der allgemeinen Lage-Regel und gewinnt bei gleicher Spezifität.
+		expect(stil.indexOf(":root[data-kopf-lage='unten']:has(.haftend)")).toBeGreaterThan(
+			stil.indexOf(":root[data-kopf-lage='unten'] { scroll-padding-bottom")
+		);
 		fehler.mockRestore();
 	});
 });

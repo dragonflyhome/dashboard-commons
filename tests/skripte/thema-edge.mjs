@@ -28,6 +28,9 @@
  *     Gantt macht die Tabelle sichtbar; 375 px ohne seitliches Scrollen
  *   - /katalog/entwuerfe/logo: drei Entwürfe, je hell und dunkel; die Kästen
  *     zeigen ihr Thema unabhängig vom System; 375 px ohne seitliches Scrollen
+ *   - jede Vorlage, die einen Maß-Namen setzt (MASS_NAMEN in
+ *     web/src/lib/rollen.js): / und /einstellungen bei 360 und 1280 px ohne
+ *     seitliches Scrollen, ohne Fehler in der Konsole
  *   - keine Fehler in der Konsole, keine Anfrage außerhalb 127.0.0.1
  *
  * Aufruf aus dem Repo (vorher `cargo build` und ein Bau der Oberfläche):
@@ -60,6 +63,7 @@ import {
   portePruefen,
   inhaltOrt,
 } from "./edge-gemeinsam.mjs";
+import { MASS_NAMEN } from "../../web/src/lib/rollen.js";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 // Umzug des Inhalts: Kopien aus dashboard-inhalt, wenn es ihn gibt (edge-gemeinsam.mjs).
@@ -503,6 +507,14 @@ const FRUEH = `(() => {
 
 const SEITLICH = `(() => ({ breit: document.documentElement.scrollWidth, geraet: screen.width }))()`;
 
+/** Vorlagen, deren Block in app.css einen Maß-Namen setzt (dieselbe Suche hält stilregeln.spec.ts fest). */
+function massVorlagen() {
+  const css = readFileSync(join(REPO, "web", "src", "app.css"), "utf8");
+  return [...css.matchAll(/^:root\[data-vorlage='([a-z]+)'\],[^{]*\{([^}]*)\}/gm)]
+    .filter(([, , inhalt]) => MASS_NAMEN.some((n) => inhalt.includes(`${n}:`)))
+    .map(([, wert]) => wert);
+}
+
 async function speicherSetzen(cdp, eintraege) {
   // Eine kleine Seite derselben Herkunft, damit localStorage dazu passt.
   const geladen = cdp.warteAuf("Page.loadEventFired");
@@ -872,6 +884,43 @@ async function main() {
         `${name}: keine Fehler in der Konsole`,
         k.fehler.join(" | "),
       );
+    }
+  }
+
+  console.log("\n== Vorlagen mit eigenen Maßen bei 360 und 1280 px ==");
+  // Höhere Knöpfe, breitere Ränder, Griffe und Symbole dürfen keine Zeile sprengen.
+  await cdp.system("light");
+  const mass = massVorlagen();
+  pruefe(
+    mass.length > 0,
+    "app.css: Vorlagen mit Maß-Namen gefunden",
+    JSON.stringify(mass),
+  );
+  for (const vorlage of mass) {
+    for (const breite of [360, 1280]) {
+      await cdp.breite(breite);
+      await speicherSetzen(cdp, { "dashboard-vorlage": vorlage });
+      for (const pfad of ["/", "/einstellungen"]) {
+        const k = konsoleMitschreiben(cdp);
+        await cdp.oeffnen(pfad);
+        k.stopp();
+        const gilt = await cdp.auswerten(
+          `document.documentElement.getAttribute('data-vorlage')`,
+        );
+        const w = await cdp.auswerten(SEITLICH);
+        const name = `Vorlage „${vorlage}“, ${pfad}, ${breite} px`;
+        pruefe(gilt === vorlage, `${name}: gilt`, String(gilt));
+        pruefe(
+          w.breit <= w.geraet,
+          `${name}: kein seitliches Scrollen`,
+          JSON.stringify(w),
+        );
+        pruefe(
+          k.fehler.length === 0,
+          `${name}: keine Fehler in der Konsole`,
+          k.fehler.join(" | "),
+        );
+      }
     }
   }
 

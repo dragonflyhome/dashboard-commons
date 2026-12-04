@@ -14,6 +14,17 @@ Eine Fassung heißt „x.y.z - JJJJ-MM-TT“, ganz oben steht immer Unreleased.
 Unreleased
 ----------
 
+Behoben
+- Gestaltungsvorlagen nachgebessert: In „Mondnacht“ ist die Leiste hell
+  wieder gut lesbar, Hinweise und der Knopf „Vorlesen“ stehen über der
+  Leiste unten statt darunter oder auf Live-Punkt und Schloss, und der Mond
+  ist so blass, dass Text davor lesbar bleibt. Schalter, gewählte Segmente
+  und markierte Einträge sind im Windows-Kontrastmodus zu erkennen; bei mehr
+  Kontrast und im Druck fallen Mond und Schatten weg. „Rückgängig“ in den
+  Einstellungen nimmt genau die letzte Wahl zurück (Vorlage samt Farbset,
+  Farbset, Bewegung, Vorlesen, hell oder dunkel), und die Titelleiste der
+  angehefteten App folgt Farbset und hell/dunkel, auch zurück zu Standard.
+
 0.51.0 - 2026-12-04
 -------------------
 

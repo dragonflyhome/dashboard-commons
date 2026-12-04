@@ -79,7 +79,8 @@
 <style>
 	.vorlesen {
 		position: fixed;
-		right: 1rem;
+		inset-inline-end: 1rem;
+		/* Bei der Leiste unten hebt app.css den Knopf über sie. */
 		bottom: 1rem;
 		z-index: 20;
 		min-height: 2.75rem;

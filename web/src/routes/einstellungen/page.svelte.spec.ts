@@ -242,6 +242,46 @@ describe('Seite Einstellungen: Gestaltungsvorlagen und Bewegung', () => {
 		expect(document.documentElement.getAttribute('data-farbset')).toBe('polar');
 	});
 
+	it('„Rückgängig“ gilt je Achse: Vorlage samt Farbset, Farbset, Bewegung; das Thema bleibt', async () => {
+		system(false);
+		localStorage.setItem(THEMA_SCHLUESSEL, 'dunkel');
+		render(Page);
+		await within(farben()).findByRole('radio', { name: 'Dunkel', checked: true });
+		const wurzel = document.documentElement;
+		const zurueck = (): Promise<boolean> =>
+			fireEvent.click(screen.getByRole('button', { name: 'Rückgängig' }));
+
+		const vorlagen = screen.getByRole('radiogroup', { name: 'Vorlage' });
+		await fireEvent.click(within(vorlagen).getByRole('radio', { name: 'Papier' }));
+		await zurueck();
+		expect(wurzel.hasAttribute('data-vorlage')).toBe(false);
+		expect(wurzel.hasAttribute('data-farbset')).toBe(false);
+		expect(within(vorlagen).getByRole('radio', { name: 'Standard' })).toHaveAttribute(
+			'aria-checked',
+			'true'
+		);
+
+		const sets = screen.getByRole('radiogroup', { name: 'Farbset' });
+		await fireEvent.click(within(sets).getByRole('radio', { name: 'Wald' }));
+		await fireEvent.click(within(sets).getByRole('radio', { name: 'Polar' }));
+		await zurueck();
+		expect(wurzel.getAttribute('data-farbset')).toBe('wald');
+		expect(screen.getByRole('status')).toHaveTextContent('Farbset: Wald.');
+
+		const bewegung = screen.getByRole('radiogroup', { name: 'Bewegung' });
+		await fireEvent.click(within(bewegung).getByRole('radio', { name: 'Aus' }));
+		await zurueck();
+		expect(wurzel.hasAttribute('data-bewegung')).toBe(false);
+		expect(localStorage.getItem(BEWEGUNG_SCHLUESSEL)).toBeNull();
+
+		// Keiner dieser Schritte hat das Thema angefasst.
+		expect(localStorage.getItem(THEMA_SCHLUESSEL)).toBe('dunkel');
+		expect(within(farben()).getByRole('radio', { name: 'Dunkel' })).toHaveAttribute(
+			'aria-checked',
+			'true'
+		);
+	});
+
 	it('„Bewegung“: Aus merkt die Wahl und setzt data-bewegung; Wie mein PC löscht beides', async () => {
 		system(false);
 		render(Page);

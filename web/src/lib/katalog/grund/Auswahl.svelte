@@ -141,6 +141,15 @@
 	.eintrag[data-highlighted] {
 		background: var(--accent-soft);
 	}
+	/* Erzwungene Farben: Der Browser malte den markierten Eintrag wie die anderen in Canvas. */
+	/* stylelint-disable scale-unlimited/declaration-strict-value -- Systemfarben gelten nur bei erzwungenen Farben; Token gibt es dort keine */
+	@media (forced-colors: active) {
+		.eintrag[data-highlighted] {
+			background: Highlight;
+			color: HighlightText;
+		}
+	}
+	/* stylelint-enable scale-unlimited/declaration-strict-value */
 	.eintrag[data-disabled] {
 		color: var(--muted);
 		cursor: not-allowed;

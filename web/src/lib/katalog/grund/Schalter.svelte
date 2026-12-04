@@ -91,6 +91,19 @@
 		background: var(--on-accent);
 		transform: translate(1.25rem, -50%);
 	}
+	/* Erzwungene Farben: Der Browser malte Spur und Daumen in Canvas, an und aus sähen gleich aus. */
+	@media (forced-colors: active) {
+		.daumen {
+			background: CanvasText;
+		}
+		.spur[data-state='checked'] {
+			background: Highlight;
+			border-color: Highlight;
+		}
+		.daumen[data-state='checked'] {
+			background: HighlightText;
+		}
+	}
 	label {
 		cursor: pointer;
 	}
