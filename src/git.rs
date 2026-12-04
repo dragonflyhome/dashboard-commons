@@ -65,11 +65,12 @@ fn kommando(dir: &Path, args: &[&str]) -> Result<Command, String> {
     Ok(c)
 }
 
-/// Budget für dieses Repo. Im vollen Testlauf starten alle Tests zugleich Prozesse, und die drei
-/// git-Starts reihen sich ein; dort bekommt ein echtes Repo mehr Zeit (contributing-05). Das Beispiel
-/// `haengt` prüft das Budget selbst und behält es immer.
+/// Budget für dieses Repo. In Tests starten alle Tests zugleich Prozesse (auch in der Freigabe,
+/// ohne vollen Lauf), und die drei git-Starts reihen sich ein; dort bekommt ein echtes Repo immer
+/// mehr Zeit, denn das Budget ist eine Abbruchschranke, keine Messung. Das Beispiel `haengt` prüft
+/// das Budget selbst und behält es immer.
 fn budget(dir: &Path) -> Duration {
-    if cfg!(test) && !dir.file_name().is_some_and(|n| n == "haengt") { crate::zeitgrenze(BUDGET, 10 * BUDGET) } else { BUDGET }
+    if cfg!(test) && !dir.file_name().is_some_and(|n| n == "haengt") { 10 * BUDGET } else { BUDGET }
 }
 
 async fn git(dir: &Path, args: &[&str]) -> Result<String, String> {

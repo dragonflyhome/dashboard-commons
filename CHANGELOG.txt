@@ -17,6 +17,9 @@ Unreleased
 Behoben
 - Der Test bau_ueber_den_boten streute unter Last (Freigabe mit allen Tests
   zugleich); seine Grenze ist jetzt 3 s statt 1 s.
+- In Tests hat git in einem echten Repo immer 30 s statt 3 s; unter der Last
+  der Freigabe meldete projektliste_liest_nur_den_git_zwischenspeicher sonst
+  ein Zeitlimit.
 
 0.49.1 - 2026-12-03
 -------------------
