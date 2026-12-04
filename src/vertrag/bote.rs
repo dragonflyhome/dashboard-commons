@@ -11,11 +11,13 @@
 //! überschrieben und erscheint weder in `Debug` noch in einer Antwort.
 
 use std::fmt;
+use std::time::Duration;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use ts_rs::TS;
 use zeroize::Zeroizing;
 
+use super::katalog::{Ausloeser, Katalogeintrag};
 use crate::git::RepoStatus;
 use crate::pc::inventory::Inventory;
 use crate::pc::sysapps::{AutostartEntry, Tool, WingetEntry};
@@ -144,7 +146,42 @@ impl Anfrage {
             Anfrage::Postfach => "postfach",
         }
     }
+
+    /// Der Katalogeintrag dieser Art (Vertrag „ein Helfer je System“, Fassung 1,
+    /// `vertrag::katalog`). `TresorSchreiben` hat keinen: Sie trägt ein Geheimnis. Ohne `_`,
+    /// damit eine neue Art ohne Entscheidung über ihren Eintrag nicht baut. Das Zeitlimit gilt
+    /// für den Boten; wie lange der Dienst auf die Antwort wartet (`bote::client::frist`), ist
+    /// Sache der Leitung und kann kürzer sein.
+    pub fn eintrag(&self) -> Option<Katalogeintrag> {
+        use Ausloeser::{Dashboard, Mensch};
+        const NUR_DASHBOARD: &[Ausloeser] = &[Dashboard];
+        let still = |name, ausloeser| Katalogeintrag { name, ausloeser, wiederholbar: true, zeitlimit: AUFGABE_HOECHSTENS, aussen: false, vorgang: false };
+        Some(match self {
+            Anfrage::Hallo => still("hallo", NUR_DASHBOARD),
+            // Die Seite „Schlüssel“, die PC-Seite und das Speichern (Mensch), die Tresor-Wache (Dashboard).
+            Anfrage::TresorInfo { .. } => still("tresor_info", &[Mensch, Dashboard]),
+            Anfrage::TresorSchreiben { .. } => return None,
+            Anfrage::Winget => still("winget", NUR_DASHBOARD),
+            Anfrage::Autostart => still("autostart", NUR_DASHBOARD),
+            Anfrage::Inventar { .. } => still("inventar", NUR_DASHBOARD),
+            Anfrage::Werkzeuge => still("werkzeuge", NUR_DASHBOARD),
+            Anfrage::GitStatus { .. } => still("git_status", NUR_DASHBOARD),
+            Anfrage::RepoStempel { .. } => still("repo_stempel", NUR_DASHBOARD),
+            // Obergrenze; der Bote rechnet mit seinem eigenen Bau-Zeitlimit (in Tests kürzer) + 60 s.
+            Anfrage::Bau => Katalogeintrag { zeitlimit: BAU_GRENZE, ..still("bau", &[Mensch, Dashboard]) },
+            Anfrage::Oeffnen { .. } => Katalogeintrag { wiederholbar: false, ..still("oeffnen", &[Mensch]) },
+            Anfrage::Fortschritt => still("fortschritt", NUR_DASHBOARD),
+            Anfrage::Postfach => Katalogeintrag { zeitlimit: POSTFACH_HOECHSTENS, aussen: true, ..still("postfach", &[Mensch]) },
+        })
+    }
 }
+
+/// So lange darf eine Aufgabe des Boten dauern, wenn ihr Eintrag nichts anderes sagt.
+pub const AUFGABE_HOECHSTENS: Duration = Duration::from_secs(300);
+/// So lange darf das Postfach-Lesen dauern.
+pub const POSTFACH_HOECHSTENS: Duration = Duration::from_secs(30);
+/// Obergrenze eines Baus: Bau und Prüfung (`bote::aufgaben::BAU_HOECHSTENS`) und 60 s Luft.
+pub const BAU_GRENZE: Duration = Duration::from_secs(crate::bote::aufgaben::BAU_HOECHSTENS.as_secs() + 60);
 
 /// Bau-Tempo, Zweig C: der Schritt des laufenden Baus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -348,28 +385,85 @@ impl Antwort {
     }
 }
 
+/// Für Tests: die Marke in jedem [`Wert`] der Beispiele. Steht sie im JSON einer Art mit
+/// Katalogeintrag, trägt diese Art ein Geheimnis, gleich unter welchem Namen und in welcher Tiefe.
+#[cfg(test)]
+pub(crate) const GEHEIM: &str = "geheim-marke-7f3a";
+
+/// Für Tests: je Art genau ein Beispiel, jeder [`Wert`] mit [`GEHEIM`]. Dass keine Art fehlt,
+/// prüft `katalog_unter_windows` gegen die Arten, die serde selbst kennt.
+#[cfg(test)]
+pub(crate) fn beispiele() -> Vec<Anfrage> {
+    vec![
+        Anfrage::Hallo,
+        Anfrage::TresorInfo { ziel: "ranke/test-x".into() },
+        Anfrage::TresorSchreiben { ziel: "ranke/test-x".into(), benutzer: "b".into(), wert: Wert::neu(GEHEIM) },
+        Anfrage::Winget,
+        Anfrage::Autostart,
+        Anfrage::Inventar { wurzel: None },
+        Anfrage::Werkzeuge,
+        Anfrage::GitStatus { pfad: "C:/x".into(), privat: true },
+        Anfrage::RepoStempel { pfade: vec!["C:/x".into()], tief: true },
+        Anfrage::Bau,
+        Anfrage::Oeffnen { pfad: "C:/Users/beispiel/x.pdf".into() },
+        Anfrage::Fortschritt,
+        Anfrage::Postfach,
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// Die Arten, die serde selbst kennt: aus der Fehlermeldung zu einer unbekannten Art
+    /// („unknown variant `?`, expected one of `hallo`, …“). Keine Liste von Hand.
+    fn arten_laut_serde() -> std::collections::BTreeSet<String> {
+        let satz = serde_json::from_str::<Anfrage>(r#"{"art":"?"}"#).unwrap_err().to_string();
+        let liste = satz.split_once("expected one of").map(|(_, r)| r).unwrap_or_else(|| panic!("{satz}"));
+        liste.split('`').skip(1).step_by(2).map(str::to_string).collect()
+    }
+
+    /// Vertrag Fassung 1 unter Windows: Jede Art, die serde kennt, hat genau ein Beispiel; jede
+    /// hat einen Eintrag außer `tresor_schreiben`; die Liste besteht die gemeinsame Prüfung; der
+    /// Name ist der serde-Tag `art`; keine Art mit Eintrag trägt ein Geheimnis (die Marke
+    /// [`GEHEIM`] steht in keinem ihrer JSON, in keiner Tiefe); die Werte der Tabelle aus Ticket 16.
+    #[test]
+    fn katalog_unter_windows() {
+        let alle = beispiele();
+        let namen: Vec<&str> = alle.iter().map(Anfrage::art).collect();
+        let arten = arten_laut_serde();
+        assert_eq!(arten.len(), 13, "{arten:?}");
+        assert_eq!(namen.iter().map(|n| n.to_string()).collect::<std::collections::BTreeSet<_>>(), arten, "je Art ein Beispiel");
+        assert_eq!(namen.len(), arten.len(), "keine Art doppelt: {namen:?}");
+        let eintraege: Vec<Katalogeintrag> = alle.iter().filter_map(Anfrage::eintrag).collect();
+        assert_eq!(super::super::katalog::katalog_pruefen(&eintraege), Ok(()));
+        for a in &alle {
+            let json = serde_json::to_string(a).unwrap();
+            let wert: serde_json::Value = serde_json::from_str(&json).unwrap();
+            match a.eintrag() {
+                Some(e) => {
+                    assert_eq!((wert["art"].as_str(), e.name), (Some(a.art()), a.art()), "{json}");
+                    assert!(!json.contains(GEHEIM), "kein Geheimnis in {json}");
+                }
+                None => {
+                    assert_eq!(a.art(), "tresor_schreiben", "nur das Schreiben in den Tresor hat keinen Eintrag");
+                    assert!(json.contains(GEHEIM), "die Marke wirkt: {json}");
+                }
+            }
+        }
+        // Die Werte der Tabelle: aussen nur postfach, vorgang nie, wiederholbar außer oeffnen,
+        // Mensch genau bei tresor_info, bau, oeffnen und postfach (Dashboard bei allen außer oeffnen und postfach).
+        let mit = |w: fn(&Katalogeintrag) -> bool| eintraege.iter().filter(|e| w(e)).map(|e| e.name).collect::<Vec<_>>();
+        assert_eq!(mit(|e| e.aussen), ["postfach"]);
+        assert!(mit(|e| e.vorgang).is_empty());
+        assert_eq!(mit(|e| !e.wiederholbar), ["oeffnen"]);
+        assert_eq!(mit(|e| e.ausloeser.contains(&Ausloeser::Mensch)), ["tresor_info", "bau", "oeffnen", "postfach"]);
+        assert_eq!(mit(|e| !e.ausloeser.contains(&Ausloeser::Dashboard)), ["oeffnen", "postfach"]);
+    }
+
     #[test]
     fn anfragen_hin_und_zurueck() {
-        let alle = [
-            Anfrage::Hallo,
-            Anfrage::TresorInfo { ziel: "ranke/test-x".into() },
-            Anfrage::TresorSchreiben { ziel: "ranke/test-x".into(), benutzer: "b".into(), wert: Wert::neu("geheim-123") },
-            Anfrage::Winget,
-            Anfrage::Autostart,
-            Anfrage::Inventar { wurzel: None },
-            Anfrage::Werkzeuge,
-            Anfrage::GitStatus { pfad: "C:/x".into(), privat: true },
-            Anfrage::RepoStempel { pfade: vec!["C:/x".into()], tief: true },
-            Anfrage::Bau,
-            Anfrage::Oeffnen { pfad: "C:/Users/beispiel/x.pdf".into() },
-            Anfrage::Fortschritt,
-            Anfrage::Postfach,
-        ];
-        for a in alle {
+        for a in beispiele() {
             let zeile = serde_json::to_string(&a).unwrap();
             assert!(!zeile.contains('\n'), "{zeile}");
             let zurueck: Anfrage = serde_json::from_str(&zeile).unwrap();
