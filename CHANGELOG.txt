@@ -14,6 +14,9 @@ Eine Fassung heißt „x.y.z - JJJJ-MM-TT“, ganz oben steht immer Unreleased.
 Unreleased
 ----------
 
+0.49.2 - 2026-12-04
+-------------------
+
 Behoben
 - Der Test bau_ueber_den_boten streute unter Last (Freigabe mit allen Tests
   zugleich); seine Grenze ist jetzt 3 s statt 1 s.
