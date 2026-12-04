@@ -114,6 +114,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { baulisteLesen } from "../../web/scripts/oeffentlich-probe.mjs";
 import { antwortAbwarten } from "./cdp-frist.mjs";
 import { beiAbbruch, browserSperren, mitFrist, ohneProjektseiten, portePruefen as portePruefenGemeinsam, inhaltOrt, ohneAnmeldungPruefen, projektSlugs, projektTitel } from "./edge-gemeinsam.mjs";
 
@@ -137,9 +138,7 @@ const WEB = resolve(argument("web", join(REPO, "web", "build")));
 /** Wie viele Kopfteile die Bauliste nennt (Tabelle projektKopfEnde); 0 ohne Bauliste. */
 function kopfteileDerBauliste() {
   const datei = join(REPO, "web", "src", "lib", "projekte.generated.ts");
-  if (!existsSync(datei)) return 0;
-  const block = readFileSync(datei, "utf8").split("export const projektKopfEnde")[1] ?? "";
-  return (block.match(/^\s*['"]?[a-z0-9][a-z0-9-]*['"]?:\s*\(\)\s*=>/gm) ?? []).length;
+  return existsSync(datei) ? baulisteLesen(readFileSync(datei, "utf8")).kopf.length : 0;
 }
 const EDGE = argument("edge", "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe");
 const BEHALTEN = process.argv.includes("--behalten");
