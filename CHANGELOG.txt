@@ -14,6 +14,9 @@ Eine Fassung heißt „x.y.z - JJJJ-MM-TT“, ganz oben steht immer Unreleased.
 Unreleased
 ----------
 
+0.52.0 - 2026-12-04
+-------------------
+
 Hinzugefügt
 - Weckruf zum Aufräumen: Stehen Einträge eines Projekts lange unverändert
   (Fragen und Aufgaben beim Inhaber über 7 Tage, Arbeiten „als nächstes“
