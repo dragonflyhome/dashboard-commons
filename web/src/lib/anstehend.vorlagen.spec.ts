@@ -95,8 +95,49 @@ function ohneFertig(l: AltListe): AltListe {
 	return { ...l, eintraege: l.eintraege.filter((e) => !fertig.includes(e)), zaehler };
 }
 
+/**
+ * Ohne Filter `projekt` fehlt der Vorrat (Arbeiten „als nächstes“, die niemand betreibt,
+ * ohne eigene Stufe des Inhabers, ohne nahe Frist; Regel `im_vorrat` im Server). Für den
+ * Vergleich fällt er aus der alten Liste ohne Projekt heraus, samt seiner Zahl.
+ */
+function ohneVorrat(l: AltListe): AltListe {
+	const vorrat = l.eintraege.filter(
+		(e) =>
+			e.art === 'arbeit' &&
+			e.zustand === 'als-naechstes' &&
+			e.stufe.inhaber === null &&
+			(e.tage_bis === null || e.tage_bis > l.frist_bald_tage)
+	);
+	const zaehler = { ...l.zaehler };
+	for (const e of vorrat) zaehler[e.stufe.wirksam] -= 1;
+	return { ...l, eintraege: l.eintraege.filter((e) => !vorrat.includes(e)), zaehler };
+}
+
+/**
+ * Eine Meldung „fertig“ gilt in den Aktualisierungen immer als gelesen (nie „neu“). In den
+ * alten Vorlagen kommt das zurück: gelesen, und die Zahl „neu“ um sie kleiner.
+ */
+function fertigGelesen(wert: unknown): unknown {
+	if (Array.isArray(wert)) return wert.map(fertigGelesen);
+	if (wert === null || typeof wert !== 'object') return wert;
+	const o: Record<string, unknown> = Object.fromEntries(
+		Object.entries(wert).map(([k, v]) => [k, fertigGelesen(v)])
+	);
+	if (!Array.isArray(o.aktualisierungen)) return o;
+	let neu = 0;
+	o.aktualisierungen = (o.aktualisierungen as Aktualisierung[]).map((a) => {
+		if (a.quelle !== 'meldung' || a.art !== 'fertig' || a.gelesen) return a;
+		neu += 1;
+		return { ...a, gelesen: true };
+	});
+	const m = o.meldungen as MeldungsZahlen | undefined;
+	if (m !== undefined && neu > 0) o.meldungen = { ...m, neu: m.neu - neu };
+	return o;
+}
+
 function lies(name: string): unknown {
-	return ohneWeg(ohnePlatz(JSON.parse(readFileSync(join(ORDNER, name), 'utf8'))));
+	const wert = ohneWeg(ohnePlatz(JSON.parse(readFileSync(join(ORDNER, name), 'utf8'))));
+	return name.startsWith('alt/') ? fertigGelesen(wert) : wert;
 }
 
 // ----- Die alten Formen (vor 3a+), nur für den Vergleich -----
@@ -193,7 +234,7 @@ function altNachSchwerpunkt(eintraege: AltEintrag[], schwerpunkte: AltListe['sch
 const SLUGS = ['beispiel', 'dashboard', 'hallo'] as const;
 
 describe('Gleichwertig mit dem Server vor 3a+: /api/anstehend', () => {
-	const vorher = ohneFertig(lies('alt/anstehend.json') as AltListe);
+	const vorher = ohneVorrat(ohneFertig(lies('alt/anstehend.json') as AltListe));
 	const roh = lies('neu/anstehend.json') as AnstehendListe;
 	const jetzt = auswerten(roh);
 
@@ -405,15 +446,15 @@ describe('Fälle aus Rust: Sortierung, eine Frage, Zahlen', () => {
 			// „eilig“ (bald durch Frist morgen) und „schlusssatz“ (bald) gleichauf: die ältere gilt.
 			'schlusssatz',
 			'ar-20261029-0001', // bald, ohne Frist, jünger
-			'ar-20261029-0003', // irgendwann, älter
-			'a-20261029-0001' // irgendwann, jünger
+			// ar-20261029-0003 (als nächstes, niemand betreibt sie) steht im Vorrat.
+			'a-20261029-0001' // irgendwann
 		]);
 		expect(grund.eintraege.find((e) => e.id === 'schlusssatz')?.vermerk).toBe(
 			'noch 1 Frage wartet'
 		);
 		expect(grund.eintraege.some((e) => e.id === 'eilig')).toBe(false);
 		// Je Projekt zählt höchstens eine Frage.
-		expect(grund.zaehler).toEqual({ jetzt: 2, bald: 2, irgendwann: 2, wartet_auf_dich: 4 });
+		expect(grund.zaehler).toEqual({ jetzt: 2, bald: 2, irgendwann: 1, wartet_auf_dich: 4 });
 	});
 
 	it('der Inhaber stuft um: die Reihenfolge ändert sich', () => {

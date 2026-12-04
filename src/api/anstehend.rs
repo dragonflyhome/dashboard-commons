@@ -1,7 +1,8 @@
 //! „Anstehend“ über die API (Etappe A1):
 //!
-//! - `GET /api/anstehend?stufe=&schwerpunkt=&art=&projekt=&nur_fuer_mich=`:
-//!   die gemeinsame Liste mit Zählern und Schwerpunkten. Geschützt wie
+//! - `GET /api/anstehend?stufe=&schwerpunkt=&art=&projekt=&nur_fuer_mich=&vorrat=`:
+//!   die gemeinsame Liste mit Zählern und Schwerpunkten; ohne `projekt` ohne den
+//!   Vorrat, mit `vorrat=1` genau der Vorrat ([`anstehend::im_vorrat`]). Geschützt wie
 //!   `/api/aufgaben` (Windows-Anmeldung, ohne sie 401): die Liste nennt die
 //!   Titel der Aufgaben. Klick-Links stehen nie darin, nur `hat_link`.
 //! - `GET /api/projekte/<slug>/stand`: das Unter-Dashboard einer Projektseite
@@ -101,7 +102,7 @@ fn filter_aus(uri: &Uri) -> Result<Filter, AppError> {
         slug_pruefen(p)?;
     }
     let schwerpunkt = angegeben(abfrage(uri, "schwerpunkt"));
-    Ok(Filter { stufe, schwerpunkt, art, projekt, nur_fuer_mich: schalter(uri, "nur_fuer_mich")? })
+    Ok(Filter { stufe, schwerpunkt, art, projekt, nur_fuer_mich: schalter(uri, "nur_fuer_mich")?, vorrat: schalter(uri, "vorrat")? })
 }
 
 /// `GET /api/anstehend`.
@@ -459,7 +460,13 @@ mod tests {
         assert_eq!(ids(&s), [r.as_str()]);
         let (_, s) = schicke(&state, get("/api/anstehend?nur_fuer_mich=1")).await;
         assert_eq!(ids(&s), [a.clone(), "konzept".into(), "schlusssatz".into()]);
-        for falsch in ["/api/anstehend?stufe=sofort", "/api/anstehend?art=notiz", "/api/anstehend?projekt=Gross", "/api/anstehend?nur_fuer_mich=ja"] {
+        for falsch in [
+            "/api/anstehend?stufe=sofort",
+            "/api/anstehend?art=notiz",
+            "/api/anstehend?projekt=Gross",
+            "/api/anstehend?nur_fuer_mich=ja",
+            "/api/anstehend?vorrat=ja",
+        ] {
             assert_eq!(schicke(&state, get(falsch)).await.0, StatusCode::UNPROCESSABLE_ENTITY, "{falsch}");
         }
         // Der Datenspeicher liefert die Liste, ohne einen Link zu entschlüsseln.

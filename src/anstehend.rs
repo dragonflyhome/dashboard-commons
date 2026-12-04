@@ -51,7 +51,7 @@ use crate::speicher::arbeiten::{AusDemSpeicher, einstufung_schluessel};
 use crate::speicher::meldungen;
 use crate::vertrag::api::{
     Aktualisierung, AmpelGrund, AnstehendEintrag, AnstehendListe, Arbeit, ArbeitsStand, ArchivFrist, EintragsArt, FehlGrund, Fehlbelegung, FrageAngabe,
-    FragenAuswahl, FragenPlatz, FristStufe, GesamtStand, Meldung, MeldungAngabe, MeldungsArt, ProjektStand, StandAmpel, Stufe, StufenAngabe, StufenGrund,
+    FragenAuswahl, FragenPlatz, FristStufe, GesamtStand, Meldung, MeldungAngabe, ProjektStand, StandAmpel, Stufe, StufenAngabe, StufenGrund,
 };
 use crate::vertrag::bedeutung::Bedeutung;
 use crate::vertrag::daten::{DatenInhalt, Frage};
@@ -432,6 +432,22 @@ pub struct Filter {
     pub art: Option<EintragsArt>,
     pub projekt: Option<String>,
     pub nur_fuer_mich: bool,
+    /// Nur den Vorrat ([`im_vorrat`]); ohne den Schalter fehlt er in der Liste ohne `projekt`.
+    pub vorrat: bool,
+}
+
+/// Vorrat: eine Arbeit „als nächstes“, die niemand betreibt (kein Schritt läuft oder wartet;
+/// ein nur angebotener Schritt zählt nicht), die der Inhaber nicht selbst eingestuft hat und
+/// deren Frist fehlt oder weiter als [`FRIST_BALD_TAGE`] weg ist. Sie ist nicht aktuell und
+/// steht nicht in seiner Liste, sondern im Klappteil „Vorrat“; rückt die Frist näher, kommt
+/// sie zurück. Eine Frist, die vorbei ist, bleibt immer in der Liste.
+pub fn im_vorrat(e: &AnstehendEintrag) -> bool {
+    e.art == EintragsArt::Arbeit
+        && e.zustand == ArbeitsStand::AlsNaechstes.wort()
+        && !e.schritte.iter().any(|s| matches!(s.stand, ArbeitsStand::Laeuft | ArbeitsStand::Wartet))
+        // Die Stufe des Inhabers selbst, nicht der Grund: Eine Frist kann den Grund überschreiben.
+        && e.stufe.inhaber.is_none()
+        && e.tage_bis.is_none_or(|t| t > FRIST_BALD_TAGE)
 }
 
 /// Ist die Frage beantwortet (Etappe A2)? Dann ist sie nicht mehr offen, auch
@@ -585,8 +601,8 @@ pub fn alle_eintraege(inhalt: &Inhalt) -> Vec<AnstehendEintrag> {
         liste.push(e);
     }
     // Meldungen (Etappe A3): die offenen (ungelesen, nicht behoben), mit fester Stufe nach Art.
-    // „Fertig“ verlangt nichts vom Inhaber und steht nur im Verlauf (Aktualisierungen).
-    for m in inhalt.speicher.meldungen.iter().filter(|m| m.art != MeldungsArt::Fertig && meldungen::offen(m)) {
+    // „Fertig“ ist nie offen: Sie steht nur im Verlauf (Aktualisierungen).
+    for m in inhalt.speicher.meldungen.iter().filter(|m| meldungen::offen(m)) {
         let s = m.art.stufe();
         let stufe = StufenAngabe { vorschlag: s, inhaber: None, wirksam: s, grund: StufenGrund::Fest };
         let mut e = basis(EintragsArt::Meldung, &m.projekt, &m.id, &m.titel, stufe, None);
@@ -634,7 +650,7 @@ pub fn aktualisierungen(inhalt: &Inhalt, slug: &str) -> Vec<Aktualisierung> {
             titel: m.titel.clone(),
             zeit: m.zuletzt.clone(),
             ziel: meldung_ziel(m),
-            gelesen: m.gelesen.is_some(),
+            gelesen: meldungen::gilt_gelesen(m),
             anzahl: m.anzahl,
             behoben: m.behoben.is_some(),
             text: m.text.clone(),
@@ -681,6 +697,8 @@ pub fn aktualisierungen(inhalt: &Inhalt, slug: &str) -> Vec<Aktualisierung> {
 /// dazu Hinweise und mit `projekt` die Aktualisierungen. Keine Zahlen,
 /// keine Auswahl (Etappe 3a+).
 ///
+/// Ohne Filter `projekt` fehlt der Vorrat ([`im_vorrat`]); `vorrat` liefert genau ihn.
+///
 /// Entscheidung archiv-status: Ohne Filter `projekt` fehlen alle
 /// Einträge archivierter Projekte (Fragen, Aufgaben, Arbeiten, Meldungen)
 /// und Hinweise zu ihren Dateien; nur ihre nahen Fristen stehen neutral in
@@ -706,6 +724,8 @@ pub fn anstehend(inhalt: &Inhalt, filter: &Filter) -> AnstehendListe {
         .filter(|e| filter.stufe.is_none_or(|s| s == e.stufe.wirksam))
         .filter(|e| filter.art.is_none_or(|a| a == e.art))
         .filter(|e| !filter.nur_fuer_mich || e.wartet_auf_dich)
+        // Die Projektseite (mit `projekt`) zeigt alles; die Liste des Inhabers nicht den Vorrat.
+        .filter(|e| (filter.projekt.is_some() && !filter.vorrat) || im_vorrat(e) == filter.vorrat)
         .collect();
     AnstehendListe {
         heute: inhalt.heute.format("%Y-%m-%d").to_string(),
@@ -1425,7 +1445,9 @@ zeitzone = \"Australia/Sydney\"
     fn filter() {
         let i = inhalt();
         let alle = anstehend(&i, &Filter::default());
-        assert_eq!(alle.eintraege.len(), 7);
+        assert_eq!(alle.eintraege.len(), 6, "ohne den Vorrat");
+        let vorrat = Filter { vorrat: true, ..Default::default() };
+        assert_eq!(ids(&anstehend(&i, &vorrat).eintraege), ["ar-20261029-0003"]);
         assert_eq!((alle.heute.as_str(), alle.frist_bald_tage), (HEUTE, FRIST_BALD_TAGE));
         let f = Filter { art: Some(EintragsArt::Frage), ..Default::default() };
         assert_eq!(ids(&anstehend(&i, &f).eintraege), ["eilig", "schlusssatz"]);
@@ -1756,6 +1778,67 @@ zeitzone = \"Australia/Sydney\"
             archiviert: None,
             zusammengefasst: false,
         }
+    }
+
+    /// Vorrat (Abgrenzung mit der Architektur): Ränder der Frist, Stufe des Inhabers und
+    /// Schritte; ohne `projekt` teilen Liste und `vorrat` alles genau auf, mit `projekt`
+    /// steht alles da.
+    #[test]
+    fn vorrat_an_den_raendern() {
+        use crate::vertrag::api::Schritt;
+        let mut i = inhalt();
+        let mut e = alle_eintraege(&i).into_iter().find(|e| e.art == EintragsArt::Arbeit).unwrap();
+        e.zustand = ArbeitsStand::AlsNaechstes.wort().into();
+        e.schritte.clear();
+        (e.stufe.grund, e.stufe.inhaber) = (StufenGrund::Vorschlag, None);
+        e.tage_bis = None;
+        assert!(im_vorrat(&e), "ruhend, ohne Frist");
+        let mit = |f: &dyn Fn(&mut AnstehendEintrag)| {
+            let mut x = e.clone();
+            f(&mut x);
+            im_vorrat(&x)
+        };
+        assert!(!mit(&|x| x.tage_bis = Some(FRIST_BALD_TAGE)), "Frist genau am Grenztag");
+        assert!(mit(&|x| x.tage_bis = Some(FRIST_BALD_TAGE + 1)), "Frist danach");
+        assert!(!mit(&|x| x.tage_bis = Some(-1)), "Frist gestern");
+        assert!(!mit(&|x| x.stufe.inhaber = Some(Stufe::Bald)), "Stufe vom Inhaber");
+        assert!(!mit(&|x| (x.stufe.inhaber, x.stufe.grund) = (Some(Stufe::Bald), StufenGrund::Frist)), "Stufe vom Inhaber, Grund Frist");
+        assert!(mit(&|x| x.stufe.grund = StufenGrund::Vorschlag), "Stufe nur vorgeschlagen");
+        let schritt = |stand, angeboten: Option<&str>| Schritt {
+            nr: 1,
+            titel: "Schritt".into(),
+            stand,
+            besitzer: None,
+            wartet_auf: None,
+            verweis: None,
+            angeboten_an: angeboten.map(Into::into),
+            fuer: None,
+            seit: "2026-10-29T08:00:00+01:00".into(),
+            notiz: None,
+            vorgang: None,
+        };
+        assert!(mit(&|x| x.schritte = vec![schritt(ArbeitsStand::AlsNaechstes, Some("chat:hallo"))]), "nur angeboten");
+        assert!(!mit(&|x| x.schritte = vec![schritt(ArbeitsStand::Wartet, None)]), "ein Schritt wartet");
+        assert!(!mit(&|x| x.schritte = vec![schritt(ArbeitsStand::Laeuft, None)]), "ein Schritt läuft");
+        assert!(!mit(&|x| x.zustand = ArbeitsStand::Laeuft.wort().into()), "läuft");
+        assert!(!mit(&|x| x.art = EintragsArt::Aufgabe), "nur Arbeiten");
+
+        // Eine echte ruhende Arbeit: Liste und Vorrat teilen ohne Überlappung auf.
+        let a = i.speicher.arbeiten.iter_mut().find(|a| a.stand != ArbeitsStand::Fertig).unwrap();
+        (a.stand, a.frist, a.wartet_auf) = (ArbeitsStand::AlsNaechstes, None, None);
+        a.schritte.clear();
+        let (id, projekt) = (a.id.clone(), a.projekt.clone());
+        let archiviert = archivierte(&i);
+        let erwartet: BTreeSet<String> =
+            alle_eintraege(&i).into_iter().filter(|e| !archiviert.contains(e.projekt.as_str())).map(|e| format!("{}-{}", e.art.wort(), e.id)).collect();
+        let schluessel = |l: &AnstehendListe| l.eintraege.iter().map(|e| format!("{}-{}", e.art.wort(), e.id)).collect::<BTreeSet<_>>();
+        let liste = schluessel(&anstehend(&i, &Filter::default()));
+        let vorrat = schluessel(&anstehend(&i, &Filter { vorrat: true, ..Default::default() }));
+        assert!(vorrat.contains(&format!("arbeit-{id}")) && !liste.contains(&format!("arbeit-{id}")), "{vorrat:?}");
+        assert!(liste.is_disjoint(&vorrat));
+        assert_eq!(liste.union(&vorrat).cloned().collect::<BTreeSet<_>>(), erwartet);
+        let seite = Filter { projekt: Some(projekt), ..Default::default() };
+        assert!(ids(&anstehend(&i, &seite).eintraege).contains(&id), "die Projektseite zeigt alles");
     }
 
     /// Etappe A3: offene Meldungen stehen in der Liste mit fester Stufe nach

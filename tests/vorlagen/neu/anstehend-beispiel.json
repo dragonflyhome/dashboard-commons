@@ -256,7 +256,7 @@
       "titel": "Meldung m-2",
       "zeit": "2026-10-29T09:00:00+01:00",
       "ziel": "/projects/beispiel#meldung-m-2",
-      "gelesen": false,
+      "gelesen": true,
       "anzahl": 1,
       "behoben": false,
       "text": null

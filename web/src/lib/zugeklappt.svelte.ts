@@ -12,6 +12,11 @@ import { SvelteSet } from 'svelte/reactivity';
 /** Schlüssel im localStorage: die zugeklappten Schlüssel als JSON-Liste. */
 export const ZUGEKLAPPT_SCHLUESSEL = 'dashboard-zugeklappt';
 
+/**
+ * Der Vorrat unten in „Anstehend“ steht umgekehrt zu, bis der Inhaber ihn aufklappt:
+ * Steht dieser Schlüssel in der Liste, ist er offen.
+ */
+export const KLAPP_VORRAT = 'offen:vorrat';
 export const klappKategorie = (name: string): string => `kategorie:${name}`;
 export const klappGruppe = (slug: string): string => `gruppe:${slug}`;
 
