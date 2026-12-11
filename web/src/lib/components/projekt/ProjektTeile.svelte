@@ -32,6 +32,7 @@
 	import Meldung from '$katalog/widgets/Meldung.svelte';
 	import Verlauf from '$katalog/zeit/Verlauf.svelte';
 	import AntwortStatus from '#lib/components/anstehend/AntwortStatus.svelte';
+	import DemChatSchreiben from './DemChatSchreiben.svelte';
 	import FrageAntwort from '#lib/components/anstehend/FrageAntwort.svelte';
 	import AufgabenKasten from '#lib/components/aufgaben/AufgabenKasten.svelte';
 	import BauKopf from '#lib/components/projekt/BauKopf.svelte';
@@ -350,6 +351,11 @@
 {/if}
 <!-- Die Ansage steht immer im Dokument (Auflage aus A2). -->
 <AntwortStatus projekt={slug} ziel={huelle} abschnitt="projekt:{slug}" />
+
+<!-- Dem Chat schreiben: je Projekt ein eigenes Feld (Entwurf je Projekt). -->
+{#key slug}
+	<DemChatSchreiben {slug} />
+{/key}
 
 <div class="teile" data-teile>
 	<Abschnitt titel="Stand">

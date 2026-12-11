@@ -332,8 +332,22 @@ impl Speicher {
     /// Legt einen Vorgang im Zustand `offen` an, mit seinem ersten Ereignis
     /// und dem Eintrag im Verzeichnis, alles in einer Transaktion.
     pub fn vorgang_anlegen(&self, art: VorgangsArt, slug: &str, titel: &str, bezug: Option<&str>, von: &str) -> Result<(Vorgang, Ereignis), SpeicherFehler> {
+        self.vorgang_anlegen_mit_notiz(art, slug, titel, bezug, von, None)
+    }
+
+    /// Wie `vorgang_anlegen`, mit einer Notiz am ersten Ereignis (etwa der Text,
+    /// den der Inhaber dem Chat auf der Projektseite schreibt).
+    pub fn vorgang_anlegen_mit_notiz(
+        &self,
+        art: VorgangsArt,
+        slug: &str,
+        titel: &str,
+        bezug: Option<&str>,
+        von: &str,
+        notiz: Option<&str>,
+    ) -> Result<(Vorgang, Ereignis), SpeicherFehler> {
         let txn = self.db.begin_write()?;
-        let (v, e) = vorgang_anlegen_in(&txn, art, slug, titel, bezug, von)?;
+        let (v, e) = vorgang_anlegen_mit_notiz_in(&txn, art, slug, titel, bezug, von, notiz)?;
         self.festschreiben(txn, &[super::Bereich::Vorgaenge])?;
         Ok((v, e))
     }

@@ -307,6 +307,7 @@ pub(super) fn aus_browser(kopf: &HeaderMap) -> bool {
 
 pub(super) const SATZ_NUR_BROWSER: &str = "Die Herkunft „browser“ ist nur für Anfragen aus dem Dashboard selbst.";
 const SATZ_NUR_ANTWORT_IM_BROWSER: &str = "Antworten entstehen nur im Browser, wenn der Inhaber auf der Seite antwortet.";
+const SATZ_NOTIZ_NUR_NACHRICHT: &str = "notiz gibt es beim Anlegen nur bei der Art antwort (Nachricht des Inhabers aus dem Browser).";
 
 /// `von` prüfen: Länge, Steuerzeichen, und `browser` nur aus dem Browser
 /// (damit ein Chat nicht aus Versehen als Inhaber auftritt).
@@ -352,6 +353,10 @@ struct NeuerVorgang {
     bezug: Option<String>,
     #[serde(default)]
     von: Option<String>,
+    /// Nur bei `antwort` aus dem Browser: der Text, den der Inhaber dem Chat
+    /// auf der Projektseite schreibt („Dem Chat schreiben“).
+    #[serde(default)]
+    notiz: Option<String>,
     // Nur bei `merge` (Etappe 4b):
     #[serde(default)]
     zweig: Option<String>,
@@ -369,6 +374,8 @@ struct NeuerVorgang {
 pub const ZWEIG_HOECHSTENS: usize = 120;
 pub const BESCHREIBUNG_HOECHSTENS: usize = 4000;
 pub const PRUEFBERICHT_HOECHSTENS: usize = 10000;
+/// Länge der Nachricht des Inhabers an einen Chat (der ganze Körper bleibt unter 16 KB).
+pub const NACHRICHT_HOECHSTENS: usize = 4000;
 
 /// Die Angaben eines Merge-Requests prüfen (Etappe 4b, `[projekt_backend]`):
 /// alle fünf Pflicht; Zweig `projekt/<projekt>-<thema>`, Commit als Hash.
@@ -448,6 +455,13 @@ pub async fn anlegen(State(state): State<AppState>, kopf: HeaderMap, koerper: By
     if !browser && art == VorgangsArt::Antwort {
         return Err(AppError::unlesbar(SATZ_NUR_ANTWORT_IM_BROWSER));
     }
+    let notiz = angegeben(neu.notiz);
+    if let Some(n) = &notiz {
+        if art != VorgangsArt::Antwort {
+            return Err(AppError::unlesbar(SATZ_NOTIZ_NUR_NACHRICHT));
+        }
+        text_pruefen("notiz", n, NACHRICHT_HOECHSTENS, true)?;
+    }
     let von = match angegeben(neu.von) {
         Some(v) => v,
         None if browser => "browser".to_string(),
@@ -457,7 +471,7 @@ pub async fn anlegen(State(state): State<AppState>, kopf: HeaderMap, koerper: By
     let slug = neu.slug;
     let anlegen = move |s: &Speicher| match merge {
         Some(antrag) => s.merge_anlegen(&slug, &titel, bezug.as_deref(), &von, antrag),
-        None => s.vorgang_anlegen(art, &slug, &titel, bezug.as_deref(), &von),
+        None => s.vorgang_anlegen_mit_notiz(art, &slug, &titel, bezug.as_deref(), &von, notiz.as_deref()),
     };
     let (vorgang, ereignis) = Speicher::im_hintergrund(state.speicher()?, anlegen).await.map_err(vorgangsfehler)?;
     melden(&state, &ereignis);
@@ -1030,6 +1044,37 @@ mod tests {
         assert_eq!(status, StatusCode::OK, "{v}");
         let (_, d) = schicke(&state, get(&format!("/api/vorgaenge/{id}"))).await;
         assert_eq!(d["ereignisse"][1]["von"], "browser");
+    }
+
+    /// „Dem Chat schreiben“: Der Text des Inhabers geht als Notiz eines Vorgangs
+    /// `antwort` (Bezug `nachricht`) an den Chat; notiz nur so, sonst 422.
+    #[tokio::test]
+    async fn nachricht_des_inhabers_mit_notiz() {
+        let state = zustand();
+        let aus_browser = |koerper: String| {
+            Request::post("/api/vorgaenge")
+                .header("host", "127.0.0.1:8787")
+                .header("origin", "http://127.0.0.1:8787")
+                .header("content-type", "application/json")
+                .body(Body::from(koerper))
+                .unwrap()
+        };
+        let lang = "x".repeat(NACHRICHT_HOECHSTENS + 1);
+        let (status, v) = schicke(&state, aus_browser(r#"{"art": "wunsch", "slug": "beispiel", "titel": "t", "notiz": "Text"}"#.to_string())).await;
+        assert_eq!((status, v["fehler"].as_str()), (StatusCode::UNPROCESSABLE_ENTITY, Some(SATZ_NOTIZ_NUR_NACHRICHT)));
+        let (status, v) = schicke(&state, aus_browser(format!(r#"{{"art": "antwort", "slug": "beispiel", "titel": "t", "notiz": "{lang}"}}"#))).await;
+        assert!(status == StatusCode::UNPROCESSABLE_ENTITY && v["fehler"].as_str().is_some_and(|f| f.contains("4000")), "{v}");
+        let (status, _) = schicke(&state, post("/api/vorgaenge", r#"{"art": "antwort", "slug": "beispiel", "titel": "t", "notiz": "x"}"#)).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(state.speicher().unwrap().cursor().unwrap(), 0, "nichts angelegt");
+
+        let koerper = r#"{"art": "antwort", "slug": "beispiel", "titel": "Der Inhaber schreibt dir: Bitte zuerst die Rechnung.", "bezug": "nachricht", "notiz": "Bitte zuerst die Rechnung,\ndann den Rest."}"#;
+        let (status, v) = schicke(&state, aus_browser(koerper.to_string())).await;
+        assert_eq!(status, StatusCode::CREATED, "{v}");
+        let id = v["vorgang"]["id"].as_str().unwrap();
+        let (_, d) = schicke(&state, get(&format!("/api/vorgaenge/{id}"))).await;
+        assert_eq!((d["vorgang"]["bezug"].as_str(), d["vorgang"]["von"].as_str()), (Some("nachricht"), Some("browser")), "{d}");
+        assert_eq!(d["ereignisse"][0]["notiz"], "Bitte zuerst die Rechnung,\ndann den Rest.");
     }
 
     /// Server-Neustart beim Warten verliert nichts: Der Vorgang steht in der
