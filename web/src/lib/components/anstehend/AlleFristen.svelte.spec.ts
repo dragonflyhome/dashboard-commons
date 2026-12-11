@@ -18,6 +18,7 @@ vi.mock('#lib/freikanal.svelte.ts', () => ({
 	}
 }));
 const { default: AlleFristen } = await import('./AlleFristen.svelte');
+const { SATZ_FRISTEN_FEHLER } = await import('#lib/fristen.ts');
 
 const ZEILE: FristZeile = {
 	quelle: 'datei',
@@ -79,7 +80,16 @@ describe('„Diese Woche“ auf der Startseite', () => {
 			{ ...zeile, id: 'heute', titel: 'Miete überweisen', frist: '2026-11-04', tage_bis: 0 },
 			{ ...zeile, id: 'tag7', titel: 'Antrag abgeben', frist: '2026-11-11', tage_bis: 7 },
 			{ ...zeile, id: 'tag8', titel: 'Reifen wechseln', frist: '2026-11-12', tage_bis: 8 },
-			{ ...zeile, id: 'offen', titel: 'Nach der Zusage melden', frist: null, tage_bis: null }
+			{ ...zeile, id: 'offen', titel: 'Nach der Zusage melden', frist: null, tage_bis: null },
+			// Ein Fest nach Tag 7 ist keine spätere Frist.
+			{
+				...zeile,
+				quelle: 'kalender',
+				id: 'fest',
+				titel: 'Laternenfest',
+				frist: '2026-11-24',
+				tage_bis: 20
+			}
 		]
 	};
 	const antwort = (l: FristenListe): typeof fetch =>
@@ -115,5 +125,54 @@ describe('„Diese Woche“ auf der Startseite', () => {
 			await screen.findByText(/In den nächsten sieben Tagen ist nichts fällig/)
 		).toBeInTheDocument();
 		expect(screen.queryByText(/^Dazu/)).toBeNull();
+	});
+
+	it('Fehler (500): ein Satz; beim Nachladen bleibt der letzte gute Stand; 401 zeigt nichts', async () => {
+		let status = 500;
+		const fetchFn = vi.fn(() =>
+			Promise.resolve(
+				new Response(JSON.stringify(status === 200 ? WOCHE : { fehler: 'x' }), {
+					status,
+					headers: { 'content-type': 'application/json' }
+				})
+			)
+		);
+		const r = render(AlleFristen, { fetchFn, woche: true });
+		expect(await screen.findByRole('alert')).toHaveTextContent(SATZ_FRISTEN_FEHLER);
+		status = 200;
+		for (const l of abgemeldet) l();
+		expect(await screen.findByText(/Plakate bestellen/)).toBeInTheDocument();
+		expect(screen.queryByRole('alert')).toBeNull();
+		status = 500;
+		for (const l of abgemeldet) l();
+		expect(await screen.findByRole('alert')).toHaveTextContent(SATZ_FRISTEN_FEHLER);
+		expect(screen.getByText(/Plakate bestellen/)).toBeInTheDocument();
+		status = 401;
+		for (const l of abgemeldet) l();
+		await waitFor(() => {
+			expect(screen.queryByRole('heading', { name: 'Diese Woche' })).toBeNull();
+		});
+		r.unmount();
+	});
+});
+
+describe('Weg aus „Diese Woche“: #alle-fristen', () => {
+	it('klappt „Alle Fristen“ auf und setzt den Fokus, sobald die Liste da ist', async () => {
+		location.hash = '#alle-fristen';
+		const fetchFn = vi.fn(() =>
+			Promise.resolve(
+				new Response(JSON.stringify(LISTE), {
+					status: 200,
+					headers: { 'content-type': 'application/json' }
+				})
+			)
+		);
+		const r = render(AlleFristen, { fetchFn });
+		await waitFor(() => {
+			expect(document.getElementById('alle-fristen')).toHaveAttribute('open');
+		});
+		expect(document.activeElement).toBe(document.getElementById('alle-fristen'));
+		r.unmount();
+		location.hash = '';
 	});
 });

@@ -16,10 +16,12 @@
 	 * Abruf, offen und gekürzt auf Überfälliges bis Tag 7 (`wocheAus`); was
 	 * später kommt oder kein Datum hat, steht als Zahl mit dem Weg zu Anstehend.
 	 */
+	import { tick } from 'svelte';
 	import { resolve } from '$app/paths';
 	import type { FristenListe } from '$vertrag';
 	import { Fristenliste } from '$katalog';
-	import { ladeFristen, wocheAus } from '#lib/fristen.ts';
+	import { SATZ_FRISTEN_FEHLER, ladeFristen, wocheAus } from '#lib/fristen.ts';
+	import { ansteuern } from '#lib/ziel.ts';
 	import { freierKanal } from '#lib/freikanal.svelte.ts';
 	import { beiNeuemTagAmBlickort } from '#lib/himmel.svelte.ts';
 	import { live } from '#lib/live.svelte.ts';
@@ -51,11 +53,25 @@
 		return teile.join(' und ');
 	});
 	let anfrage = 0;
+	/** Der letzte Abruf scheiterte (nicht: ohne Anmeldung). */
+	let fehler = $state(false);
+	/** Der Anker #alle-fristen wird einmal angesteuert, sobald die Liste da ist. */
+	let angesteuert = false;
 
 	async function laden(): Promise<void> {
 		const nr = ++anfrage;
 		const l = await ladeFristen(mitZugang(fetchFn));
-		if (nr === anfrage) liste = l;
+		if (nr !== anfrage) return;
+		fehler = l === 'fehler';
+		// „Diese Woche“ behält bei einem Fehler den letzten guten Stand.
+		if (l !== 'fehler') liste = l;
+		else if (!woche) liste = null;
+		if (!woche && liste !== null && !angesteuert && location.hash === '#alle-fristen') {
+			angesteuert = true;
+			// Beim Navigieren steht die Marke erst jetzt da, und kein Browser klappt details auf.
+			await tick();
+			ansteuern('alle-fristen');
+		}
 	}
 
 	$effect(() => {
@@ -86,15 +102,20 @@
 	});
 </script>
 
-{#if woche && kurz !== null}
+{#if woche && (kurz !== null || fehler)}
 	<section class="card diese-woche" aria-labelledby="diese-woche-titel">
 		<h2 id="diese-woche-titel">Diese Woche</h2>
 		<p class="muted small">Was bis in sieben Tagen fällig ist, Überfälliges zuerst, dazu Feste.</p>
-		<Fristenliste
-			liste={kurz.liste}
-			mitProjekt
-			leerSatz="In den nächsten sieben Tagen ist nichts fällig, und kein Fest steht an."
-		/>
+		{#if fehler}
+			<p class="block-error" role="alert">{SATZ_FRISTEN_FEHLER}</p>
+		{/if}
+		{#if kurz !== null}
+			<Fristenliste
+				liste={kurz.liste}
+				mitProjekt
+				leerSatz="In den nächsten sieben Tagen ist nichts fällig, und kein Fest steht an."
+			/>
+		{/if}
 		{#if rest !== ''}
 			<p class="small rest">
 				Dazu {rest}: <a href="{resolve('/anstehend')}#alle-fristen">alle Fristen in Anstehend</a>

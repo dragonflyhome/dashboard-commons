@@ -78,6 +78,7 @@ export const WOCHE_TAGE = 7;
  * „Diese Woche“: dieselbe Liste, gekürzt auf Überfälliges bis Tag `WOCHE_TAGE`
  * (Feste eingeschlossen, sie haben ein Datum). Was wegfällt, wird gezählt,
  * nicht still weggelassen: spätere Fristen und solche ohne Datum („hängt an …“).
+ * Spätere Feste (Vorschau 30 Tage) sind keine Fristen und zählen nicht mit.
  */
 export function wocheAus(
 	l: FristenListe,
@@ -85,27 +86,36 @@ export function wocheAus(
 ): { liste: FristenListe; spaeter: number; ohneDatum: number } {
 	const zeilen = l.zeilen.filter((z) => z.tage_bis !== null && z.tage_bis <= tage);
 	const ohneDatum = l.zeilen.filter((z) => z.tage_bis === null).length;
-	return {
-		liste: { ...l, zeilen },
-		spaeter: l.zeilen.length - zeilen.length - ohneDatum,
-		ohneDatum
-	};
+	const spaeter = l.zeilen.filter(
+		(z) => z.tage_bis !== null && z.tage_bis > tage && z.quelle !== 'kalender'
+	).length;
+	return { liste: { ...l, zeilen }, spaeter, ohneDatum };
 }
 
-/** Holt die Fristen aller sichtbaren Projekte; `null` ohne Anmeldung oder bei Fehlern. Wirft nie. */
-export async function ladeFristen(fetchFn: typeof fetch = fetch): Promise<FristenListe | null> {
+/** „Diese Woche“, wenn der Abruf scheiterte (nicht ohne Anmeldung). */
+export const SATZ_FRISTEN_FEHLER = 'Die Fristen ließen sich gerade nicht laden.';
+
+/**
+ * Holt die Fristen aller sichtbaren Projekte. `null` ohne Anmeldung (401,
+ * 403: dann gibt es nichts zu zeigen), `'fehler'` bei jedem anderen Fehler,
+ * ohne Netz oder bei einer Antwort in fremder Form. Wirft nie.
+ */
+export async function ladeFristen(
+	fetchFn: typeof fetch = fetch
+): Promise<FristenListe | null | 'fehler'> {
 	try {
 		const res = await fetchFn(`${API}/fristen`, {
 			credentials: 'same-origin',
 			headers: { accept: 'application/json' }
 		});
-		if (!res.ok) return null;
+		if (res.status === 401 || res.status === 403) return null;
+		if (!res.ok) return 'fehler';
 		const l = (await res.json()) as Partial<FristenListe> | null;
 		// Nur eine Antwort in der Form der Fristenliste; sonst nichts zeigen.
 		return l !== null && Array.isArray(l.zeilen) && Array.isArray(l.hinweise)
 			? (l as FristenListe)
-			: null;
+			: 'fehler';
 	} catch {
-		return null;
+		return 'fehler';
 	}
 }
