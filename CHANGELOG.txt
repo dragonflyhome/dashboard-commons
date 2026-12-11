@@ -21,6 +21,11 @@ Hinzugefügt
   Nachricht bereit, bis er nachsieht. Sie steht auch im Verlauf des Projekts.
   Ein angefangener Text geht beim Neuladen nicht verloren.
 
+Behoben
+- Dem Chat schreiben: Schließt der Chat deine Nachricht mit einem Satz ab,
+  bleibt im Verlauf des Projekts deine Nachricht stehen. Nach dem Senden
+  bleibt die Schreibmarke im Feld; Text aus Word wird angenommen.
+
 0.55.0 - 2026-12-11
 -------------------
 
