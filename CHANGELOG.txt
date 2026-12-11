@@ -14,6 +14,13 @@ Eine Fassung heißt „x.y.z - JJJJ-MM-TT“, ganz oben steht immer Unreleased.
 Unreleased
 ----------
 
+Hinzugefügt
+- Ergebnis beim Abhaken: Bei einer Aufgabe ohne Antwortknöpfe steht im Feld
+  „Etwas anderes …“ neben „Senden“ der Knopf „Erledigt, mit diesem Satz“.
+  Damit ist die Aufgabe erledigt, und der Satz, etwa „Termin ist Dienstag“,
+  geht als Notiz an den Chat und bleibt im Verlauf des Projekts stehen.
+  Über die Schnittstelle geht ein solcher Satz auch neben einem Knopf mit.
+
 0.53.0 - 2026-12-05
 -------------------
 

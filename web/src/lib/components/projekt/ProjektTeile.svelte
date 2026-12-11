@@ -331,7 +331,8 @@
 		mitProjekt={false}
 		leerVerbergen
 		onhaken={(id: string, antwort: string | null) => void aufgaben.haken(id, antwort)}
-		oneigene={(id: string, eigene: string) => aufgaben.rueckmelden(id, eigene)}
+		oneigene={(id: string, eigene: string, erledigt?: boolean) =>
+			aufgaben.rueckmelden(id, eigene, erledigt)}
 	/>
 {/snippet}
 

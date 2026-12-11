@@ -1611,7 +1611,7 @@ mod tests {
 
         let strom = bereich_strom(state.aenderungen.abonnieren(), false);
         let s = speicher.clone();
-        tokio::task::spawn_blocking(move || s.aufgabe_erledigt(&a.id, None, &jetzt()).unwrap()).await.unwrap();
+        tokio::task::spawn_blocking(move || s.aufgabe_erledigt(&a.id, None, None, &jetzt()).unwrap()).await.unwrap();
         let text = als_text(futures_util::StreamExt::take_until(strom, bis())).await;
         assert!(text.contains("{\"bereich\":\"aufgaben\"}") && text.contains("{\"bereich\":\"vorgaenge\"}"), "{text}");
         assert!(!text.contains("pc-benutzer") && !text.contains("event: docs"), "{text}");

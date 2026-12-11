@@ -49,7 +49,7 @@
 		beschaeftigt?: string | null;
 		onhaken: (id: string, antwort: string | null) => void;
 		/** „Etwas anderes …“: eigene Worte senden; gibt einen Satz zurück, wenn es nicht ging. */
-		oneigene: (id: string, eigene: string) => Promise<string | null>;
+		oneigene: (id: string, eigene: string, erledigt?: boolean) => Promise<string | null>;
 		/** Überschrift; auf der Projektseite etwa „Aufgaben für dich“. */
 		titel?: string;
 		/** Projekt je Aufgabe nennen (auf der Projektseite nicht nötig). */
@@ -166,6 +166,7 @@
 				gesperrt={!frei}
 				gross
 				senden={(eigene: string) => oneigene(a.id, eigene)}
+				erledigen={a.knopf ? undefined : (satz: string) => oneigene(a.id, satz, true)}
 				onumschalten={(o: boolean) => {
 					breit[a.id] = o;
 				}}

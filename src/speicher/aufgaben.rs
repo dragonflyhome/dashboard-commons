@@ -27,7 +27,7 @@ use tracing::warn;
 use zeroize::Zeroizing;
 
 use super::tabellen::{self, AUFGABEN, AUFGABEN_ARCHIV, AUFGABEN_LINKS, META, META_AUFGABE_ZAEHLER};
-use super::vorgaenge::{json_lesen, vorgang_anlegen_in, vorgang_anlegen_mit_notiz_in};
+use super::vorgaenge::{json_lesen, vorgang_anlegen_mit_notiz_in};
 use super::{Speicher, SpeicherFehler};
 use crate::api::vertrag::{Aufgabe, AufgabeAnsicht, AufgabeVerlauf, AufgabeVerlaufArt, AufgabenZustand, Ereignis, Stufe, Vorgang, VorgangsArt};
 use crate::vertrag::daten::ETWAS_ANDERES;
@@ -515,7 +515,11 @@ impl Speicher {
     /// Knöpfe hat), ihr Link gelöscht, und für ihr Projekt entsteht ein
     /// Vorgang der Art `antwort` (Bezug `aufgabe:<id>`), alles in einer
     /// Transaktion. So weckt das Warten des Chats ihn wie bei jedem Vorgang.
-    pub fn aufgabe_erledigt(&self, id: &str, antwort: Option<&str>, jetzt: &Zeit) -> Result<Haken, SpeicherFehler> {
+    ///
+    /// `satz` („Erledigt, mit diesem Satz“): ein Ergebnis in Worten, etwa „Termin
+    /// ist Dienstag“. Er steht als Notiz am Vorgang (der Chat liest ihn, der
+    /// Verlauf des Projekts zeigt ihn) und als `eigene` an der Aufgabe.
+    pub fn aufgabe_erledigt(&self, id: &str, antwort: Option<&str>, satz: Option<&str>, jetzt: &Zeit) -> Result<Haken, SpeicherFehler> {
         let txn = self.db.begin_write()?;
         let alt = aufgabe_aus(&txn.open_table(AUFGABEN)?, id)?;
         let Some(mut a) = alt else {
@@ -540,8 +544,11 @@ impl Speicher {
         a.antwort = antwort.map(str::to_string);
         let titel = vorgangs_titel(&a);
         let bezug = vorgangs_bezug(&a.id, antwort);
-        let (vorgang, ereignis) = vorgang_anlegen_in(&txn, VorgangsArt::Antwort, &a.projekt, &titel, Some(&bezug), "browser")?;
+        let (vorgang, ereignis) = vorgang_anlegen_mit_notiz_in(&txn, VorgangsArt::Antwort, &a.projekt, &titel, Some(&bezug), "browser", satz)?;
         a.vorgang = Some(vorgang.id.clone());
+        if let Some(s) = satz {
+            a.eigene = Some(s.to_string());
+        }
         abschliessen(&txn, &mut a, AufgabenZustand::Erledigt, jetzt)?;
         self.festschreiben(txn, &[super::Bereich::Aufgaben, super::Bereich::Vorgaenge])?;
         Ok(Haken::Erledigt { aufgabe: a, vorgang, ereignis })
@@ -954,10 +961,10 @@ mod tests {
         let mut n = neu("beispiel", "Beispiel abschicken?", Some(LINK), None);
         n.knopf = Some(vec!["ja".into(), "nein".into()]);
         let a = s.aufgabe_anlegen(n, &zeit(10, 0)).unwrap();
-        assert!(matches!(s.aufgabe_erledigt(&a.id, None, &zeit(10, 5)).unwrap(), Haken::FalscheAntwort { .. }));
-        assert!(matches!(s.aufgabe_erledigt(&a.id, Some("vielleicht"), &zeit(10, 5)).unwrap(), Haken::FalscheAntwort { .. }));
+        assert!(matches!(s.aufgabe_erledigt(&a.id, None, None, &zeit(10, 5)).unwrap(), Haken::FalscheAntwort { .. }));
+        assert!(matches!(s.aufgabe_erledigt(&a.id, Some("vielleicht"), None, &zeit(10, 5)).unwrap(), Haken::FalscheAntwort { .. }));
         assert_eq!(s.cursor().unwrap(), 0, "nichts geschrieben");
-        let Haken::Erledigt { aufgabe, vorgang, ereignis } = s.aufgabe_erledigt(&a.id, Some("ja"), &zeit(10, 6)).unwrap() else {
+        let Haken::Erledigt { aufgabe, vorgang, ereignis } = s.aufgabe_erledigt(&a.id, Some("ja"), None, &zeit(10, 6)).unwrap() else {
             panic!("erwartet: erledigt");
         };
         assert_eq!((aufgabe.zustand, aufgabe.antwort.as_deref()), (AufgabenZustand::Erledigt, Some("ja")));
@@ -969,10 +976,10 @@ mod tests {
         assert_eq!(s.aufgaben_links_anzahl(), 0);
         let v = s.aufgabe(&a.id, &zeit(10, 7)).unwrap().unwrap();
         assert_eq!((v.link, v.aufgabe.titel.as_str()), (None, "Beispiel abschicken?"));
-        assert!(matches!(s.aufgabe_erledigt(&a.id, Some("ja"), &zeit(10, 8)).unwrap(), Haken::Unveraendert(_)));
+        assert!(matches!(s.aufgabe_erledigt(&a.id, Some("ja"), None, &zeit(10, 8)).unwrap(), Haken::Unveraendert(_)));
         assert!(s.aufgabe_zurueckziehen(&a.id, &zeit(10, 9)).unwrap().is_none());
         assert_eq!(s.cursor().unwrap(), 1, "nur ein Vorgang, ein Ereignis");
-        assert!(matches!(s.aufgabe_erledigt("a-19990101-0001", None, &zeit(10, 0)), Err(SpeicherFehler::NichtGefunden(_))));
+        assert!(matches!(s.aufgabe_erledigt("a-19990101-0001", None, None, &zeit(10, 0)), Err(SpeicherFehler::NichtGefunden(_))));
     }
 
     /// Grenze je Projekt: die 21. offene Aufgabe eines Projekts geht nicht;
@@ -1022,7 +1029,7 @@ mod tests {
         let z = s.aufgabe_anlegen(neu("dashboard", "zurück", Some(LINK), None), &zeit(10, 0)).unwrap();
         let a = s.aufgabe_anlegen(neu("dashboard", "abgelaufen", Some(LINK), Some(zeit(10, 10))), &zeit(10, 0)).unwrap();
         let a2 = s.aufgabe_anlegen(neu("beispiel", "abgelaufen 2", None, Some(zeit(10, 10))), &zeit(10, 0)).unwrap();
-        assert!(matches!(s.aufgabe_erledigt(&e.id, None, &zeit(10, 30)).unwrap(), Haken::Erledigt { .. }));
+        assert!(matches!(s.aufgabe_erledigt(&e.id, None, None, &zeit(10, 30)).unwrap(), Haken::Erledigt { .. }));
         s.aufgabe_zurueckziehen(&z.id, &zeit(10, 30)).unwrap().unwrap();
         assert_eq!(s.aufgaben_ablaufen(&zeit(10, 30)).unwrap().len(), 2);
         let knapp = tage(7) - chrono::Duration::minutes(1);
@@ -1050,7 +1057,7 @@ mod tests {
         assert_eq!(z_export["titel"], "zurück");
         assert_eq!(s.aufgaben_links_anzahl(), 0);
         // Haken oder Zurückziehen auf Archiviertes ändert nichts (kein 404).
-        assert!(matches!(s.aufgabe_erledigt(&e.id, None, &tage(8)).unwrap(), Haken::Unveraendert(_)));
+        assert!(matches!(s.aufgabe_erledigt(&e.id, None, None, &tage(8)).unwrap(), Haken::Unveraendert(_)));
         assert!(s.aufgabe_zurueckziehen(&z.id, &tage(8)).unwrap().is_none());
         // Ein zweiter Lauf tut nichts; ein späterer nimmt die nächste.
         assert!(s.aufgaben_archivieren(&tage(30)).unwrap().is_empty());

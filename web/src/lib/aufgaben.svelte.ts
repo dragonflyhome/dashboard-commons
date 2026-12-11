@@ -164,19 +164,26 @@ export class Aufgaben {
 	 * Klicks, derselbe Weg wie der Haken. Die Aufgabe bleibt offen; der Chat
 	 * bekommt den Text als Rückmeldung. Gibt den Satz zurück, wenn es nicht
 	 * ging (er steht dann im Feld), sonst `null`; danach Liste und Zahl neu.
+	 *
+	 * `erledigt` („Erledigt, mit diesem Satz“): Haken mit dem Text als Ergebnis;
+	 * die Aufgabe ist danach erledigt, der Chat liest den Satz am Vorgang.
 	 */
-	async rueckmelden(id: string, eigene: string): Promise<string | null> {
+	async rueckmelden(id: string, eigene: string, erledigt = false): Promise<string | null> {
 		this.beschaeftigt = id;
 		this.hakenFehler = null;
 		let satz: string | null = null;
 		try {
-			await abhaken(id, ETWAS_ANDERES, this.#fetch, eigene);
+			await abhaken(id, erledigt ? null : ETWAS_ANDERES, this.#fetch, eigene);
 		} catch (e) {
 			satz = e instanceof ApiError ? e.message : 'Deine Antwort ließ sich nicht senden.';
 		} finally {
 			this.beschaeftigt = null;
 		}
-		await Promise.all([this.laden(), this.zaehlen()]);
+		await Promise.all([
+			this.laden(),
+			this.zaehlen(),
+			...(erledigt ? Object.keys(this.archiv).map((p) => this.ladenFuer(p)) : [])
+		]);
 		return satz;
 	}
 

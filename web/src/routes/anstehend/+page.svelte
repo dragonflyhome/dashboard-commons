@@ -69,8 +69,8 @@
 		void haken(id, antwort);
 	};
 	/** „Etwas anderes …“ bei einer Aufgabe; danach steht sie „beim Chat“. */
-	async function oneigene(id: string, eigene: string): Promise<string | null> {
-		const satz = await aufgaben.rueckmelden(id, eigene);
+	async function oneigene(id: string, eigene: string, erledigt = false): Promise<string | null> {
+		const satz = await aufgaben.rueckmelden(id, eigene, erledigt);
 		await anstehend.laden();
 		return satz;
 	}
