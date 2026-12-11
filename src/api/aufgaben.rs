@@ -126,7 +126,8 @@ struct NeueAufgabeKoerper {
 struct HakenKoerper {
     #[serde(default)]
     antwort: Option<String>,
-    /// Nur bei `antwort = "etwas-anderes"`: die eigenen Worte des Inhabers.
+    /// Mit `antwort = "etwas-anderes"` die eigenen Worte statt des Hakens, sonst
+    /// das Ergebnis beim Haken („Erledigt, mit diesem Satz“).
     #[serde(default)]
     eigene: Option<String>,
 }

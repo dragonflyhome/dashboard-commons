@@ -214,6 +214,10 @@
 		{/if}
 		<p id="{kennung}-hinweis" class="muted small">
 			{SATZ_HINWEIS} Esc schließt das Feld, solange es leer ist.
+			{#if erledigen}
+				„Senden“ schickt den Text an den Chat, die Aufgabe bleibt offen. „Erledigt, mit diesem Satz“
+				hakt sie ab, und der Satz geht als Ergebnis mit.
+			{/if}
 		</p>
 		<div class="ea-knoepfe">
 			<button type="submit" class="button primary" class:gross disabled={gesperrt || laeuft}

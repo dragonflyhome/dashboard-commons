@@ -17,11 +17,12 @@ import { unterDashboardAnsicht, zustandWort } from '#lib/anstehend.ts';
 import EtwasAnderes from './EtwasAnderes.svelte';
 import { Antworten } from '#lib/antworten.svelte.ts';
 import { SATZ_GESENDET } from '#lib/antworten.ts';
-import { Aufgaben } from '#lib/aufgaben.svelte.ts';
+import { Aufgaben, SATZ_NICHT_ANGEKOMMEN } from '#lib/aufgaben.svelte.ts';
 import {
 	EIGENE_HOECHSTENS,
 	KNOPF_TEXT,
 	SATZ_LEER,
+	aufgabeEntwurf,
 	entwurfLesen,
 	frageEntwurf
 } from '#lib/etwas-anderes.ts';
@@ -291,6 +292,37 @@ describe('Senden wie ein Klick', () => {
 		const haken = anfragen.find((a) => a.url.endsWith('/erledigt'));
 		expect(koerper(haken?.init)).toEqual({ eigene: 'Termin ist Dienstag.' });
 		expect(aufgaben.liste).toEqual([]);
+	});
+
+	it('schon abgeschlossen: Satz kommt zurück, Text und Entwurf bleiben', async () => {
+		const zu = aufgabe({ knopf: null, zustand: 'zurueckgezogen', titel: 'Zahnarzt anrufen' });
+		const fetchFn = vi.fn((url: string) => {
+			if (url.endsWith('/erledigt'))
+				return Promise.resolve(json({ aufgabe: zu, geaendert: false }));
+			if (url.endsWith('/anzahl')) return Promise.resolve(json({ offen: 0 }));
+			return Promise.resolve(json({ aufgaben: [] }));
+		}) as unknown as typeof fetch;
+		const aufgaben = new Aufgaben(fetchFn);
+		for (const erledigt of [true, false])
+			expect(await aufgaben.rueckmelden(zu.id, 'Termin ist Dienstag.', erledigt)).toBe(
+				SATZ_NICHT_ANGEKOMMEN
+			);
+		render(AufgabenKasten, {
+			stand: 'da',
+			aufgaben: [aufgabe({ knopf: null, titel: 'Zahnarzt anrufen' })],
+			fehler: null,
+			onhaken: vi.fn(),
+			oneigene: (id: string, eigene: string, erledigt?: boolean) =>
+				aufgaben.rueckmelden(id, eigene, erledigt)
+		});
+		await fireEvent.click(knopf());
+		await fireEvent.input(feld(), { target: { value: 'Termin ist Dienstag.' } });
+		await fireEvent.click(
+			screen.getByRole('button', { name: 'Erledigt, mit diesem Satz: Zahnarzt anrufen' })
+		);
+		expect(await screen.findByRole('alert')).toHaveTextContent(SATZ_NICHT_ANGEKOMMEN);
+		expect(feld().value).toBe('Termin ist Dienstag.');
+		expect(entwurfLesen(aufgabeEntwurf(zu.id))).toBe('Termin ist Dienstag.');
 	});
 });
 

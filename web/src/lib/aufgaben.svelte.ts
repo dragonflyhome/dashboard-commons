@@ -21,6 +21,10 @@ import { ETWAS_ANDERES } from './etwas-anderes.ts';
 import { mitZugang } from './zugang.ts';
 import type { AufgabeAnsicht, ChangeEvent } from '$vertrag';
 
+/** Antwort oder Satz kam an einer schon abgeschlossenen Aufgabe an: nichts gespeichert. */
+export const SATZ_NICHT_ANGEKOMMEN =
+	'Die Aufgabe war schon abgeschlossen; dein Satz ist nicht angekommen.';
+
 /**
  * Entscheidung archiv-status: Ändert sich der Status eines Projekts
  * (archiviert oder zurück), ändern sich Liste und Zahl der Aufgaben, ohne
@@ -173,7 +177,9 @@ export class Aufgaben {
 		this.hakenFehler = null;
 		let satz: string | null = null;
 		try {
-			await abhaken(id, erledigt ? null : ETWAS_ANDERES, this.#fetch, eigene);
+			const r = await abhaken(id, erledigt ? null : ETWAS_ANDERES, this.#fetch, eigene);
+			// Schon abgeschlossen (anderes Fenster, abgelaufen, zurückgezogen): Text bleibt im Feld.
+			if (!r.geaendert && r.aufgabe.zustand !== 'offen') satz = SATZ_NICHT_ANGEKOMMEN;
 		} catch (e) {
 			satz = e instanceof ApiError ? e.message : 'Deine Antwort ließ sich nicht senden.';
 		} finally {

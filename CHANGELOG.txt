@@ -19,7 +19,9 @@ Hinzugefügt
   „Etwas anderes …“ neben „Senden“ der Knopf „Erledigt, mit diesem Satz“.
   Damit ist die Aufgabe erledigt, und der Satz, etwa „Termin ist Dienstag“,
   geht als Notiz an den Chat und bleibt im Verlauf des Projekts stehen.
-  Über die Schnittstelle geht ein solcher Satz auch neben einem Knopf mit.
+  War die Aufgabe beim Absenden schon abgeschlossen, sagt das Feld das, und
+  der Text bleibt stehen. Chats können einen solchen Satz auch zusammen mit
+  einer Knopf-Antwort empfangen.
 
 0.53.0 - 2026-12-05
 -------------------
