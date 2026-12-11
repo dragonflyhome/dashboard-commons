@@ -71,6 +71,27 @@ export function nameKurz(n: Name): string {
 	return `${n.name} (${n.sprache}, ${quelle}${stufe})`;
 }
 
+/** So viele Tage zeigt „Diese Woche“ auf der Startseite (heute mitgezählt bis Tag 7). */
+export const WOCHE_TAGE = 7;
+
+/**
+ * „Diese Woche“: dieselbe Liste, gekürzt auf Überfälliges bis Tag `WOCHE_TAGE`
+ * (Feste eingeschlossen, sie haben ein Datum). Was wegfällt, wird gezählt,
+ * nicht still weggelassen: spätere Fristen und solche ohne Datum („hängt an …“).
+ */
+export function wocheAus(
+	l: FristenListe,
+	tage = WOCHE_TAGE
+): { liste: FristenListe; spaeter: number; ohneDatum: number } {
+	const zeilen = l.zeilen.filter((z) => z.tage_bis !== null && z.tage_bis <= tage);
+	const ohneDatum = l.zeilen.filter((z) => z.tage_bis === null).length;
+	return {
+		liste: { ...l, zeilen },
+		spaeter: l.zeilen.length - zeilen.length - ohneDatum,
+		ohneDatum
+	};
+}
+
 /** Holt die Fristen aller sichtbaren Projekte; `null` ohne Anmeldung oder bei Fehlern. Wirft nie. */
 export async function ladeFristen(fetchFn: typeof fetch = fetch): Promise<FristenListe | null> {
 	try {
