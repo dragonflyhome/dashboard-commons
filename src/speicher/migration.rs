@@ -587,7 +587,7 @@ mod tests {
             frist_bezug: None,
         };
         let a = s.aufgabe_anlegen(neu, &jetzt).unwrap();
-        let haken = s.aufgabe_erledigt(&a.id, None, &jetzt).unwrap();
+        let haken = s.aufgabe_erledigt(&a.id, None, None, &jetzt).unwrap();
         assert!(matches!(haken, crate::speicher::aufgaben::Haken::Erledigt { .. }), "{haken:?}");
         assert_eq!(s.aufgabe(&a.id, &jetzt).unwrap().unwrap().aufgabe.zustand, AufgabenZustand::Erledigt);
         assert_eq!(s.cursor().unwrap(), 2);

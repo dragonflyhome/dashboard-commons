@@ -21,6 +21,10 @@ import { ETWAS_ANDERES } from './etwas-anderes.ts';
 import { mitZugang } from './zugang.ts';
 import type { AufgabeAnsicht, ChangeEvent } from '$vertrag';
 
+/** Antwort oder Satz kam an einer schon abgeschlossenen Aufgabe an: nichts gespeichert. */
+export const SATZ_NICHT_ANGEKOMMEN =
+	'Die Aufgabe war schon abgeschlossen; dein Satz ist nicht angekommen.';
+
 /**
  * Entscheidung archiv-status: Ändert sich der Status eines Projekts
  * (archiviert oder zurück), ändern sich Liste und Zahl der Aufgaben, ohne
@@ -164,19 +168,28 @@ export class Aufgaben {
 	 * Klicks, derselbe Weg wie der Haken. Die Aufgabe bleibt offen; der Chat
 	 * bekommt den Text als Rückmeldung. Gibt den Satz zurück, wenn es nicht
 	 * ging (er steht dann im Feld), sonst `null`; danach Liste und Zahl neu.
+	 *
+	 * `erledigt` („Erledigt, mit diesem Satz“): Haken mit dem Text als Ergebnis;
+	 * die Aufgabe ist danach erledigt, der Chat liest den Satz am Vorgang.
 	 */
-	async rueckmelden(id: string, eigene: string): Promise<string | null> {
+	async rueckmelden(id: string, eigene: string, erledigt = false): Promise<string | null> {
 		this.beschaeftigt = id;
 		this.hakenFehler = null;
 		let satz: string | null = null;
 		try {
-			await abhaken(id, ETWAS_ANDERES, this.#fetch, eigene);
+			const r = await abhaken(id, erledigt ? null : ETWAS_ANDERES, this.#fetch, eigene);
+			// Schon abgeschlossen (anderes Fenster, abgelaufen, zurückgezogen): Text bleibt im Feld.
+			if (!r.geaendert && r.aufgabe.zustand !== 'offen') satz = SATZ_NICHT_ANGEKOMMEN;
 		} catch (e) {
 			satz = e instanceof ApiError ? e.message : 'Deine Antwort ließ sich nicht senden.';
 		} finally {
 			this.beschaeftigt = null;
 		}
-		await Promise.all([this.laden(), this.zaehlen()]);
+		await Promise.all([
+			this.laden(),
+			this.zaehlen(),
+			...(erledigt ? Object.keys(this.archiv).map((p) => this.ladenFuer(p)) : [])
+		]);
 		return satz;
 	}
 

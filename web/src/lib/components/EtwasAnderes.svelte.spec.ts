@@ -17,11 +17,12 @@ import { unterDashboardAnsicht, zustandWort } from '#lib/anstehend.ts';
 import EtwasAnderes from './EtwasAnderes.svelte';
 import { Antworten } from '#lib/antworten.svelte.ts';
 import { SATZ_GESENDET } from '#lib/antworten.ts';
-import { Aufgaben } from '#lib/aufgaben.svelte.ts';
+import { Aufgaben, SATZ_NICHT_ANGEKOMMEN } from '#lib/aufgaben.svelte.ts';
 import {
 	EIGENE_HOECHSTENS,
 	KNOPF_TEXT,
 	SATZ_LEER,
+	aufgabeEntwurf,
 	entwurfLesen,
 	frageEntwurf
 } from '#lib/etwas-anderes.ts';
@@ -245,6 +246,83 @@ describe('Senden wie ein Klick', () => {
 			expect(screen.queryByLabelText('In eigenen Worten')).toBeNull();
 		});
 		expect(document.activeElement).toBe(knopf());
+	});
+
+	it('Erledigt, mit diesem Satz: nur bei Aufgaben mit Haken; geht als Ergebnis (erledigt = true)', async () => {
+		const oneigene = vi.fn(() => Promise.resolve(null));
+		const { unmount } = render(AufgabenKasten, {
+			stand: 'da',
+			aufgaben: [aufgabe()],
+			fehler: null,
+			onhaken: vi.fn(),
+			oneigene
+		});
+		await fireEvent.click(knopf());
+		expect(screen.queryByRole('button', { name: /^Erledigt, mit diesem Satz/ })).toBeNull();
+		unmount();
+		render(AufgabenKasten, {
+			stand: 'da',
+			aufgaben: [aufgabe({ knopf: null, titel: 'Zahnarzt anrufen' })],
+			fehler: null,
+			onhaken: vi.fn(),
+			oneigene
+		});
+		await fireEvent.click(knopf());
+		await fireEvent.input(feld(), { target: { value: 'Termin ist Dienstag.' } });
+		await fireEvent.click(
+			screen.getByRole('button', { name: 'Erledigt, mit diesem Satz: Zahnarzt anrufen' })
+		);
+		await waitFor(() => {
+			expect(oneigene).toHaveBeenCalledWith('a-20261101-0001', 'Termin ist Dienstag.', true);
+		});
+	});
+
+	it('Erledigt, mit diesem Satz: der Haken trägt den Satz, ohne antwort', async () => {
+		const fertig = aufgabe({ knopf: null, zustand: 'erledigt', eigene: 'Termin ist Dienstag.' });
+		const anfragen: { url: string; init: RequestInit | undefined }[] = [];
+		const fetchFn = vi.fn((url: string, init?: RequestInit) => {
+			anfragen.push({ url, init });
+			if (url.endsWith('/erledigt'))
+				return Promise.resolve(json({ aufgabe: fertig, geaendert: true }));
+			if (url.endsWith('/anzahl')) return Promise.resolve(json({ offen: 0 }));
+			return Promise.resolve(json({ aufgaben: [] }));
+		}) as unknown as typeof fetch;
+		const aufgaben = new Aufgaben(fetchFn);
+		expect(await aufgaben.rueckmelden(fertig.id, 'Termin ist Dienstag.', true)).toBeNull();
+		const haken = anfragen.find((a) => a.url.endsWith('/erledigt'));
+		expect(koerper(haken?.init)).toEqual({ eigene: 'Termin ist Dienstag.' });
+		expect(aufgaben.liste).toEqual([]);
+	});
+
+	it('schon abgeschlossen: Satz kommt zurück, Text und Entwurf bleiben', async () => {
+		const zu = aufgabe({ knopf: null, zustand: 'zurueckgezogen', titel: 'Zahnarzt anrufen' });
+		const fetchFn = vi.fn((url: string) => {
+			if (url.endsWith('/erledigt'))
+				return Promise.resolve(json({ aufgabe: zu, geaendert: false }));
+			if (url.endsWith('/anzahl')) return Promise.resolve(json({ offen: 0 }));
+			return Promise.resolve(json({ aufgaben: [] }));
+		}) as unknown as typeof fetch;
+		const aufgaben = new Aufgaben(fetchFn);
+		for (const erledigt of [true, false])
+			expect(await aufgaben.rueckmelden(zu.id, 'Termin ist Dienstag.', erledigt)).toBe(
+				SATZ_NICHT_ANGEKOMMEN
+			);
+		render(AufgabenKasten, {
+			stand: 'da',
+			aufgaben: [aufgabe({ knopf: null, titel: 'Zahnarzt anrufen' })],
+			fehler: null,
+			onhaken: vi.fn(),
+			oneigene: (id: string, eigene: string, erledigt?: boolean) =>
+				aufgaben.rueckmelden(id, eigene, erledigt)
+		});
+		await fireEvent.click(knopf());
+		await fireEvent.input(feld(), { target: { value: 'Termin ist Dienstag.' } });
+		await fireEvent.click(
+			screen.getByRole('button', { name: 'Erledigt, mit diesem Satz: Zahnarzt anrufen' })
+		);
+		expect(await screen.findByRole('alert')).toHaveTextContent(SATZ_NICHT_ANGEKOMMEN);
+		expect(feld().value).toBe('Termin ist Dienstag.');
+		expect(entwurfLesen(aufgabeEntwurf(zu.id))).toBe('Termin ist Dienstag.');
 	});
 });
 

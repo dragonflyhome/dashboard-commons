@@ -77,7 +77,11 @@ export async function ladeAnzahl(fetchFn: typeof fetch = fetch): Promise<number 
 	}
 }
 
-/** Haken des Inhabers, wahlweise mit der Antwort eines Knopfs. Wirft `ApiError`. */
+/**
+ * Haken des Inhabers, wahlweise mit der Antwort eines Knopfs. `eigene` ist mit
+ * `ETWAS_ANDERES` die Rückmeldung statt des Hakens, sonst das Ergebnis beim
+ * Haken („Erledigt, mit diesem Satz“). Wirft `ApiError`.
+ */
 export async function abhaken(
 	id: string,
 	antwort: string | null,
@@ -88,9 +92,10 @@ export async function abhaken(
 		method: 'POST',
 		credentials: 'same-origin',
 		headers: { accept: 'application/json', 'content-type': 'application/json' },
-		body: JSON.stringify(
-			antwort === null ? {} : eigene === null ? { antwort } : { antwort, eigene }
-		)
+		body: JSON.stringify({
+			...(antwort === null ? {} : { antwort }),
+			...(eigene === null ? {} : { eigene })
+		})
 	});
 	if (!res.ok) throw await readError(res);
 	return (await res.json()) as AufgabeGeaendert;

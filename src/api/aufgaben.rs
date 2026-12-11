@@ -13,6 +13,10 @@
 //! Chat entscheidet, wie es weitergeht. Knöpfe, die wie „Etwas anderes“
 //! heißen, lehnt das Anlegen ab (die Oberfläche setzt den Knopf selbst).
 //!
+//! „Erledigt, mit diesem Satz“: `eigene` ohne `etwas-anderes` (neben dem Haken
+//! oder einem Knopf) ist das Ergebnis in Worten. Die Aufgabe wird erledigt wie
+//! immer; der Satz steht als Notiz am Vorgang und als `eigene` an der Aufgabe.
+//!
 //! Alle Wege sind geschützt (Windows-Anmeldung, nicht in `sicherheit::oeffentlich`) und
 //! wie `/api/vorgaenge` ohne Herkunftskopf für curl erlaubt
 //! (`sicherheit::herkunft_pflicht`); fremde Seiten bleiben 403. Den Haken
@@ -84,7 +88,7 @@ pub const SATZ_KNOPF_ETWAS_ANDERES: &str = "„Etwas anderes …“ setzt das Da
                                             bitte diesen Knopf in „knopf“ weglassen.";
 
 const MUSTER_NEU: &str = r#"{"projekt": "dashboard", "von": "chat:dashboard", "titel": "…", "link": "https://…", "knopf": ["ja", "nein"], "frist": "2026-10-30", "ablauf": "2026-10-28T18:00:00+01:00", "prioritaet": "bald"} (nur projekt und titel sind Pflicht; statt frist eine bewegliche Frist: "frist_bezug": {"ereignis": "zusage-da", "abstand": "+14 Tage"})"#;
-const MUSTER_HAKEN: &str = r#"{"antwort": "ja"} (nur bei Aufgaben mit Knöpfen; sonst leer; eigene Worte: {"antwort": "etwas-anderes", "eigene": "…"})"#;
+const MUSTER_HAKEN: &str = r#"{"antwort": "ja"} (nur bei Aufgaben mit Knöpfen; sonst leer; mit Ergebnis: {"eigene": "…"}; eigene Worte statt Haken: {"antwort": "etwas-anderes", "eigene": "…"})"#;
 const MUSTER_AENDERN: &str = r#"{"titel": "…", "knopf": ["ja", "nein"], "frist": "2026-11-10", "von": "chat:beispiel"} (mindestens eines von titel, knopf, frist, frist_bezug, link; knopf null: nur der Haken; frist null: ohne Frist; link null: ohne Link; beweglich: "frist_bezug": {"ereignis": "zusage-da", "abstand": "+1 Monat"})"#;
 pub const SATZ_AENDERN_NUR_CHAT: &str = "Eine Aufgabe ändert nur der Chat ihres Projekts (per curl), nicht der Browser.";
 pub const SATZ_AENDERN_EIGENER_CHAT: &str = "Eine Aufgabe ändert nur der Chat ihres Projekts: `von` weglassen oder `chat:<projekt>` der Aufgabe angeben.";
@@ -122,7 +126,8 @@ struct NeueAufgabeKoerper {
 struct HakenKoerper {
     #[serde(default)]
     antwort: Option<String>,
-    /// Nur bei `antwort = "etwas-anderes"`: die eigenen Worte des Inhabers.
+    /// Mit `antwort = "etwas-anderes"` die eigenen Worte statt des Hakens, sonst
+    /// das Ergebnis beim Haken („Erledigt, mit diesem Satz“).
     #[serde(default)]
     eigene: Option<String>,
 }
@@ -564,12 +569,13 @@ pub async fn erledigt(State(state): State<AppState>, Path(id): Path<String>, kop
         };
         return Ok(Json(AufgabeGeaendert { aufgabe: ansicht(&state, id, jetzt).await?, geaendert }));
     }
-    if angegeben(haken.eigene).is_some() {
-        return Err(AppError::unlesbar(super::antworten::SATZ_EIGENE_OHNE_ETWAS_ANDERES));
-    }
+    // „Erledigt, mit diesem Satz“: eigene Worte neben dem Haken sind das Ergebnis.
+    let satz = angegeben(haken.eigene).map(|e| super::antworten::eigene_pruefen(Some(e))).transpose()?;
     ablauf_lauf(&state, jetzt).await?;
     let id2 = id.clone();
-    let ergebnis = Speicher::im_hintergrund(state.speicher()?, move |s| s.aufgabe_erledigt(&id2, antwort.as_deref(), &jetzt)).await.map_err(aufgabenfehler)?;
+    let ergebnis = Speicher::im_hintergrund(state.speicher()?, move |s| s.aufgabe_erledigt(&id2, antwort.as_deref(), satz.as_deref(), &jetzt))
+        .await
+        .map_err(aufgabenfehler)?;
     let geaendert = match ergebnis {
         Haken::Erledigt { aufgabe, vorgang, ereignis } => {
             tracing::info!("Aufgabe {} erledigt, Vorgang {} für {}", aufgabe.id, vorgang.id, vorgang.slug);
@@ -1071,6 +1077,40 @@ mod tests {
         assert_eq!((status, v["fehler"].as_str()), (StatusCode::NOT_FOUND, Some(SATZ_NICHT_DA)));
     }
 
+    /// „Erledigt, mit diesem Satz“: Haken und Ergebnis in einem. Die Aufgabe ist
+    /// erledigt, der Satz steht als Notiz am Vorgang und als `eigene` an der
+    /// Aufgabe; zu lang 422 ohne Haken; nur Leerzeichen ist ein Haken ohne Satz.
+    #[tokio::test]
+    async fn haken_mit_satz_steht_am_vorgang() {
+        let state = zustand();
+        let id = neu(&state, r#"{"projekt": "beispiel", "titel": "Zahnarzt anrufen"}"#).await;
+        let pfad = format!("/api/aufgaben/{id}/erledigt");
+        let lang = format!(r#"{{"eigene": "{}"}}"#, "x".repeat(super::super::antworten::EIGENE_HOECHSTENS + 1));
+        let (status, _) = schicke(&state, post_browser(&pfad, &lang)).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        let (status, v) = schicke(&state, post(&pfad, r#"{"eigene": "Termin ist Dienstag."}"#)).await;
+        assert_eq!((status, v["fehler"].as_str()), (StatusCode::UNPROCESSABLE_ENTITY, Some(SATZ_HAKEN_NUR_BROWSER)));
+        let (_, l) = schicke(&state, get("/api/vorgaenge?fuer=beispiel")).await;
+        assert!(l["vorgaenge"].as_array().unwrap().is_empty(), "nichts angelegt: {l}");
+
+        let (status, v) = schicke(&state, post_browser(&pfad, r#"{"eigene": "Termin ist Dienstag."}"#)).await;
+        assert_eq!(status, StatusCode::OK, "{v}");
+        let a = &v["aufgabe"];
+        assert_eq!((a["zustand"].as_str(), a["antwort"].as_str(), a["eigene"].as_str()), (Some("erledigt"), None, Some("Termin ist Dienstag.")));
+        let (_, l) = schicke(&state, get("/api/vorgaenge?fuer=beispiel&offen=1")).await;
+        let vorgang = &l["vorgaenge"][0];
+        assert_eq!(vorgang["titel"], "Der Inhaber hat erledigt: Zahnarzt anrufen");
+        assert_eq!((vorgang["notiz"].as_str(), vorgang["bezug"].as_str()), (Some("Termin ist Dienstag."), Some(format!("aufgabe:{id}").as_str())));
+
+        // Mit Knopf geht der Satz auch mit; nur Leerzeichen heißt: ohne Satz.
+        let id = neu(&state, r#"{"projekt": "beispiel", "titel": "Abschicken?", "knopf": ["ja", "nein"]}"#).await;
+        let (status, v) = schicke(&state, post_browser(&format!("/api/aufgaben/{id}/erledigt"), r#"{"antwort": "ja", "eigene": "Ist raus."}"#)).await;
+        assert_eq!((status, v["aufgabe"]["antwort"].as_str(), v["aufgabe"]["eigene"].as_str()), (StatusCode::OK, Some("ja"), Some("Ist raus.")), "{v}");
+        let id = neu(&state, r#"{"projekt": "beispiel", "titel": "Lesen"}"#).await;
+        let (status, v) = schicke(&state, post_browser(&format!("/api/aufgaben/{id}/erledigt"), r#"{"eigene": "   "}"#)).await;
+        assert_eq!((status, v["aufgabe"]["zustand"].as_str(), v["aufgabe"]["eigene"].as_str()), (StatusCode::OK, Some("erledigt"), None), "{v}");
+    }
+
     /// Entscheidung „Etwas anderes …“ bei Aufgaben (mit Knöpfen und
     /// mit dem Haken): Die Aufgabe bleibt offen, der Chat bekommt den Text als
     /// Rückmeldung (Vorgang `antwort` mit Notiz und Zeitstempel), nur aus dem
@@ -1085,13 +1125,12 @@ mod tests {
         // Per curl nicht.
         let (status, v) = schicke(&state, post(&pfad, koerper)).await;
         assert_eq!((status, v["fehler"].as_str()), (StatusCode::UNPROCESSABLE_ENTITY, Some(SATZ_HAKEN_NUR_BROWSER)));
-        // Leer, nur Leerzeichen, zu lang, eigene ohne etwas-anderes: 422 mit Satz.
+        // Leer, nur Leerzeichen, zu lang: 422 mit Satz.
         let lang = format!(r#"{{"antwort": "etwas-anderes", "eigene": "{}"}}"#, "x".repeat(super::super::antworten::EIGENE_HOECHSTENS + 1));
         for (k, satz) in [
             (r#"{"antwort": "etwas-anderes"}"#, super::super::antworten::SATZ_EIGENE_LEER),
             (r#"{"antwort": "etwas-anderes", "eigene": "   "}"#, super::super::antworten::SATZ_EIGENE_LEER),
             (lang.as_str(), "Deine Antwort in eigenen Worten („eigene“) ist zu lang: höchstens 20000 Zeichen."),
-            (r#"{"antwort": "ja", "eigene": "Text"}"#, super::super::antworten::SATZ_EIGENE_OHNE_ETWAS_ANDERES),
         ] {
             let (status, v) = schicke(&state, post_browser(&pfad, k)).await;
             assert_eq!((status, v["fehler"].as_str()), (StatusCode::UNPROCESSABLE_ENTITY, Some(satz)), "{}", &k[..k.len().min(60)]);

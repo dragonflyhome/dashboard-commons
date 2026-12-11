@@ -23,6 +23,9 @@
 	 *
 	 * `senden` schickt den Text denselben Weg wie ein Klick und gibt einen Satz
 	 * zurück, wenn es nicht ging (er steht dann im Feld), sonst `null`.
+	 *
+	 * Mit `erledigen` steht neben „Senden“ ein zweiter Knopf „Erledigt, mit diesem
+	 * Satz“: derselbe Text, aber als Ergebnis beim Haken statt als Rückmeldung.
 	 */
 	import { tick, untrack } from 'svelte';
 	import {
@@ -42,12 +45,22 @@
 		/** Gerade läuft eine andere Antwort: Senden ist gesperrt. */
 		gesperrt?: boolean;
 		senden: (eigene: string) => Promise<string | null>;
+		/** „Erledigt, mit diesem Satz“ (nur bei Aufgaben mit Haken); gibt einen Satz zurück, wenn es nicht ging. */
+		erledigen?: ((satz: string) => Promise<string | null>) | undefined;
 		/** Große Knöpfe wie im Kasten „Für dich“. */
 		gross?: boolean;
 		/** Meldet, ob das Feld offen ist (etwa damit die Reihe die ganze Breite nimmt). */
 		onumschalten?: ((offen: boolean) => void) | undefined;
 	}
-	let { entwurf, bezug, gesperrt = false, senden, gross = false, onumschalten }: Props = $props();
+	let {
+		entwurf,
+		bezug,
+		gesperrt = false,
+		senden,
+		erledigen,
+		gross = false,
+		onumschalten
+	}: Props = $props();
 
 	const kennung = $props.id();
 	let text = $state(untrack(() => entwurfLesen(entwurf)));
@@ -131,8 +144,14 @@
 		}
 		laeuft = true;
 		fehler = null;
+		const weg =
+			erledigen !== undefined &&
+			ev.submitter instanceof HTMLElement &&
+			ev.submitter.dataset.weg === 'erledigt'
+				? erledigen
+				: senden;
 		try {
-			const satz = await senden(eigene);
+			const satz = await weg(eigene);
 			if (satz !== null) {
 				fehler = satz;
 				await tick();
@@ -195,11 +214,26 @@
 		{/if}
 		<p id="{kennung}-hinweis" class="muted small">
 			{SATZ_HINWEIS} Esc schließt das Feld, solange es leer ist.
+			{#if erledigen}
+				„Senden“ schickt den Text an den Chat, die Aufgabe bleibt offen. „Erledigt, mit diesem Satz“
+				hakt sie ab, und der Satz geht als Ergebnis mit.
+			{/if}
 		</p>
 		<div class="ea-knoepfe">
 			<button type="submit" class="button primary" class:gross disabled={gesperrt || laeuft}
 				>Senden</button
 			>
+			{#if erledigen}
+				<button
+					type="submit"
+					class="button"
+					class:gross
+					data-weg="erledigt"
+					disabled={gesperrt || laeuft}
+					aria-label="Erledigt, mit diesem Satz: {bezug}"
+					><span aria-hidden="true">✓</span> Erledigt, mit diesem Satz</button
+				>
+			{/if}
 			<button type="button" class="button" class:gross disabled={laeuft} onclick={abbrechen}
 				>Abbrechen</button
 			>

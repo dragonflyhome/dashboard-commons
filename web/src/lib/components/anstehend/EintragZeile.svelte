@@ -43,7 +43,7 @@
 		onumstufen: (e: AnstehendEintrag, stufe: Stufe | null) => void;
 		onhaken: (id: string, antwort: string | null) => void;
 		/** „Etwas anderes …“ bei einer Aufgabe: eigene Worte; gibt einen Satz zurück, wenn es nicht ging. */
-		oneigene: (id: string, eigene: string) => Promise<string | null>;
+		oneigene: (id: string, eigene: string, erledigt?: boolean) => Promise<string | null>;
 		/** Nach dem Beantworten einer Frage (die Liste lädt neu). */
 		onbeantwortet?: () => void | Promise<void>;
 		/** Meldung als gelesen ablegen (Etappe A3). */
@@ -205,6 +205,7 @@
 						bezug={e.titel}
 						{gesperrt}
 						senden={(eigene: string) => oneigene(e.id, eigene)}
+						erledigen={e.knopf ? undefined : (satz: string) => oneigene(e.id, satz, true)}
 					/>
 				</div>
 			{/if}

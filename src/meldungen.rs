@@ -1820,7 +1820,7 @@ mod tests {
         };
         let frisch = s.arbeit_anlegen(wartend("Verweis gerade zu", &verweis.id), &vor(3)).unwrap();
         let leer = s.arbeit_anlegen(wartend("Verweis ins Leere", "a-20260101-9999"), &vor(3)).unwrap();
-        s.aufgabe_erledigt(&verweis.id, None, &jetzt).unwrap();
+        s.aufgabe_erledigt(&verweis.id, None, None, &jetzt).unwrap();
         let inhalt = crate::api::anstehend::inhalt_sammeln(&state).await.unwrap();
         let k =
             aufraeumen_kandidaten(&inhalt, &jetzt, &Default::default(), &s.vorgaenge_alle().unwrap()).into_iter().find(|a| a.projekt == "dashboard").unwrap();
