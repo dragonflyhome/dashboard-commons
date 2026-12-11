@@ -10,6 +10,7 @@
 	import Kanban from '#lib/components/blocks/Kanban.svelte';
 	import AufgabenKasten from '#lib/components/aufgaben/AufgabenKasten.svelte';
 	import JetztFuerDich from '#lib/components/anstehend/JetztFuerDich.svelte';
+	import AlleFristen from '#lib/components/anstehend/AlleFristen.svelte';
 	import { anstehend } from '#lib/anstehend.svelte.ts';
 	import { startZahlen } from '#lib/anstehend.ts';
 	import { aufgaben } from '#lib/aufgaben.svelte.ts';
@@ -92,6 +93,9 @@
 	oneigene={(id: string, eigene: string, erledigt?: boolean) =>
 		aufgaben.rueckmelden(id, eigene, erledigt)}
 />
+
+<!-- Diese Woche: die Fristenliste aus Anstehend, offen und auf sieben Tage gekürzt. -->
+<AlleFristen woche />
 
 <Cockpit report={data.pc} ladung={data.ladung} />
 

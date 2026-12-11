@@ -299,7 +299,7 @@ titel = 'Gemeinsame Bausteine, Etappe B3: Modul Fristen'
 text = '''
 Alle Beispiele sind erfunden. Der Server liest und rechnet; er schreibt nichts in den Inhalt. Was in TOML steht, schreibst du und committest es.
 
-Kurz für dich (Inhaber): Eine Frist ist fest (ein Datum) oder beweglich: „ein Monat, nachdem die Zusage für den Festplatz da ist“. Solange die Zusage nicht da ist, steht die Frist mit „hängt an „Zusage ist da““ ohne Datum am Ende der Fristenliste; sobald der Chat das Datum der Zusage einträgt, rechnet das Dashboard das Datum der Frist aus. Die nächste Frist eines Projekts kommt nur aus Aufgaben und Fristen, nie aus dem Zeitstrahl. Alle Fristen aller Projekte stehen unten in „Anstehend“ unter „Alle Fristen“ (zugeklappt).
+Kurz für dich (Inhaber): Eine Frist ist fest (ein Datum) oder beweglich: „ein Monat, nachdem die Zusage für den Festplatz da ist“. Solange die Zusage nicht da ist, steht die Frist mit „hängt an „Zusage ist da““ ohne Datum am Ende der Fristenliste; sobald der Chat das Datum der Zusage einträgt, rechnet das Dashboard das Datum der Frist aus. Die nächste Frist eines Projekts kommt nur aus Aufgaben und Fristen, nie aus dem Zeitstrahl. Alle Fristen aller Projekte stehen unten in „Anstehend“ unter „Alle Fristen“ (zugeklappt). Auf der Startseite steht dieselbe Liste offen als „Diese Woche“: Überfälliges und alles bis in sieben Tagen, dazu die Feste dieser Tage; was später kommt oder noch kein Datum hat, steht dort als Zahl mit dem Weg zu „Alle Fristen“.
 
 Wo was steht.'''
 

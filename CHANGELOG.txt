@@ -14,6 +14,14 @@ Eine Fassung heißt „x.y.z - JJJJ-MM-TT“, ganz oben steht immer Unreleased.
 Unreleased
 ----------
 
+Hinzugefügt
+- Diese Woche auf einen Blick: Die Startseite zeigt unter den Aufgaben offen,
+  was überfällig ist und was in den nächsten sieben Tagen fällig wird, dazu
+  die Feste dieser Tage. Was später kommt oder noch kein Datum hat, steht
+  als Zahl darunter, mit dem Weg zu allen Fristen in „Anstehend“; dieser
+  Weg klappt die Liste dort auf. Lassen sich die Fristen gerade nicht laden,
+  sagt die Karte das und behält den letzten Stand.
+
 0.54.0 - 2026-12-11
 -------------------
 

@@ -354,7 +354,9 @@ describe('„Alle Fristen“ in Anstehend', () => {
 			expect(screen.queryByRole('heading', { name: /Alle Fristen/ })).toBeNull();
 			r.unmount();
 		}
-		expect(await ladeFristen(() => Promise.reject(new Error('Netz')))).toBeNull();
+		expect(await ladeFristen(() => Promise.reject(new Error('Netz')))).toBe('fehler');
+		expect(await ladeFristen(() => Promise.resolve(antwort(500, { fehler: 'x' })))).toBe('fehler');
+		expect(await ladeFristen(() => Promise.resolve(antwort(403, { fehler: 'x' })))).toBeNull();
 	});
 });
 
