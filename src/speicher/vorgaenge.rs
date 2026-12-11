@@ -104,7 +104,10 @@ fn schritt_mit_bau(
     v.zustand = zustand;
     v.geaendert = zeit.to_string();
     v.letzte_nr = nr;
-    if let Some(n) = notiz {
+    // Die Worte des Inhabers bleiben am Vorgang; der Schlusssatz des Chats steht im Ereignis.
+    if let Some(n) = notiz
+        && !(ist_nachricht(v) && v.notiz.is_some())
+    {
         v.notiz = Some(n.to_string());
     }
     let e = Ereignis {
@@ -770,6 +773,14 @@ impl Speicher {
     }
 }
 
+/// Bezug einer Nachricht des Inhabers an einen Chat („Dem Chat schreiben“).
+pub const NACHRICHT_BEZUG: &str = "nachricht";
+
+/// Ist der Vorgang eine Nachricht des Inhabers (Art `antwort`, Bezug `nachricht`)?
+pub fn ist_nachricht(v: &Vorgang) -> bool {
+    v.art == VorgangsArt::Antwort && v.bezug.as_deref() == Some(NACHRICHT_BEZUG)
+}
+
 /// Gehört der Vorgang zu einem Projekt in `ohne` (Entscheidung
 /// archiv-status)? Sein Chat ist es, oder er ist ein Merge-Antrag
 /// für dessen Modul.
@@ -814,6 +825,30 @@ mod tests {
         let (v, ereignisse) = s.vorgang(&a.id).unwrap().unwrap();
         assert_eq!((v, ereignisse), (a, vec![ea]));
         assert!(s.vorgang("v-19990101-0001").unwrap().is_none());
+    }
+
+    /// Erledigt der Chat eine Nachricht des Inhabers mit einem Satz, bleibt
+    /// am Vorgang der Text des Inhabers; der Satz steht im letzten Ereignis.
+    #[test]
+    fn nachricht_behaelt_die_worte_des_inhabers() {
+        let s = Speicher::temporaer();
+        let (v, _) = s
+            .vorgang_anlegen_mit_notiz(
+                VorgangsArt::Antwort,
+                "beispiel",
+                "Der Inhaber schreibt dir: Rechnung",
+                Some(NACHRICHT_BEZUG),
+                "browser",
+                Some("Bitte zuerst die Rechnung."),
+            )
+            .unwrap();
+        let (nach, e) = s.vorgang_weiter(&v.id, Zustand::Erledigt, "chat:beispiel", Some("Rechnung ist bezahlt.")).unwrap().unwrap();
+        assert_eq!(nach.notiz.as_deref(), Some("Bitte zuerst die Rechnung."));
+        assert_eq!(e.notiz.as_deref(), Some("Rechnung ist bezahlt."));
+        // Andere Vorgänge nehmen die letzte Notiz wie bisher.
+        let w = anlegen(&s, "beispiel", "x");
+        let (nach, _) = s.vorgang_weiter(&w.id, Zustand::Erledigt, "chat:beispiel", Some("fertig")).unwrap().unwrap();
+        assert_eq!(nach.notiz.as_deref(), Some("fertig"));
     }
 
     #[test]

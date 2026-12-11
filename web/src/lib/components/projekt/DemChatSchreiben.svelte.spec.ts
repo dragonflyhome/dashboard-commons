@@ -7,7 +7,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import DemChatSchreiben from './DemChatSchreiben.svelte';
 import { entwurfLesen } from '#lib/etwas-anderes.ts';
-import { SATZ_BEREIT, SATZ_NACHRICHT_LEER, nachrichtTitel } from '#lib/nachricht.ts';
+import { SATZ_BEREIT, SATZ_NACHRICHT_LEER, nachrichtText, nachrichtTitel } from '#lib/nachricht.ts';
 
 function netz(status = 201, koerper: unknown = { vorgang: {}, ereignis: {} }) {
 	const anfragen: { url: string; init: RequestInit | undefined }[] = [];
@@ -50,6 +50,14 @@ describe('Dem Chat schreiben', () => {
 		});
 		expect(feld().value).toBe('');
 		expect(entwurfLesen('nachricht:garten')).toBe('');
+		expect(document.activeElement).toBe(feld());
+	});
+
+	it('nahe der Grenze: Zähler der restlichen Zeichen', async () => {
+		render(DemChatSchreiben, { slug: 'garten', fetchFn: netz().fetchFn });
+		expect(screen.queryByText(/Zeichen\./)).toBeNull();
+		await fireEvent.input(feld(), { target: { value: 'x'.repeat(3900) } });
+		expect(screen.getByText('Noch 100 von 4000 Zeichen.')).toBeInTheDocument();
 	});
 
 	it('leer: ein Satz, nichts gesendet', async () => {
@@ -78,5 +86,12 @@ describe('Dem Chat schreiben', () => {
 		const t = nachrichtTitel('x'.repeat(500));
 		expect(t.length).toBe(200);
 		expect(t.endsWith('…')).toBe(true);
+	});
+
+	it('Leerraum aus Word: Tabulator im Titel zusammengefasst, \v und \f als Zeilenumbruch', () => {
+		expect(nachrichtTitel('Bitte\t\tdas  Angebot\vZweite')).toBe(
+			'Der Inhaber schreibt dir: Bitte das Angebot'
+		);
+		expect(nachrichtText(' Eins\fZwei\vDrei ')).toBe('Eins\nZwei\nDrei');
 	});
 });

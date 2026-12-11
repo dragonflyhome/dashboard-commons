@@ -17,11 +17,19 @@ const TITEL_HOECHSTENS = 200;
 
 export const SATZ_BEREIT =
 	'Liegt bereit. Der Chat des Projekts bekommt es, sobald er nachsieht; es steht auch im Verlauf.';
+/** Ab hier zeigt das Feld, wie viele Zeichen noch gehen (maxlength kappt Eingefügtes still). */
+export const NACHRICHT_ZAEHLER_AB = 3800;
 export const SATZ_NACHRICHT_LEER = 'Das Feld ist leer. Schreib hinein, was der Chat wissen soll.';
+
+/** Der Text, wie er gesendet wird: Seiten- und Zeilenvorschub aus Word (\v, \f) als Zeilenumbruch. */
+export function nachrichtText(text: string): string {
+	return text.replace(/[\v\f]/g, '\n').trim();
+}
 
 /** Titel aus der ersten Zeile, auf die Länge eines Vorgangstitels gekürzt. */
 export function nachrichtTitel(text: string): string {
-	const zeile = (text.trim().split('\n')[0] ?? '').trim();
+	// Tabulatoren und andere Leerzeichen sind im Titel nicht erlaubt: zu einem Leerzeichen.
+	const zeile = (nachrichtText(text).split('\n')[0] ?? '').replace(/\s+/g, ' ').trim();
 	const platz = TITEL_HOECHSTENS - TITEL_VORN.length;
 	// Nach UTF-16-Einheiten gekürzt (nie mehr Zeichen als der Server zählt), ohne halbes Ersatzpaar am Ende.
 	const kurz =
@@ -44,7 +52,7 @@ export async function nachrichtSenden(
 			slug,
 			titel: nachrichtTitel(text),
 			bezug: NACHRICHT_BEZUG,
-			notiz: text.trim()
+			notiz: nachrichtText(text)
 		})
 	});
 	if (!res.ok) throw await readError(res);

@@ -12,6 +12,7 @@
 	import { entwurfLesen, entwurfSchreiben } from '#lib/etwas-anderes.ts';
 	import {
 		NACHRICHT_HOECHSTENS,
+		NACHRICHT_ZAEHLER_AB,
 		SATZ_BEREIT,
 		SATZ_NACHRICHT_LEER,
 		nachrichtSenden
@@ -58,6 +59,8 @@
 				entwurfSchreiben(schluessel, '');
 			}
 			gesendet = true;
+			// Der Knopf war während des Sendens gesperrt; der Fokus soll nicht auf die Seite fallen.
+			feld?.focus();
 		} catch (e) {
 			fehler = e instanceof ApiError ? e.message : 'Die Nachricht ließ sich nicht senden.';
 			feld?.focus();
@@ -87,6 +90,11 @@
 		aria-invalid={fehler !== null}
 		aria-describedby={fehler === null ? undefined : `${kennung}-fehler`}
 		oninput={eingabe}></textarea>
+	{#if text.length >= NACHRICHT_ZAEHLER_AB}
+		<p class="muted small" id="{kennung}-rest" aria-live="polite">
+			Noch {NACHRICHT_HOECHSTENS - text.length} von {NACHRICHT_HOECHSTENS} Zeichen.
+		</p>
+	{/if}
 	{#if fehler !== null}
 		<p id="{kennung}-fehler" class="block-error" role="alert">{fehler}</p>
 	{/if}

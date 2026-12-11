@@ -352,10 +352,12 @@
 <!-- Die Ansage steht immer im Dokument (Auflage aus A2). -->
 <AntwortStatus projekt={slug} ziel={huelle} abschnitt="projekt:{slug}" />
 
-<!-- Dem Chat schreiben: je Projekt ein eigenes Feld (Entwurf je Projekt). -->
-{#key slug}
-	<DemChatSchreiben {slug} />
-{/key}
+<!-- Dem Chat schreiben: je Projekt ein eigenes Feld (Entwurf je Projekt); archiviert arbeitet kein Chat daran. -->
+{#if !archiviert}
+	{#key slug}
+		<DemChatSchreiben {slug} />
+	{/key}
+{/if}
 
 <div class="teile" data-teile>
 	<Abschnitt titel="Stand">
