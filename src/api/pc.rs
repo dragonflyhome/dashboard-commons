@@ -227,10 +227,14 @@ async fn pc_quellen(
             ereignisse.extend(pc.into_iter().map(|a| a.ereignis));
             ereignisse.extend(meldungen.iter().filter(|m| m.system).map(aus_meldung));
             // Entscheidung archiv-status: kein Merge-Antrag für ein archiviertes Projekt.
-            // Der Weckruf zum Aufräumen geht nur den Chat an, nicht den Verlauf des Inhabers.
+            // Der Weckruf zum Aufräumen geht nur den Chat an, nicht den Verlauf des Inhabers;
+            // eine Nachricht des Inhabers steht im Verlauf ihres Projekts, nicht hier.
             let ohne = state.archivierte();
             let sichtbar = |v: &&crate::api::vertrag::Vorgang| {
-                v.slug == VORGAENGE_SLUG && v.art != crate::api::vertrag::VorgangsArt::Aufraeumen && !crate::speicher::vorgaenge::ist_still(v, &ohne)
+                v.slug == VORGAENGE_SLUG
+                    && v.art != crate::api::vertrag::VorgangsArt::Aufraeumen
+                    && !crate::speicher::vorgaenge::ist_nachricht(v)
+                    && !crate::speicher::vorgaenge::ist_still(v, &ohne)
             };
             ereignisse.extend(vorgaenge.iter().filter(sichtbar).map(aus_vorgang));
         }

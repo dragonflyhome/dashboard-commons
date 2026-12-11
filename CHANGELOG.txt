@@ -14,6 +14,13 @@ Eine Fassung heißt „x.y.z - JJJJ-MM-TT“, ganz oben steht immer Unreleased.
 Unreleased
 ----------
 
+Hinzugefügt
+- Dem Chat schreiben: Auf jeder Projektseite steht oben ein Feld, in das du
+  dem Chat des Projekts von dir aus etwas schreibst, etwa einen Gedanken oder
+  einen Wunsch. Senden weckt den Chat; hört gerade keiner zu, liegt die
+  Nachricht bereit, bis er nachsieht. Sie steht auch im Verlauf des Projekts.
+  Ein angefangener Text geht beim Neuladen nicht verloren.
+
 0.55.0 - 2026-12-11
 -------------------
 
