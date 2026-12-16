@@ -61,6 +61,10 @@ pub struct Standort {
     pub heimat: bool,
 }
 
+/// Der feste Teil der Meldung zu einem falschen `versatz` (die Datenschutz-Tests nehmen ihn
+/// vor der Suche nach Uhrzeiten aus dem Protokoll, seine Zahlen nennen keinen Ort).
+pub const VERSATZ_ERLAUBT: &str = "Erlaubt ist ±HH:MM von −12:00 bis +14:00, etwa `versatz = \"+08:00\"`.";
+
 /// Ein Versatz wie `+05:30` in Sekunden (−12:00 bis +14:00, Minuten 00/15/30/45).
 pub fn versatz_lesen(text: &str) -> Option<i32> {
     let (vz, rest) = match text.as_bytes().first()? {
@@ -130,11 +134,7 @@ impl Baustein for Standorte {
                 ));
             }
             if s.versatz.as_deref().is_some_and(|v| versatz_lesen(v).is_none()) {
-                return Err(Mangel::bei(
-                    "kennung",
-                    k,
-                    format!("Beim Ort „{k}“ passt `versatz` nicht. Erlaubt ist ±HH:MM von −12:00 bis +14:00, etwa `versatz = \"+08:00\"`."),
-                ));
+                return Err(Mangel::bei("kennung", k, format!("Beim Ort „{k}“ passt `versatz` nicht. {VERSATZ_ERLAUBT}")));
             }
         }
         Ok(())
