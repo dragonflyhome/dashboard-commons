@@ -15,7 +15,15 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BILD_BAUSTEINE, FASSUNGEN, KEINE_BILDER, dichteText, ganttText } from './textfassung.ts';
+import {
+	BILD_BAUSTEINE,
+	FASSUNGEN,
+	KEINE_BILDER,
+	dichteText,
+	finsternisGroesse,
+	ganttText,
+	jahreskreisText
+} from './textfassung.ts';
 import * as B from './textfassung.beispiele.ts';
 import Textfassung from './components/Textfassung.svelte';
 import Gantt from './katalog/zeit/Gantt.svelte';
@@ -245,5 +253,25 @@ describe('Textfassung.svelte', () => {
 	it('ohne Zeilen: der Satz statt einer leeren Tabelle', () => {
 		render(Textfassung, { fassung: ganttText({ ...B.GANTT, bars: [] }) });
 		expect(screen.getByText('Der Plan hat keine Balken.')).toBeInTheDocument();
+	});
+});
+
+describe('Jahreskreis: Finsternisse in der Textfassung', () => {
+	it('je eine Zeile mit Tag, Uhrzeit und „irgendwo auf der Erde“, auch im Ausschnitt', () => {
+		const zeilen = (f: ReturnType<typeof jahreskreisText>) =>
+			f.zeilen.filter((z) => String(z.was).includes('finsternis')).map((z) => [z.wann, z.dazu]);
+		expect(zeilen(jahreskreisText(B.JAHR, '2027-06-21'))).toEqual([
+			['02.08.2027, 12:07 Uhr', 'Finsternis irgendwo auf der Erde'],
+			['17.08.2027, 09:14 Uhr', 'Finsternis irgendwo auf der Erde, Halbschattengröße 0,93']
+		]);
+		const a = { von: '2027-08-10', bis: '2028-08-10', jahre: [B.JAHR] };
+		expect(zeilen(jahreskreisText(B.JAHR, '2027-09-01', a))).toEqual([
+			['17.08.2027, 09:14 Uhr', 'Finsternis irgendwo auf der Erde, Halbschattengröße 0,93, vorbei']
+		]);
+	});
+	it('nennt bei sehr kleiner Größe „kaum zu sehen“ statt 0,00', () => {
+		const f = { kennung: 'mond-halbschatten', name: '', datum: '', zeit: '', groesse: 0.004 };
+		expect(finsternisGroesse(f)).toBe('Halbschattengröße unter 0,01, kaum zu sehen');
+		expect(finsternisGroesse({ ...f, kennung: 'sonne-ring', groesse: 1 })).toBe('');
 	});
 });

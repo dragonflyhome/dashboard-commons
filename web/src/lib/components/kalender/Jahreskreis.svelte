@@ -27,6 +27,7 @@
 	import { fmtDate } from '#lib/format.ts';
 	import {
 		festjahrName,
+		finsternisGroesse,
 		jahreskreisText,
 		laufenderMonat,
 		vollmondeImKreis
@@ -337,6 +338,9 @@
 			}))
 	);
 	const sonnentage = $derived(alle.flatMap((j) => j.sonnentage).filter((s) => sichtbar(s.datum)));
+	const finsternisse = $derived(
+		alle.flatMap((j) => j.finsternisse).filter((f) => sichtbar(f.datum))
+	);
 </script>
 
 <div class="jahreskreis">
@@ -480,6 +484,22 @@
 			<ol class="plain">
 				{#each sonnentage as s (s.datum + s.kennung)}
 					<li>{s.name} <span class="muted small">{fmtDate(s.datum)}, {s.zeit} Uhr</span></li>
+				{/each}
+			</ol>
+		{/if}
+		{#if finsternisse.length > 0}
+			<h3>Finsternisse</h3>
+			<p class="muted small">Irgendwo auf der Erde; ob am Ort zu sehen, folgt.</p>
+			<ol class="plain">
+				{#each finsternisse as f (f.datum + f.kennung)}
+					<li>
+						{f.name}
+						<span class="muted small"
+							>{fmtDate(f.datum)}, größte Phase {f.zeit} Uhr{finsternisGroesse(f)
+								? `, ${finsternisGroesse(f)}`
+								: ''}</span
+						>
+					</li>
 				{/each}
 			</ol>
 		{/if}

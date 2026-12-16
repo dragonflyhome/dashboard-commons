@@ -169,6 +169,22 @@ export const JAHR: KalenderJahr = (() => {
 			datum,
 			zeit: '18:00'
 		})),
+		finsternisse: [
+			{
+				kennung: 'sonne-total',
+				name: 'Totale Sonnenfinsternis',
+				datum: '2027-08-02',
+				zeit: '12:07',
+				groesse: 1
+			},
+			{
+				kennung: 'mond-halbschatten',
+				name: 'Halbschatten-Mondfinsternis',
+				datum: '2027-08-17',
+				zeit: '09:14',
+				groesse: 0.93
+			}
+		],
 		hinweis: null
 	};
 })();

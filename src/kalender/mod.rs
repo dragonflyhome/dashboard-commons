@@ -55,6 +55,7 @@
 //! Später (nicht in Belegstufe 2): Orte und Südhalbkugel aus dem Ort, Tages- und
 //! Gebetszeiten, Zählkalender. Neue Arten kommen als weiterer Schlüssel dazu.
 
+pub mod finsternis;
 pub mod gebete;
 pub mod himmel;
 pub mod mond;
@@ -75,7 +76,7 @@ use ts_rs::TS;
 
 use crate::vertrag::daten::ist_kennung;
 use crate::vertrag::fristen::Abstand;
-use crate::vertrag::kalender::{KalenderJahr, KalenderJahrMonat, KalenderSpanne, KalenderZeitpunkt};
+use crate::vertrag::kalender::{KalenderFinsternis, KalenderJahr, KalenderJahrMonat, KalenderSpanne, KalenderZeitpunkt};
 use mond::{Himmelstag, Ort, Phase, Sonnenereignis};
 
 /// Das erste und das letzte Jahr, für das gerechnet wird.
@@ -1037,6 +1038,7 @@ impl Katalog {
                 sonnentage: Vec::new(),
                 viertel: Vec::new(),
                 naechste_vollmonde: Vec::new(),
+                finsternisse: Vec::new(),
                 hinweis,
             });
         }
@@ -1066,6 +1068,22 @@ impl Katalog {
                 monate.push(KalenderJahrMonat { nummer: m.nummer?, name: m.name, namen: m.namen.unwrap_or_default(), jahreszeit, zeitraum: m.zeitraum });
             }
         }
+        // Nach dem Tag in Ortszeit wie der Zeitraum: Eine Sonnenfinsternis am Neumond des Anfangs
+        // hat ihre größte Phase oft Minuten vor dem Neumond, also vor `von`.
+        let mut finsternisse = Vec::new();
+        for f in finsternis::zwischen(von - 1.0, bis + 1.0) {
+            let z = zeitpunkt(f.art.kennung(), f.art.name(), f.zeit)?;
+            if !(zeitraum.anfang <= z.datum && z.datum < zeitraum.ende) {
+                continue;
+            }
+            finsternisse.push(KalenderFinsternis {
+                kennung: z.kennung,
+                name: z.name,
+                datum: z.datum,
+                zeit: z.zeit,
+                groesse: (f.groesse * 1000.0).round() / 1000.0,
+            });
+        }
         // Drei Vollmonde ab dem Beginn des Tags, nicht nur die der Spanne (am Ende des Festjahrs).
         let mut naechste_vollmonde = Vec::new();
         let mut t = ort.beginn_ab(heute)?;
@@ -1081,6 +1099,7 @@ impl Katalog {
             sonnentage: sonnentage.into_iter().map(|(_, z)| z).collect(),
             viertel,
             naechste_vollmonde,
+            finsternisse,
             hinweis: tropen.then(|| HINWEIS_WENDEKREIS.to_string()),
         })
     }
@@ -2018,9 +2037,31 @@ regel = { nach = "kirche.ostern", tage = -3 }
     /// nächsten, mit Namen, Grenzen und Jahreszeit; die vier Sonnentage mit Zeit in Ortszeit. Jeder
     /// Tag des Festjahrs gibt dasselbe, der Tag davor das alte.
     #[test]
+    fn finsternis_am_neumond_des_anfangs() {
+        // Totale Sonnenfinsternis am 14.12.2020, Minuten vor dem Neumond, der das Festjahr 2020/21 beginnt.
+        let k = berlin();
+        let j = k.festjahr("jahreskreis", tag("2021-03-01")).unwrap();
+        assert_eq!(j.zeitraum.anfang, "2020-12-14");
+        assert_eq!(j.finsternisse.first().map(|f| (f.kennung.as_str(), f.datum.as_str())), Some(("sonne-total", "2020-12-14")));
+        let davor = k.festjahr("jahreskreis", tag("2020-06-01")).unwrap();
+        assert!(davor.finsternisse.iter().all(|f| f.datum.as_str() < "2020-12-14"), "{:?}", davor.finsternisse);
+    }
+
+    #[test]
     fn festjahr_2027() {
         let k = berlin();
         let j = k.festjahr("jahreskreis", tag("2027-06-21")).unwrap();
+        let fi: Vec<(&str, &str, &str)> = j.finsternisse.iter().map(|f| (f.kennung.as_str(), f.datum.as_str(), f.zeit.as_str())).collect();
+        // Ohne die winzige Halbschattenfinsternis vom 18.7.2027 (Halbschattengröße nahe 0; Meeus liegt knapp darunter).
+        assert_eq!(
+            fi,
+            [
+                ("sonne-ring", "2027-02-06", "16:59"),
+                ("mond-halbschatten", "2027-02-21", "00:13"),
+                ("sonne-total", "2027-08-02", "12:07"),
+                ("mond-halbschatten", "2027-08-17", "09:14")
+            ]
+        );
         lueckenlos(&j);
         assert_eq!((j.zeitraum.anfang.as_str(), j.zeitraum.ende.as_str(), j.hinweis.as_deref()), ("2026-12-09", "2027-11-28", None));
         let monate: Vec<(&str, &str, Option<&str>)> = j.monate.iter().map(|m| (m.zeitraum.anfang.as_str(), m.name.as_str(), m.jahreszeit.as_deref())).collect();

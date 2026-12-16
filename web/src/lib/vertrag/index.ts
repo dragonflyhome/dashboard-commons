@@ -149,6 +149,7 @@ export type { KalenderAbfrageAntwort } from './KalenderAbfrageAntwort';
 export type { KalenderBlickort } from './KalenderBlickort';
 export type { KalenderFest } from './KalenderFest';
 export type { KalenderFeste } from './KalenderFeste';
+export type { KalenderFinsternis } from './KalenderFinsternis';
 export type { KalenderGebete } from './KalenderGebete';
 export type { KalenderGebeteSpeichern } from './KalenderGebeteSpeichern';
 export type { KalenderHeimat } from './KalenderHeimat';

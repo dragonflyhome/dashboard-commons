@@ -839,13 +839,15 @@ describe('Seite /kalender', () => {
 			...JAHR,
 			zeitraum: { anfang: '2025-12-20', ende: JAHR.zeitraum.anfang },
 			monate: [],
-			sonnentage: []
+			sonnentage: [],
+			finsternisse: []
 		};
 		const naechstes = {
 			...JAHR,
 			zeitraum: { anfang: JAHR.zeitraum.ende, ende: '2028-12-16' },
 			monate: [],
-			sonnentage: []
+			sonnentage: [],
+			finsternisse: []
 		};
 		const f = server(TAG, STAEDTE, ANTWORT, (p) =>
 			p.startsWith('/api/kalender/jahr?datum=2028-06-')

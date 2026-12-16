@@ -16,6 +16,7 @@ import type {
 	Belegung,
 	FlowData,
 	GanttData,
+	KalenderFinsternis,
 	KalenderJahr,
 	KalenderJahrMonat,
 	KalenderKopf,
@@ -288,6 +289,32 @@ export function festjahrName(jahr: KalenderJahr): string {
 	return von === bis ? von : `${von}/${bis.slice(2)}`;
 }
 
+/**
+ * Die Angabe zu einer Finsternis nach der Uhrzeit: bei totalen, ringförmigen und hybriden
+ * Sonnenfinsternissen nichts; sonst die Größe mit zwei Stellen, bei Halbschatten als
+ * Halbschattengröße, unter 0,01 als „kaum zu sehen“.
+ */
+export function finsternisGroesse(f: KalenderFinsternis): string {
+	if (f.kennung === 'sonne-total' || f.kennung === 'sonne-ring' || f.kennung === 'sonne-hybrid')
+		return '';
+	const wort = f.kennung === 'mond-halbschatten' ? 'Halbschattengröße' : 'Größe';
+	if (f.groesse < 0.01) return `${wort} unter 0,01, kaum zu sehen`;
+	return `${wort} ${f.groesse.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+/** Die Finsternisse als Zeilen der Textfassung. */
+function finsternisZeilen(l: readonly KalenderFinsternis[], tag?: string): Zeile[] {
+	return l.map((f) => {
+		const g = finsternisGroesse(f);
+		const vorbei = tag !== undefined && f.datum < tag ? ', vorbei' : '';
+		return {
+			was: f.name,
+			wann: `${fmtDate(f.datum)}, ${f.zeit} Uhr`,
+			dazu: `Finsternis irgendwo auf der Erde${g ? `, ${g}` : ''}${vorbei}`
+		};
+	});
+}
+
 /** Der Ausschnitt, den das Rad mit Regler zeigt: `von` bis vor `bis`, aus diesen Festjahren. */
 export interface JahresAusschnitt {
 	von: string;
@@ -337,7 +364,7 @@ export function jahreskreisText(
 			{ schluessel: 'wann', titel: 'Wann' },
 			{ schluessel: 'dazu', titel: 'Dazu' }
 		],
-		zeilen: [...monate, ...sonne, ...voll],
+		zeilen: [...monate, ...sonne, ...finsternisZeilen(jahr.finsternisse), ...voll],
 		leer: jahr.hinweis ?? 'Für dieses Jahr gibt es keine Übersicht.'
 	};
 }
@@ -394,7 +421,16 @@ function ausschnittText(jahr: KalenderJahr, tag: string, a: JahresAusschnitt): T
 			{ schluessel: 'wann', titel: 'Wann' },
 			{ schluessel: 'dazu', titel: 'Dazu' }
 		],
-		zeilen: [kopf, ...monate, ...sonne, ...voll],
+		zeilen: [
+			kopf,
+			...monate,
+			...sonne,
+			...finsternisZeilen(
+				a.jahre.flatMap((j) => j.finsternisse).filter((f) => imAusschnitt(f.datum)),
+				tag
+			),
+			...voll
+		],
 		leer: jahr.hinweis ?? 'Für diesen Ausschnitt gibt es keine Übersicht.'
 	};
 }

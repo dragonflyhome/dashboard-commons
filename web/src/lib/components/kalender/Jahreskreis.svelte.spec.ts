@@ -106,7 +106,8 @@ function festjahr(neumonde: string[], sonne: Record<string, string>): KalenderJa
 			datum,
 			zeit: '12:00'
 		})),
-		naechste_vollmonde: []
+		naechste_vollmonde: [],
+		finsternisse: []
 	};
 }
 /** Ein Festjahr mit 13 Monden, 384 Tage. */
@@ -280,5 +281,22 @@ describe('Jahreskreis: Jahreszeiten', () => {
 
 	it('ohne Monate (zwischen den Wendekreisen) keine Flächen', () => {
 		expect(flaechen({ ...JAHR, monate: [] })).toEqual([]);
+	});
+});
+
+describe('Jahreskreis: Finsternisse', () => {
+	it('stehen als eigene Liste mit Tag, größter Phase und Größe nur wo sie etwas sagt', () => {
+		const { container } = render(Jahreskreis, { jahr: JAHR, tag: '2027-06-21' });
+		const h = [...container.querySelectorAll('h3')].find((x) => x.textContent === 'Finsternisse');
+		const zeilen = [...(h?.parentElement?.querySelectorAll('h3 ~ p + ol li') ?? [])].map((li) =>
+			li.textContent.replace(/\s+/g, ' ').trim()
+		);
+		expect(h?.nextElementSibling?.textContent).toBe(
+			'Irgendwo auf der Erde; ob am Ort zu sehen, folgt.'
+		);
+		expect(zeilen).toEqual([
+			'Totale Sonnenfinsternis 02.08.2027, größte Phase 12:07 Uhr',
+			'Halbschatten-Mondfinsternis 17.08.2027, größte Phase 09:14 Uhr, Halbschattengröße 0,93'
+		]);
 	});
 });

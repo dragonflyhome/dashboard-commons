@@ -72,7 +72,7 @@ fn delta_t(t: f64) -> f64 {
     }
 }
 
-fn weltzeit_aus_dynamisch(t: f64) -> f64 {
+pub(crate) fn weltzeit_aus_dynamisch(t: f64) -> f64 {
     t - delta_t(t)
 }
 
