@@ -16,6 +16,6 @@ datum: string, zeit: string,
 /**
  * Größe auf drei Stellen: bei partiellen Sonnenfinsternissen die Bedeckung des
  * Sonnendurchmessers, beim Mond die Größe im Kernschatten (bei Halbschatten im Halbschatten);
- * bei totalen und ringförmigen Sonnenfinsternissen 1.
+ * bei totalen, ringförmigen und ringförmig-totalen (hybriden) Sonnenfinsternissen 1.
  */
 groesse: number, };
