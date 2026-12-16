@@ -14,6 +14,9 @@ Eine Fassung heißt „x.y.z - JJJJ-MM-TT“, ganz oben steht immer Unreleased.
 Unreleased
 ----------
 
+0.57.0 - 2026-12-16
+-------------------
+
 Hinzugefügt
 - Finsternisse im Kalender: Die Jahresansicht nennt die Sonnen- und
   Mondfinsternisse des Jahres irgendwo auf der Erde mit Art, Tag und Uhrzeit
