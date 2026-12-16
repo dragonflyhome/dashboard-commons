@@ -343,6 +343,24 @@ pub struct KalenderJahr {
     /// Die nächsten drei Vollmonde ab dem Beginn des Tags, auch über das Ende der Spanne
     /// hinaus; leer außerhalb der Jahre, für die gerechnet wird.
     pub naechste_vollmonde: Vec<KalenderZeitpunkt>,
+    /// Sonnen- und Mondfinsternisse in der Spanne (größte Phase), nach der Zeit; für die ganze Erde.
+    pub finsternisse: Vec<KalenderFinsternis>,
     /// Ein Satz ohne Zahlen, wenn Monate fehlen.
     pub hinweis: Option<String>,
+}
+
+/// Eine Sonnen- oder Mondfinsternis im Festjahr (Kalender, Finsternisse).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+pub struct KalenderFinsternis {
+    /// `sonne-total`, `sonne-ring`, `sonne-hybrid`, `sonne-partiell`, `mond-total`,
+    /// `mond-partiell` oder `mond-halbschatten`.
+    pub kennung: String,
+    pub name: String,
+    /// Tag und „HH:MM“ der größten Phase in Ortszeit.
+    pub datum: String,
+    pub zeit: String,
+    /// Größe auf drei Stellen: bei partiellen Sonnenfinsternissen die Bedeckung des
+    /// Sonnendurchmessers, beim Mond die Größe im Kernschatten (bei Halbschatten im Halbschatten);
+    /// bei totalen, ringförmigen und ringförmig-totalen (hybriden) Sonnenfinsternissen 1.
+    pub groesse: f64,
 }
