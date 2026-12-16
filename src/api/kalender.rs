@@ -905,6 +905,23 @@ mod tests {
         text.match_indices(muster).any(|(i, _)| !ziffer(text[..i].chars().next_back()) && !ziffer(text[i + muster.len()..].chars().next()))
     }
 
+    /// Der Text ohne die festen Sätze der Anwendung, deren Zahlen wie Uhrzeiten aussehen.
+    fn ohne_feste_saetze(text: &str) -> String {
+        text.replace(crate::vertrag::standorte::VERSATZ_ERLAUBT, "")
+    }
+
+    #[test]
+    fn feste_saetze_verdecken_keine_uhrzeit() {
+        let fest = crate::vertrag::standorte::VERSATZ_ERLAUBT;
+        for z in ["12:00", "14:00", "08:00"] {
+            assert!(nennt(fest, z), "Die Probe braucht {z} im festen Satz");
+            assert!(!nennt(&ohne_feste_saetze(&format!("Fehler: {fest}")), z));
+            // Eine echte Uhrzeit neben dem festen Satz bleibt sichtbar.
+            assert!(nennt(&ohne_feste_saetze(&format!("{fest} Aufgang {z}")), z));
+            assert!(nennt(&ohne_feste_saetze(&format!("Aufgang {z} {fest}")), z));
+        }
+    }
+
     fn ohne_zahlen(was: &str, text: &str) {
         for z in ZAHLEN {
             assert!(!nennt(text, z), "{was} nennt {z}: {text}");
@@ -1683,7 +1700,7 @@ mod tests {
         // Das Protokoll (sicher nur allein im Prozess, siehe `abfrage_hinterlaesst_nichts`).
         let protokoll = String::from_utf8(mitschrift.0.lock().unwrap().clone()).unwrap();
         ohne_zahlen_und_zone("Protokoll", &protokoll);
-        ohne_tageszeiten("Protokoll", &protokoll, true);
+        ohne_tageszeiten("Protokoll", &ohne_feste_saetze(&protokoll), true);
         ohne_zaehlung("Protokoll", &protokoll);
         let _ = std::fs::remove_dir_all(&wurzel);
     }
@@ -2056,7 +2073,7 @@ mod tests {
 
         // Das Protokoll (sicher nur allein im Prozess, siehe `abfrage_hinterlaesst_nichts`).
         let protokoll = String::from_utf8(mitschrift.0.lock().unwrap().clone()).unwrap();
-        ohne("Protokoll", &protokoll, true);
+        ohne("Protokoll", &ohne_feste_saetze(&protokoll), true);
         let _ = std::fs::remove_dir_all(&wurzel);
     }
 
