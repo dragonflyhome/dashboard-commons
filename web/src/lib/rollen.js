@@ -26,6 +26,8 @@ export const FARBROLLEN = /** @type {const} */ ([
 	'--grundfarbe-soft',
 	'--grundfarbe-text',
 	'--auf-grundfarbe',
+	'--dreiklang-2',
+	'--dreiklang-3',
 	'--fokus',
 	'--ton',
 	'--ton-soft',
@@ -45,7 +47,9 @@ export const FARBROLLEN_JE_SCHEMA = /** @type {const} */ ([
 	'--grundfarbe',
 	'--grundfarbe-soft',
 	'--grundfarbe-text',
-	'--auf-grundfarbe'
+	'--auf-grundfarbe',
+	'--dreiklang-2',
+	'--dreiklang-3'
 ]);
 
 /**

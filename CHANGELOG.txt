@@ -14,6 +14,13 @@ Eine Fassung heißt „x.y.z - JJJJ-MM-TT“, ganz oben steht immer Unreleased.
 Unreleased
 ----------
 
+Hinzugefügt
+- Farben: Zur Grundfarbe gibt es die beiden Dreiklang-Partner als
+  eigene Farben für Linien und Flächen ohne Bedeutung, in jedem Farbschema.
+  Sie sind deutlich dunkler als die Farben für „in Ordnung“, „wartet“ und
+  „Problem“, damit sie auch bei Rot-Grün-Schwäche nicht wie ein Zustand
+  aussehen; ein Test misst Farbton, Helligkeitsabstand und Kontrast.
+
 0.57.0 - 2026-12-16
 -------------------
 
