@@ -972,7 +972,7 @@ describe('Erzwungene Farben: Zustand bleibt sichtbar', () => {
 const ABSTAND_L = 0.15;
 function oklch([r, g, b]: Rgba): [number, number, number] {
 	const lin = (c: number): number => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-	const [R, G, B] = [r, g, b].map(lin);
+	const [R, G, B] = [lin(r), lin(g), lin(b)];
 	const l = Math.cbrt(0.4122214708 * R + 0.5363325363 * G + 0.0514459929 * B);
 	const m = Math.cbrt(0.2119034982 * R + 0.6806995451 * G + 0.1073969566 * B);
 	const s = Math.cbrt(0.0883024619 * R + 0.2817188376 * G + 0.6299787005 * B);
