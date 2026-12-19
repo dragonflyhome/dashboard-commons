@@ -959,3 +959,78 @@ describe('Erzwungene Farben: Zustand bleibt sichtbar', () => {
 		for (const s of stellen) expect(text.slice(ab)).toContain(s);
 	});
 });
+
+/**
+ * Dreiklang-Partner (Farbreihe): --dreiklang-2 und --dreiklang-3 liegen im Farbkreis
+ * (OKLCH) 120° und 240° von der Grundfarbe entfernt. Weil einer davon in Rot und einer in
+ * Grün oder Gelb liegen kann, wie „problem“ und „ok“, sind sie in der Helligkeit deutlich
+ * von den Zustandstönen getrennt: mindestens ABSTAND_L dunkler als der dunkelste oder heller
+ * als der hellste von ok, wartet, problem und läuft. So bleibt eine Linie in
+ * Partnerfarbe auch bei Rot-Grün-Schwäche von einem Zustand zu unterscheiden. Sie tragen
+ * keinen Text; als Teil der Oberfläche brauchen sie 3:1 auf Fläche und Hintergrund.
+ */
+const ABSTAND_L = 0.15;
+function oklch([r, g, b]: Rgba): [number, number, number] {
+	const lin = (c: number): number => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+	const [R, G, B] = [r, g, b].map(lin);
+	const l = Math.cbrt(0.4122214708 * R + 0.5363325363 * G + 0.0514459929 * B);
+	const m = Math.cbrt(0.2119034982 * R + 0.6806995451 * G + 0.1073969566 * B);
+	const s = Math.cbrt(0.0883024619 * R + 0.2817188376 * G + 0.6299787005 * B);
+	const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+	const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+	const Bb = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+	return [L, Math.hypot(A, Bb), ((Math.atan2(Bb, A) * 180) / Math.PI + 360) % 360];
+}
+/** Abstand zweier Farbtöne im Kreis, 0 bis 180. */
+const winkel = (a: number, b: number): number => Math.abs(((a - b + 540) % 360) - 180);
+/** Was an einem Schema für die Partner nicht stimmt, als Sätze. */
+function dreiklangFehler(t: Token): string[] {
+	const f = (n: string): [number, number, number] => oklch(farbe(`var(${n})`, t));
+	const [, , hGrund] = f('--grundfarbe');
+	const zustand = ['--b-ok', '--b-wartet', '--b-problem', '--b-laeuft'].map((n) => f(n)[0]);
+	const fehler: string[] = [];
+	for (const [n, soll] of [
+		['--dreiklang-2', 120],
+		['--dreiklang-3', 240]
+	] as const) {
+		const [L, , h] = f(n);
+		const ab = winkel(h, (hGrund + soll) % 360);
+		if (ab > 3) fehler.push(`${n}: Farbton ${ab.toFixed(1)}° neben Grundfarbe + ${String(soll)}°`);
+		if (L > Math.min(...zustand) - ABSTAND_L && L < Math.max(...zustand) + ABSTAND_L)
+			fehler.push(`${n}: Helligkeit ${L.toFixed(2)} zu nah an den Zustandstönen`);
+		for (const fl of ['--flaeche', '--hintergrund']) {
+			const k = kontrast(t, n, fl, fl);
+			if (k < 3) fehler.push(`${n} auf ${fl}: ${k.toFixed(2)}:1`);
+		}
+	}
+	return fehler;
+}
+
+describe('Dreiklang-Partner der Grundfarbe', () => {
+	const faelle: [string, Token][] = [
+		['hell', HELL],
+		['dunkel', DUNKEL],
+		['dunkel gewählt', DUNKEL_GEWAEHLT],
+		...FARBSET_FAELLE.map(([wert, schema, t]): [string, Token] => [`${wert} ${schema}`, t])
+	];
+
+	it.each(faelle)('„%s“: Farbton ±120°, Helligkeit fern der Zustände, 3:1', (_name, t) => {
+		expect(dreiklangFehler(t)).toEqual([]);
+	});
+
+	it('ein Partner so hell wie „ok“ fiele auf, ebenso einer im falschen Farbton oder ohne Kontrast', () => {
+		expect(dreiklangFehler({ ...HELL, '--dreiklang-3': 'var(--b-ok)' })).toContain(
+			'--dreiklang-3: Helligkeit 0.58 zu nah an den Zustandstönen'
+		);
+		expect(
+			dreiklangFehler({ ...HELL, '--dreiklang-2': HELL['--dreiklang-3'] ?? '' }).some((s) =>
+				s.startsWith('--dreiklang-2: Farbton')
+			)
+		).toBe(true);
+		expect(
+			dreiklangFehler({ ...HELL, '--dreiklang-2': 'var(--hintergrund)' }).some((s) =>
+				s.startsWith('--dreiklang-2 auf --flaeche:')
+			)
+		).toBe(true);
+	});
+});

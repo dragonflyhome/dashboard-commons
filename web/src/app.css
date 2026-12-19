@@ -36,6 +36,9 @@
 	/* Grundfarbe als Text auf --grundfarbe-soft (Schild „neue Form“): --grundfarbe
 	   hat dort hell nur 4,16:1, dieses Blau 5,39:1. */
 	--grundfarbe-text: #1d4ed8;
+	/* Dreiklang-Partner der Grundfarbe (Farbton ±120°), deutlich dunkler als die Zustandstöne; nur Linien und Flächen, kein Text. Gemessen in kontrast.spec.ts. */
+	--dreiklang-2: #92021b;
+	--dreiklang-3: #015e05;
 
 	/* Bedeutungstöne für Punkte, Balken, Ringe und Ränder (Teile der
 	   Oberfläche, ab 3:1). Gemessen gegen jede Fläche, auf der sie stehen:
@@ -220,6 +223,8 @@
 		   und Linienfarbe auf --flaeche 6,69:1 hat. */
 		--auf-grundfarbe: #0f1420;
 		--grundfarbe-text: #7aa2ff;
+		--dreiklang-2: #b64944;
+		--dreiklang-3: #2d8738;
 		--b-ok: #34d399;
 		--b-laeuft: #22d3ee;
 		--b-wartet: #fbbf24;
@@ -256,6 +261,8 @@
 	--grundfarbe-soft: #1d2a4a;
 	--auf-grundfarbe: #0f1420;
 	--grundfarbe-text: #7aa2ff;
+	--dreiklang-2: #b64944;
+	--dreiklang-3: #2d8738;
 	--b-ok: #34d399;
 	--b-laeuft: #22d3ee;
 	--b-wartet: #fbbf24;
@@ -287,6 +294,8 @@
 	--grundfarbe-soft: light-dark(#fbefe3, #3a2618);
 	--auf-grundfarbe: light-dark(#ffffff, #1c1510);
 	--grundfarbe-text: light-dark(#7a370a, #f0a35e);
+	--dreiklang-2: light-dark(#044a38, #049483);
+	--dreiklang-3: light-dark(#3e3075, #8d6cbe);
 	--b-ok: light-dark(#2f7d3a, #6fcf86);
 	--b-laeuft: light-dark(#1f7a8c, #5ec8d8);
 	--b-wartet: light-dark(#c27410, #f5c04a);
@@ -311,6 +320,8 @@
 	--grundfarbe-soft: light-dark(#e6f2e4, #1d3a26);
 	--auf-grundfarbe: light-dark(#ffffff, #0f1a12);
 	--grundfarbe-text: light-dark(#1f5532, #7fd69a);
+	--dreiklang-2: light-dark(#323d77, #687ac8);
+	--dreiklang-3: light-dark(#6e2a1d, #bd6250);
 	--b-ok: light-dark(#2c8346, #5ee08a);
 	--b-laeuft: light-dark(#1b7c8e, #5cc8e0);
 	--b-wartet: light-dark(#be7a0a, #f2c94c);
@@ -335,6 +346,8 @@
 	--grundfarbe-soft: light-dark(#fbefea, #3d2a45);
 	--auf-grundfarbe: light-dark(#ffffff, #1b1530);
 	--grundfarbe-text: light-dark(#8e3a24, #ffb38a);
+	--dreiklang-2: light-dark(#024c2a, #248d6f);
+	--dreiklang-3: light-dark(#2f3381, #786fb3);
 	--b-ok: light-dark(#2c7d4a, #5ee0a0);
 	--b-laeuft: light-dark(#19788c, #6ad7f0);
 	--b-wartet: light-dark(#c27410, #ffd166);
@@ -359,6 +372,8 @@
 	--grundfarbe-soft: light-dark(#e3f5f3, #123a3a);
 	--auf-grundfarbe: light-dark(#ffffff, #07131c);
 	--grundfarbe-text: light-dark(#0d6660, #5eead4);
+	--dreiklang-2: light-dark(#472962, #8161b1);
+	--dreiklang-3: light-dark(#543001, #a8600e);
 	--b-ok: light-dark(#1f7a45, #4ade80);
 	--b-laeuft: light-dark(#0e6f8f, #38bdf8);
 	--b-wartet: light-dark(#be7a0a, #facc15);
@@ -383,6 +398,8 @@
 	--grundfarbe-soft: light-dark(#e6ecff, #2e2a00);
 	--auf-grundfarbe: light-dark(#ffffff, #000000);
 	--grundfarbe-text: light-dark(#0033cc, #ffe14d);
+	--dreiklang-2: light-dark(#5e000c, #007f98);
+	--dreiklang-3: light-dark(#003b05, #ab4493);
 	--b-ok: light-dark(#00702f, #4dff88);
 	--b-laeuft: light-dark(#006478, #4de1ff);
 	--b-wartet: light-dark(#c46b06, #ffb84d);
