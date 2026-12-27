@@ -528,7 +528,7 @@ Schnittstelle, nur angemeldet. GET /api/kalender/kopf liefert ort (Titel), aufga
 titel = 'So fängst du an'
 nummeriert = true
 punkte = [
-  'Kopiere den Inhalt von projects/_vorlage/ in deinen Projektordner. Oben in Seite.svelte steht, was jede Zeile tut.',
+  'Kopiere den Inhalt von projects/_vorlage/ in deinen Projektordner. Oben in Seite.svelte steht, was jede Zeile tut. Hat der Inhaber das Projekt mit dem Knopf „Neues Projekt“ auf der Startseite angelegt, gibt es den Ordner mit projekt.toml schon; dann kopierst du nur, was fehlt (ohne projekt.toml zu überschreiben).',
   'Trage deine Daten in daten/*.toml ein, nicht in die Seite.',
   'Prüfe im Ordner des Dashboards mit ./target/release/dashboard.exe pruefe <slug> (Abschnitt 4). Für eine Seite in Svelte dauert das 5 bis 25 Sekunden, weil auch svelte-check läuft, seit 4b dazu ESLint für deinen Ordner (mit Cache) und Vitest für eigene *.spec.ts.',
   'Committe nur deine Pfade (Abschnitt 5).',

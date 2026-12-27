@@ -165,6 +165,9 @@ pub struct ProjectList {
     /// projektgruppe): je Gruppe Titel und die sichtbaren Teile in
     /// der Reihenfolge der Seite. Ohne Datei leer.
     pub gruppen: Vec<super::gruppen::GruppeAnzeige>,
+    /// Die Namen aller `[[schwerpunkt]]` aus `data/schwerpunkte.toml` in ihrer
+    /// Reihenfolge, auch ohne Projekt (Auswahl beim Anlegen); das virtuelle „Sonstiges“ fehlt.
+    pub schwerpunkte: Vec<String>,
 }
 
 /// `GET /api/archiv` (Entscheidung archiv-status): die
@@ -622,6 +625,21 @@ pub struct OeffnenAntwort {
     pub projekt: String,
     pub kennung: String,
     /// „Geöffnet.“
+    pub satz: String,
+}
+
+/// Antwort auf `POST /api/projects` (201): das neue Projekt liegt im Inhalts-Repo
+/// (committet), der Bestand ist schon abgeglichen; die Oberfläche geht nach `/projects/<slug>`.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+pub struct ProjektAngelegt {
+    pub slug: String,
+    /// Hat die Hauptsitzung (`hauptsitzung` in data/schwerpunkte.toml) eine Nachricht
+    /// bekommen? `false`: nicht eingetragen oder das Journal nahm sie nicht an.
+    pub hauptsitzung_benachrichtigt: bool,
+    /// Ist das Projekt nach dem Abgleich schon im Bestand? `false`: die Seite
+    /// erscheint erst mit dem nächsten Abgleich; die Oberfläche leitet dann nicht weiter.
+    pub sichtbar: bool,
+    /// Ein Satz für den Inhaber, auch dazu, ob die Hauptsitzung Bescheid weiß.
     pub satz: String,
 }
 

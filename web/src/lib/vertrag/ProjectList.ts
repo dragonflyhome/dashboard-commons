@@ -13,4 +13,9 @@ export type ProjectList = { projects: Array<ProjectSummary>, broken: Array<Broke
  * projektgruppe): je Gruppe Titel und die sichtbaren Teile in
  * der Reihenfolge der Seite. Ohne Datei leer.
  */
-gruppen: Array<GruppeAnzeige>, };
+gruppen: Array<GruppeAnzeige>, 
+/**
+ * Die Namen aller `[[schwerpunkt]]` aus `data/schwerpunkte.toml` in ihrer
+ * Reihenfolge, auch ohne Projekt (Auswahl beim Anlegen); das virtuelle „Sonstiges“ fehlt.
+ */
+schwerpunkte: Array<string>, };

@@ -20,6 +20,7 @@ punkte = [
   'daten/<name>.toml: was der Chat von Hand einträgt (Schritte, Termine, Fragen)',
   'Seite.svelte: welcher Baustein wo steht, Texte direkt darin',
   'Zum Anfangen den Inhalt von projects/_vorlage/ im Code-Repo (%USERPROFILE%/dev/dashboard) kopieren',
+  'Legt der Inhaber das Projekt mit dem Knopf „Neues Projekt“ auf der Startseite an, stehen projekt.toml und der Eintrag in data/schwerpunkte.toml schon da (committet); aus projects/_vorlage/ kommt dann nur noch, was fehlt, etwa Seite.svelte',
 ]
 
 [[block]]

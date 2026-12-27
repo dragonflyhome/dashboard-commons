@@ -169,7 +169,8 @@ pub fn satz_ausgelastet(zuletzt_gesehen: Option<&str>) -> String {
 /// Das Zeitlimit für eine Anfrage.
 pub fn frist(a: &Anfrage) -> Duration {
     match a {
-        Anfrage::Winget | Anfrage::Inventar { .. } | Anfrage::Werkzeuge | Anfrage::GitStatus { .. } => FRIST_LANG,
+        // Projekt anlegen: git mit Hooks im Inhalts-Repo kann dauern.
+        Anfrage::Winget | Anfrage::Inventar { .. } | Anfrage::Werkzeuge | Anfrage::GitStatus { .. } | Anfrage::ProjektAnlegen { .. } => FRIST_LANG,
         Anfrage::Bau => FRIST_BAU,
         Anfrage::Fortschritt => FRIST_FORTSCHRITT,
         Anfrage::Postfach => FRIST_POSTFACH,
@@ -609,6 +610,9 @@ mod tests {
         assert_eq!(FRIST_BAU, Duration::from_secs(7 * 60));
         assert_eq!(frist(&Anfrage::Fortschritt), FRIST_FORTSCHRITT);
         assert_eq!(frist(&Anfrage::Postfach), FRIST_POSTFACH);
+        let anlegen = Anfrage::ProjektAnlegen { slug: "a".into(), titel: "A".into(), summary: "s".into(), schwerpunkt: "B".into() };
+        assert_eq!(frist(&anlegen), FRIST_LANG);
+        assert!(FRIST_LANG <= anlegen.eintrag().unwrap().zeitlimit, "der Dienst wartet nicht länger, als der Bote darf");
         assert!(RUHEND_HOECHSTENS < super::super::LEERLAUF);
     }
 

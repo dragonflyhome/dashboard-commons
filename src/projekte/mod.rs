@@ -28,6 +28,7 @@
 //! Die Wächter-Tests für `projects/*/server` stehen in `waechter`.
 
 pub mod anbindung;
+pub mod anlegen;
 pub mod waechter;
 pub mod zusammenbau;
 

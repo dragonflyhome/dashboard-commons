@@ -34,6 +34,7 @@ pub mod bau;
 pub mod client;
 pub mod oeffnen;
 pub mod postfach;
+pub mod projekt_anlegen;
 pub mod sammler;
 #[cfg(windows)]
 pub mod server;

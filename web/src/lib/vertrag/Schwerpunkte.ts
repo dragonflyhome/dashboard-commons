@@ -4,4 +4,13 @@ import type { Schwerpunkt } from "./Schwerpunkt";
 /**
  * Die ganze Datei.
  */
-export type Schwerpunkte = { schwerpunkt: Array<Schwerpunkt>, };
+export type Schwerpunkte = { 
+/**
+ * Freiwillig, ganz oben vor dem ersten `[[schwerpunkt]]`: der Slug, unter dem
+ * die Hauptsitzung ihre Vorgänge liest (`hauptsitzung = "<slug>"`). Legt der
+ * Inhaber im Dashboard ein Projekt an, bekommt sie dort eine Nachricht; der
+ * Slug ist für neue Projekte gesperrt. Fehlt er, wird niemand benachrichtigt.
+ * Erst eintragen, wenn Dienst und Bote diese Fassung haben: ältere lehnen die
+ * ganze Datei wegen des unbekannten Felds ab (`deny_unknown_fields`).
+ */
+hauptsitzung: string | null, schwerpunkt: Array<Schwerpunkt>, };

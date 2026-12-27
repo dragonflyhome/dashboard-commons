@@ -68,7 +68,8 @@ pub async fn liste(State(state): State<AppState>) -> Json<ProjectList> {
         .collect();
     // Entscheidung projektgruppe: die Gruppen mit ihren sichtbaren Teilen.
     let gruppen = bestand.gruppen_sichtbar();
-    Json(ProjectList { projects, broken, gruppen })
+    let schwerpunkte = schwerpunkte.geordnet().into_iter().map(|s| s.name.clone()).collect();
+    Json(ProjectList { projects, broken, gruppen, schwerpunkte })
 }
 
 /// `GET /api/archiv` (Entscheidung archiv-status): die

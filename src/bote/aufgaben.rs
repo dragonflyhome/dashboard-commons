@@ -38,6 +38,9 @@ pub struct Kontext {
     /// `data/postfach.toml` des Inhalts (Zugänge des Postfachs).
     /// `None`: Die Quelle fehlt.
     pub postfach: Option<PathBuf>,
+    /// `data/schwerpunkte.toml` des Inhalts (`inhalt.daten` aus den Einstellungen):
+    /// dort trägt `ProjektAnlegen` den Slug ein. `None`: kein Anlegen.
+    pub schwerpunkte: Option<PathBuf>,
     /// Das Repo (`repo` aus dienst.toml): nur dort baut der Bote die
     /// Oberfläche (`Anfrage::Bau`). `None`: kein Bau.
     pub repo: Option<PathBuf>,
@@ -68,6 +71,7 @@ impl Kontext {
             quellen: Vec::new(),
             ausschluss: None,
             postfach: None,
+            schwerpunkte: None,
             repo: None,
             bau_zeitlimit: super::bau::ZEITLIMIT,
             verboten: crate::oeffnen::ordner_des_dienstes(None),
@@ -88,6 +92,7 @@ impl Kontext {
             quellen: e.projekt_quellen(),
             ausschluss: Some(e.ausschluss_datei()),
             postfach: Some(e.postfach_datei()),
+            schwerpunkte: Some(e.inhalt.daten.join("schwerpunkte.toml")),
             repo: Some(e.repo.clone()),
             verboten: crate::oeffnen::ordner_des_dienstes(Some(e)),
             dienst_sid: Some(e.konten.dienst_sid.clone()).filter(|s| !s.trim().is_empty()),
@@ -439,6 +444,14 @@ async fn ausfuehren_ohne_frist(anfrage: Anfrage, k: &Kontext, client_sid: Option
                 Err(_) => Antwort::fehler("Öffnen wurde abgebrochen."),
             }
         }
+        Anfrage::ProjektAnlegen { slug, titel, summary, schwerpunkt } => {
+            let k = k.clone();
+            let e = crate::projekte::anlegen::Eingabe { slug, titel, summary, schwerpunkt };
+            match tokio::task::spawn_blocking(move || super::projekt_anlegen::anlegen(&e, &k, client_sid.as_deref())).await {
+                Ok(a) => a,
+                Err(_) => Antwort::fehler("Das Anlegen wurde abgebrochen."),
+            }
+        }
     }
 }
 
@@ -454,6 +467,7 @@ mod tests {
             quellen: vec![PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests").join("beispiel").join("projects")],
             ausschluss: None,
             postfach: None,
+            schwerpunkte: None,
             repo: None,
             bau_zeitlimit: super::super::bau::ZEITLIMIT,
             verboten: Vec::new(),

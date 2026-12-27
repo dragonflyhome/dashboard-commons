@@ -895,6 +895,8 @@ pub fn ist_link_adresse(u: &str) -> bool {
 /// Projekt in zwei Schwerpunkten (oder zweimal in einem) und ein Name, der
 /// doppelt vorkommt, sind Fehler; ein Projekt, das es nicht gibt, und ein
 /// Projekt ohne Zuordnung (es steht dann unter „Sonstiges“) sind Hinweise.
+/// `hauptsitzung`: keine gültige Kennung ist ein Fehler; steht sie ohne eigenen
+/// Projektordner auch in einer `projekte`-Liste, ein Hinweis.
 pub fn pruefe_schwerpunkte(datei_pfad: &Path, quellen: &[std::path::PathBuf]) -> Vec<Befund> {
     use crate::vertrag::schwerpunkte::{DATEI, SONSTIGES, Schwerpunkte};
     let mut befunde = Vec::new();
@@ -955,6 +957,22 @@ pub fn pruefe_schwerpunkte(datei_pfad: &Path, quellen: &[std::path::PathBuf]) ->
             None,
             format!("Das Projekt „{p}“ hat keinen Schwerpunkt und steht unter „{SONSTIGES}“. Bitte in {DATEI} bei `projekte` eintragen."),
         ));
+    }
+    // Ziel der Nachricht über neue Projekte (POST /api/projects): ein ungültiger Wert ginge sonst still verloren.
+    if let Some(h) = &s.hauptsitzung {
+        if !seite::is_valid_slug(h) {
+            befunde.push(Befund::fehler(
+                DATEI,
+                zeile_mit(&text, "hauptsitzung", h),
+                format!("`hauptsitzung = \"{h}\"` ist keine gültige Kennung (nur Kleinbuchstaben, Ziffern und Bindestriche); so bekommt die Hauptsitzung keine Nachricht über neue Projekte."),
+            ));
+        } else if wo.contains_key(h.as_str()) && !da.iter().any(|d| d == h) && !im_archiv(h) {
+            befunde.push(Befund::hinweis(
+                DATEI,
+                nte_zeile_mit(&text, &format!("\"{h}\""), 2),
+                format!("Die Hauptsitzung „{h}“ steht auch in einer `projekte`-Liste, hat aber keinen Projektordner; Vorgänge an sie landen bei einem Eintrag, den die Übersicht als Projekt führt. Bitte aus der Liste nehmen."),
+            ));
+        }
     }
     befunde
 }
@@ -2146,6 +2164,34 @@ mod tests {
         std::fs::write(&datei, "[[schwerpunkt]]\nname = \"Eins\"\nreihenfolge = \"erst\"\n").unwrap();
         let b = pruefe_schwerpunkte(&datei, &[ordner.join("projects")]);
         assert_eq!((b.len(), b[0].ist_fehler(), b[0].zeile), (1, true, Some(3)), "{b:?}");
+        std::fs::remove_dir_all(&ordner).unwrap();
+    }
+
+    /// `hauptsitzung`: ungültige Kennung ist ein Fehler mit Zeile; steht sie ohne
+    /// Ordner in einer Liste, ein Hinweis; mit eigenem Projektordner nichts.
+    #[test]
+    fn schwerpunkte_hauptsitzung_ungueltig_oder_in_liste() {
+        let ordner = std::env::temp_dir().join(format!("dashboard-test-{}-schwerpunkte-hauptsitzung", std::process::id()));
+        let _ = std::fs::remove_dir_all(&ordner);
+        std::fs::create_dir_all(ordner.join("projects").join("a")).unwrap();
+        std::fs::write(ordner.join("projects").join("a").join("projekt.toml"), "schema = 3\ntitle = \"A\"\nstatus = \"aktiv\"\n").unwrap();
+        let datei = ordner.join("schwerpunkte.toml");
+        let saetze = |text: &str| -> Vec<Befund> {
+            std::fs::write(&datei, text).unwrap();
+            pruefe_schwerpunkte(&datei, &[ordner.join("projects")])
+        };
+        let liste = "[[schwerpunkt]]\nname = \"Eins\"\nreihenfolge = 1\nprojekte = [\"a\"]\n";
+        let b = saetze(&format!("hauptsitzung = \"Zentrale\"\n\n{liste}"));
+        assert_eq!((zaehlen(&b), b[0].zeile), ((1, 0), Some(1)), "{b:?}");
+        assert!(b[0].to_string().contains("keine gültige Kennung"), "{b:?}");
+        assert!(saetze(&format!("hauptsitzung = \"zentrale\"\n\n{liste}")).is_empty());
+        let b = saetze("hauptsitzung = \"zentrale\"\n\n[[schwerpunkt]]\nname = \"Eins\"\nreihenfolge = 1\nprojekte = [\"a\", \"zentrale\"]\n");
+        let s: Vec<String> = b.iter().map(|b| b.to_string()).collect();
+        assert!(s.iter().any(|s| s.contains("Zeile 6: Die Hauptsitzung „zentrale“ steht auch in einer `projekte`-Liste")), "{s:#?}");
+        assert_eq!(zaehlen(&b).0, 0, "nur Hinweise: {s:#?}");
+        // Mit eigenem Projektordner (die Projektseite der Hauptsitzung) kein Hinweis dazu.
+        let b = saetze("hauptsitzung = \"a\"\n\n[[schwerpunkt]]\nname = \"Eins\"\nreihenfolge = 1\nprojekte = [\"a\"]\n");
+        assert!(b.is_empty(), "{b:?}");
         std::fs::remove_dir_all(&ordner).unwrap();
     }
 

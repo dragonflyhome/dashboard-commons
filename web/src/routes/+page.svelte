@@ -5,6 +5,7 @@
 	import { fade, fly } from 'svelte/transition';
 	import ProjectCard from '#lib/components/ProjectCard.svelte';
 	import GruppenKarte from '#lib/components/GruppenKarte.svelte';
+	import NeuesProjekt from '#lib/components/NeuesProjekt.svelte';
 	import Cockpit from '#lib/components/pc/Cockpit.svelte';
 	import Verlauf from '#lib/katalog/zeit/Verlauf.svelte';
 	import Kanban from '#lib/components/blocks/Kanban.svelte';
@@ -103,6 +104,7 @@
 	<div class="section-head">
 		<h2 id="projekte">Woran die Chats arbeiten</h2>
 		<span class="muted small">{zeile}</span>
+		<NeuesProjekt schwerpunkte={data.schwerpunkte} />
 	</div>
 
 	<div class="toolbar" role="search">
