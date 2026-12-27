@@ -507,11 +507,16 @@ pub struct Grenze(Mutex<VecDeque<Instant>>);
 impl Grenze {
     /// Zählt eine Öffnung; `false`, wenn in der letzten Minute schon genug waren.
     pub fn nehmen(&self, jetzt: Instant) -> bool {
+        self.nehmen_bis(jetzt, JE_MINUTE)
+    }
+
+    /// Wie [`Self::nehmen`] mit eigener Obergrenze je Minute (Projekt anlegen).
+    pub fn nehmen_bis(&self, jetzt: Instant, hoechstens: usize) -> bool {
         let mut z = self.0.lock().unwrap_or_else(|e| e.into_inner());
         while z.front().is_some_and(|t| jetzt.saturating_duration_since(*t) >= Duration::from_secs(60)) {
             z.pop_front();
         }
-        if z.len() >= JE_MINUTE {
+        if z.len() >= hoechstens {
             return false;
         }
         z.push_back(jetzt);

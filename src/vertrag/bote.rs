@@ -25,6 +25,10 @@ use crate::pc::sysapps::{AutostartEntry, Tool, WingetEntry};
 /// Höchstlänge einer Zeile (Anfrage oder Antwort) in Bytes, ohne `\n`.
 pub const MAX_ZEILE: usize = 1024 * 1024;
 
+/// So antwortet der Bote auf eine Anfrage, die er nicht lesen kann, auch ein älterer
+/// Bote auf eine Art, die er noch nicht kennt.
+pub const SATZ_UNLESBAR: &str = "Die Anfrage ist unlesbar.";
+
 /// Ein Geheimnis auf dem Weg zum Tresor. Wird beim Wegwerfen überschrieben;
 /// `Debug` zeigt nur, dass es da ist.
 #[derive(Clone, PartialEq, Eq)]
@@ -105,6 +109,13 @@ pub enum Anfrage {
     /// übernommener Dienst das Passwort an einen fremden Host lenken. Ein älterer Bote
     /// antwortet mit `Fehler`.
     Postfach,
+    /// Ein neues Projekt anlegen (`POST /api/projects`): `projects/<slug>/projekt.toml`
+    /// in der ersten Inhaltsquelle, der Slug am Ende der Liste des Schwerpunkts in
+    /// data/schwerpunkte.toml, beides in einem Commit im Inhalts-Repo
+    /// (`bote::projekt_anlegen`). Bewusst ohne Pfad: Quelle, Datei und Repo kennt der
+    /// Bote aus seinen Einstellungen, und er prüft alles selbst noch einmal. Ein älterer
+    /// Bote antwortet mit `Fehler` („Die Anfrage ist unlesbar.“).
+    ProjektAnlegen { slug: String, titel: String, summary: String, schwerpunkt: String },
 }
 
 /// Postfach: eine Mail aus dem Posteingang, nur als Text (nie HTML, keine Bilder,
@@ -144,6 +155,7 @@ impl Anfrage {
             Anfrage::Oeffnen { .. } => "oeffnen",
             Anfrage::Fortschritt => "fortschritt",
             Anfrage::Postfach => "postfach",
+            Anfrage::ProjektAnlegen { .. } => "projekt_anlegen",
         }
     }
 
@@ -172,6 +184,8 @@ impl Anfrage {
             Anfrage::Oeffnen { .. } => Katalogeintrag { wiederholbar: false, ..still("oeffnen", &[Mensch]) },
             Anfrage::Fortschritt => still("fortschritt", NUR_DASHBOARD),
             Anfrage::Postfach => Katalogeintrag { zeitlimit: POSTFACH_HOECHSTENS, aussen: true, ..still("postfach", &[Mensch]) },
+            // Ein zweiter Lauf schriebe nichts doppelt, endete aber mit „gibt es schon“.
+            Anfrage::ProjektAnlegen { .. } => Katalogeintrag { wiederholbar: false, ..still("projekt_anlegen", &[Mensch]) },
         })
     }
 }
@@ -408,6 +422,7 @@ pub(crate) fn beispiele() -> Vec<Anfrage> {
         Anfrage::Oeffnen { pfad: "C:/Users/beispiel/x.pdf".into() },
         Anfrage::Fortschritt,
         Anfrage::Postfach,
+        Anfrage::ProjektAnlegen { slug: "neu".into(), titel: "Neu".into(), summary: "Kurz.".into(), schwerpunkt: "Arbeit".into() },
     ]
 }
 
@@ -432,7 +447,7 @@ mod tests {
         let alle = beispiele();
         let namen: Vec<&str> = alle.iter().map(Anfrage::art).collect();
         let arten = arten_laut_serde();
-        assert_eq!(arten.len(), 13, "{arten:?}");
+        assert_eq!(arten.len(), 14, "{arten:?}");
         assert_eq!(namen.iter().map(|n| n.to_string()).collect::<std::collections::BTreeSet<_>>(), arten, "je Art ein Beispiel");
         assert_eq!(namen.len(), arten.len(), "keine Art doppelt: {namen:?}");
         let eintraege: Vec<Katalogeintrag> = alle.iter().filter_map(Anfrage::eintrag).collect();
@@ -451,14 +466,14 @@ mod tests {
                 }
             }
         }
-        // Die Werte der Tabelle: aussen nur postfach, vorgang nie, wiederholbar außer oeffnen,
-        // Mensch genau bei tresor_info, bau, oeffnen und postfach (Dashboard bei allen außer oeffnen und postfach).
+        // Die Werte der Tabelle: aussen nur postfach, vorgang nie, wiederholbar außer oeffnen und projekt_anlegen,
+        // Mensch genau bei tresor_info, bau, oeffnen, postfach und projekt_anlegen (Dashboard bei allen außer diesen drei).
         let mit = |w: fn(&Katalogeintrag) -> bool| eintraege.iter().filter(|e| w(e)).map(|e| e.name).collect::<Vec<_>>();
         assert_eq!(mit(|e| e.aussen), ["postfach"]);
         assert!(mit(|e| e.vorgang).is_empty());
-        assert_eq!(mit(|e| !e.wiederholbar), ["oeffnen"]);
-        assert_eq!(mit(|e| e.ausloeser.contains(&Ausloeser::Mensch)), ["tresor_info", "bau", "oeffnen", "postfach"]);
-        assert_eq!(mit(|e| !e.ausloeser.contains(&Ausloeser::Dashboard)), ["oeffnen", "postfach"]);
+        assert_eq!(mit(|e| !e.wiederholbar), ["oeffnen", "projekt_anlegen"]);
+        assert_eq!(mit(|e| e.ausloeser.contains(&Ausloeser::Mensch)), ["tresor_info", "bau", "oeffnen", "postfach", "projekt_anlegen"]);
+        assert_eq!(mit(|e| !e.ausloeser.contains(&Ausloeser::Dashboard)), ["oeffnen", "postfach", "projekt_anlegen"]);
     }
 
     #[test]
@@ -477,6 +492,9 @@ mod tests {
         assert!(serde_json::from_str::<Anfrage>(r#"{"art":"bau","daten":{"repo":"C:/x"}}"#).is_err());
         // Öffnen nimmt nur den Pfad, keine Argumente oder Schalter.
         assert!(serde_json::from_str::<Anfrage>(r#"{"art":"oeffnen","daten":{"pfad":"C:/x","argumente":"/e"}}"#).is_err());
+        // Projekt anlegen nimmt keinen Pfad an.
+        let mit_pfad = r#"{"art":"projekt_anlegen","daten":{"slug":"a","titel":"A","summary":"s","schwerpunkt":"B","pfad":"C:/x"}}"#;
+        assert!(serde_json::from_str::<Anfrage>(mit_pfad).is_err());
     }
 
     #[test]

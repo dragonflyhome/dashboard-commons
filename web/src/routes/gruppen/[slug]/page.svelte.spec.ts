@@ -277,7 +277,8 @@ describe('Ladefunktion', () => {
 	const liste = (gruppen: GruppeAnzeige[]): ProjectList => ({
 		projects: [summary('alpha', 'Alpha-Vorhaben'), summary('beta', 'Beta-Vorhaben')],
 		broken: [],
-		gruppen
+		gruppen,
+		schwerpunkte: []
 	});
 	const event = (slug: string, projektListe: ProjectList | null): never =>
 		({ params: { slug }, parent: () => Promise.resolve({ projektListe }) }) as never;

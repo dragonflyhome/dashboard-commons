@@ -72,7 +72,8 @@ const neu: ProjectSummary = {
 const liste: ProjectList = {
 	projects: [erstes, neu],
 	broken: [{ slug: 'kaputt', error: 'Kopf nicht lesbar' }],
-	gruppen: []
+	gruppen: [],
+	schwerpunkte: ['Garten']
 };
 
 const detail: ProjectDetail = {

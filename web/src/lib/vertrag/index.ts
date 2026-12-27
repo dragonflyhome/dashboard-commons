@@ -229,6 +229,7 @@ export type { ProjectDetail } from './ProjectDetail';
 export type { ProjectList } from './ProjectList';
 export type { ProjectSummary } from './ProjectSummary';
 export type { Projekt } from './Projekt';
+export type { ProjektAngelegt } from './ProjektAngelegt';
 export type { ProjektAntwort } from './ProjektAntwort';
 export type { ProjektBau } from './ProjektBau';
 export type { ProjektBauSatz } from './ProjektBauSatz';

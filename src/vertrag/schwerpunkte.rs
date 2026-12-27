@@ -2,7 +2,8 @@
 //! Schwerpunkte für die Übersicht, Eingabe von Hand (gepflegt nach
 //! der Antwort des Inhabers). Jedes Projekt gehört zu genau einem Schwerpunkt; ein
 //! Projekt ohne Zuordnung steht unter „Sonstiges“. Der Server findet die Datei
-//! wie `schluessel.toml` neben dem Projektordner (`<repo>/data/`).
+//! wie `schluessel.toml` neben dem Projektordner (`<repo>/data/`). Fachlich kein
+//! Schwerpunkt, aber hier geführt: `hauptsitzung`, der Empfänger der Meldung „neues Projekt“.
 //!
 //! Die Regeln für den Prüfbefehl (unbekannte Projekte, ohne Zuordnung,
 //! doppelt zugeordnet) stehen in `inhalt::pruefung::pruefe_schwerpunkte`.
@@ -23,6 +24,14 @@ pub const SONSTIGES: &str = "Sonstiges";
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct Schwerpunkte {
+    /// Freiwillig, ganz oben vor dem ersten `[[schwerpunkt]]`: der Slug, unter dem
+    /// die Hauptsitzung ihre Vorgänge liest (`hauptsitzung = "<slug>"`). Legt der
+    /// Inhaber im Dashboard ein Projekt an, bekommt sie dort eine Nachricht; der
+    /// Slug ist für neue Projekte gesperrt. Fehlt er, wird niemand benachrichtigt.
+    /// Erst eintragen, wenn Dienst und Bote diese Fassung haben: ältere lehnen die
+    /// ganze Datei wegen des unbekannten Felds ab (`deny_unknown_fields`).
+    #[serde(default)]
+    pub hauptsitzung: Option<String>,
     #[serde(default)]
     pub schwerpunkt: Vec<Schwerpunkt>,
 }

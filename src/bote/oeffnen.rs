@@ -342,6 +342,7 @@ pub mod tests {
             quellen: vec![p.quelle.clone()],
             ausschluss: Some(p.liste.clone()),
             postfach: None,
+            schwerpunkte: None,
             repo: None,
             bau_zeitlimit: crate::bote::bau::ZEITLIMIT,
             verboten: vec![p.dienst.clone()],

@@ -152,6 +152,8 @@ pub struct AppState {
     pub zaehler: Arc<api::stand::Ereigniszaehler>,
     /// „Öffnen“ (Entscheidung lokal-oeffnen): die Grenze je Minute (in Tests auch Ersatz und Regeln).
     pub oeffnen: Arc<crate::oeffnen::Stand>,
+    /// `POST /api/projects`: die Grenze je Minute (`api::projekt_anlegen::JE_MINUTE`).
+    pub projekt_anlegen: Arc<crate::oeffnen::Grenze>,
     /// Postfach: der letzte Abruf, nur im Arbeitsspeicher (`api::postfach`).
     pub postfach: Arc<api::postfach::PostfachStand>,
     /// Der Sender dazu, damit Tests das Beenden auslösen können.
@@ -458,6 +460,7 @@ impl AppState {
             jwt,
             zaehler: api::stand::neu(),
             oeffnen: Default::default(),
+            projekt_anlegen: Default::default(),
             postfach: Default::default(),
             projekte: Arc::new(crate::projekte::Register::leer()),
             #[cfg(test)]
@@ -733,6 +736,7 @@ impl AppState {
             v6_gebunden: true,
             zaehler: api::stand::neu(),
             oeffnen: Default::default(),
+            projekt_anlegen: Default::default(),
             postfach: Default::default(),
             projekte: Arc::new(crate::projekte::Register::leer()),
             abschalter: Arc::new(abschalter),

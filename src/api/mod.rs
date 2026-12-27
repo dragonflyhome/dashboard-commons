@@ -27,6 +27,7 @@ pub mod oeffnen;
 pub mod passkey;
 pub mod pc;
 pub mod postfach;
+pub mod projekt_anlegen;
 pub mod projekte;
 pub mod pruefung;
 pub mod schluessel;
@@ -47,7 +48,7 @@ use crate::app::AppState;
 pub fn routes() -> Router<AppState> {
     #[allow(unused_mut)]
     let mut r = Router::new()
-        .route("/api/projects", get(projekte::liste))
+        .route("/api/projects", get(projekte::liste).post(projekt_anlegen::anlegen))
         .route("/api/projects/{slug}", get(projekte::eine))
         // Entscheidung archiv-status: die Archivansicht /projekte/archiviert.
         .route("/api/archiv", get(projekte::archiv))

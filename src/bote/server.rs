@@ -167,14 +167,14 @@ fn verbindung(rohr: &Rohr, k: &Kontext, rt: &tokio::runtime::Handle, leerlauf: D
                     } else {
                         info!("Anfrage {}", a.art())
                     }
-                    // „Öffnen“ nur vom Dienstkonto (Abnahme): wer am anderen Ende sitzt,
-                    // liest der Bote per Impersonation; geht das nicht, gilt der Client als unbekannt.
-                    let client = matches!(a, Anfrage::Oeffnen { .. })
+                    // „Öffnen“ und „Projekt anlegen“ nur vom Dienstkonto (Abnahme): wer am anderen Ende
+                    // sitzt, liest der Bote per Impersonation; geht das nicht, gilt der Client als unbekannt.
+                    let client = matches!(a, Anfrage::Oeffnen { .. } | Anfrage::ProjektAnlegen { .. })
                         .then(|| win::client_sid(rohr).map_err(|e| warn!("Konto des Clients nicht lesbar: {e}")).ok())
                         .flatten();
                     rt.block_on(aufgaben::ausfuehren_von(a, k, client))
                 }
-                Err(_) => Antwort::fehler("Die Anfrage ist unlesbar."),
+                Err(_) => Antwort::fehler(crate::vertrag::bote::SATZ_UNLESBAR),
             },
             Ok(Gelesen::Ende) => return,
             Ok(Gelesen::Leerlauf) => {
